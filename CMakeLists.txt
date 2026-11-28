@@ -1125,6 +1125,9 @@ if(WIN32)
     set(CPACK_PACKAGE_FILE_NAME "${PROJECT_NAME}-${PROJECT_VERSION}-win64")
     set(CPACK_PACKAGE_INSTALL_DIRECTORY "Lektra")
     set(CPACK_GENERATOR "NSIS")
+    # One install tree: the deploy step scans lektra.exe for the DLLs it needs, so
+    # the exe must be installed in the same tree (not a separate component dir).
+    set(CPACK_MONOLITHIC_INSTALL ON)
 
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
         set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
