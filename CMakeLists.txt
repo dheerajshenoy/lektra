@@ -603,6 +603,19 @@ if(APPLE)
         "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>/Contents/Info.plist"
         VERBATIM
     )
+
+    # Bundle icon: build lektra.icns from resources/hicolor (needs iconutil,
+    # which ships with macOS; the bundle just has no icon without it).
+    find_program(LEKTRA_ICONUTIL iconutil)
+    if(LEKTRA_ICONUTIL)
+        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/packaging/make_icns.sh"
+            "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>/Contents/Resources/${LEKTRA_BUNDLE_ICON_FILE}"
+            VERBATIM
+        )
+    else()
+        message(WARNING "iconutil not found - the macOS bundle will have no icon")
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------

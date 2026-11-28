@@ -19,6 +19,7 @@ pkg/
 *.tar.gz
 cmake/*
 !cmake/Info.plist.in
+!cmake/MingwDeployDlls.cmake
 compile_commands.json
 .claude/
 
