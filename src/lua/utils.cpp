@@ -113,7 +113,7 @@ l_platform(lua_State* L)
 #elif defined(__linux__)
         lua_pushstring(L, "linux");
 #elif defined(__APPLE__)
-        luaL_pushstring(L, "macos");
+        lua_pushstring(L, "macos");
 #else
         lua_pushstring(L, "unknown");
 #endif
