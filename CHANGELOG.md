@@ -2,6 +2,15 @@
 
 # 0.8.2
 
+### New Features
+
+- Windows builds can now be cross-compiled from Linux with MinGW-w64, and a Windows installer can be built with `cpack -G NSIS`.
+- The macOS app now gets its icon, and a Homebrew formula can build it.
+
+### Bug Fixes
+
+- Fixed a build error on macOS.
+
 # 0.8.1
 
 ### Breaking Changes
