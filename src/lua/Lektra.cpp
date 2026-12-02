@@ -2,6 +2,7 @@
 
 #include "lua/MainState.hpp"
 
+#include <QApplication>
 #include <QMessageBox>
 #include <lua.h>
 
@@ -76,6 +77,17 @@ Lektra::initLuaLektra() noexcept
     lua_setfield(m_L, -2, "patch");
 
     lua_setfield(m_L, -2, "version");
+
+    // lektra.quit(): close every window, the same as quitting from the UI
+    // (unsaved-changes and confirm_on_quit prompts still apply). Queued, so
+    // it is safe to call from inside an event callback.
+    lua_pushcfunction(m_L, [](lua_State *) -> int
+    {
+        QMetaObject::invokeMethod(qApp, &QApplication::closeAllWindows,
+                                  Qt::QueuedConnection);
+        return 0;
+    });
+    lua_setfield(m_L, -2, "quit");
 }
 
 void

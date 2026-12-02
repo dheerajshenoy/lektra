@@ -9,3 +9,6 @@ lektra = lektra or {}
 ---@field refresh_rate number Refresh rate in Hz
 ---@field geometry {x: integer, y: integer, w: integer, h: integer} Screen geometry in pixels
 
+--- Quits Lektra by closing all windows, as if quitting from the UI.
+--- Unsaved-changes and `confirm_on_quit` prompts still apply.
+lektra.quit = function() end

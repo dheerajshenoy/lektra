@@ -1,5 +1,15 @@
 # LEKTRA CHANGELOG
 
+# 0.8.3
+
+### New Features
+
+- Add `lektra.quit()` to the Lua API
+
+### Core
+
+- Update MuPDF to 1.28.7
+
 # 0.8.2
 
 ### New Features
