@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(lektra VERSION 0.8.2 LANGUAGES C CXX)
+project(lektra VERSION 0.8.3 LANGUAGES C CXX)
 
 include(GNUInstallDirs)
 
@@ -18,6 +18,13 @@ option(WITH_LUA "Enable lua scripting support (bundled LuaJIT)" ON)
 option(WITH_LLM_SUPPORT "Enable LLM support" OFF)
 # LaTeX math in comments (and in the LLM panel), rendered with MicroTeX.
 option(WITH_MICROTEX "Render LaTeX math in annotation comments with MicroTeX" ON)
+
+# Link against installed copies instead of building the thirdparty/ submodules
+# (for distro/Homebrew packaging). MicroTeX and SyncTeX are always built from
+# thirdparty/, since they are not packaged as libraries.
+option(WITH_SYSTEM_MUPDF "Use the installed MuPDF instead of thirdparty/mupdf" OFF)
+option(WITH_SYSTEM_LUAJIT "Use the installed LuaJIT instead of thirdparty/luajit" OFF)
+option(WITH_SYSTEM_TINYXML2 "Use the installed tinyxml2 instead of thirdparty/tinyxml2" OFF)
 
 # Internal option to build as AppImage (Linux only)
 option(IS_APPIMAGE "Build as AppImage (Linux only)" OFF)
@@ -148,91 +155,97 @@ add_compile_definitions(
 # MuPDF (ExternalProject)
 # ---------------------------------------------------------------------------
 include(ExternalProject)
-set(MUPDF_INSTALL_DIR "${CMAKE_BINARY_DIR}/mupdf-install")
-set(MUPDF_SOURCE_DIR  "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/mupdf")
+if(WITH_SYSTEM_MUPDF)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(MUPDF REQUIRED IMPORTED_TARGET mupdf)
+    message(STATUS "MuPDF version: ${MUPDF_VERSION} (system)")
+else()
+    set(MUPDF_INSTALL_DIR "${CMAKE_BINARY_DIR}/mupdf-install")
+    set(MUPDF_SOURCE_DIR  "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/mupdf")
 
-# Detect MuPDF version from source header
-set(MUPDF_VERSION_HEADER "${MUPDF_SOURCE_DIR}/include/mupdf/fitz/version.h")
-if(EXISTS "${MUPDF_VERSION_HEADER}")
-    file(READ "${MUPDF_VERSION_HEADER}" _mupdf_ver_contents)
-    string(REGEX MATCH "#define FZ_VERSION \"([^\"]+)\"" _ "${_mupdf_ver_contents}")
-    if(CMAKE_MATCH_1)
-        set(MUPDF_VERSION "${CMAKE_MATCH_1}")
-        message(STATUS "MuPDF version: ${MUPDF_VERSION}")
+    # Detect MuPDF version from source header
+    set(MUPDF_VERSION_HEADER "${MUPDF_SOURCE_DIR}/include/mupdf/fitz/version.h")
+    if(EXISTS "${MUPDF_VERSION_HEADER}")
+        file(READ "${MUPDF_VERSION_HEADER}" _mupdf_ver_contents)
+        string(REGEX MATCH "#define FZ_VERSION \"([^\"]+)\"" _ "${_mupdf_ver_contents}")
+        if(CMAKE_MATCH_1)
+            set(MUPDF_VERSION "${CMAKE_MATCH_1}")
+            message(STATUS "MuPDF version: ${MUPDF_VERSION}")
+        else()
+            message(FATAL_ERROR
+                "Could not parse MuPDF version from ${MUPDF_VERSION_HEADER}. "
+                "Ensure the mupdf submodule is initialised (git submodule update --init).")
+        endif()
+        set(MUPDF_FOUND TRUE)
+        set(MUPDF_INCLUDE_DIRS "${MUPDF_SOURCE_DIR}/include")
     else()
         message(FATAL_ERROR
-            "Could not parse MuPDF version from ${MUPDF_VERSION_HEADER}. "
-            "Ensure the mupdf submodule is initialised (git submodule update --init).")
+            "MuPDF source not found at ${MUPDF_SOURCE_DIR}. "
+            "Initialise the submodule: git submodule update --init thirdparty/mupdf")
     endif()
-    set(MUPDF_FOUND TRUE)
-    set(MUPDF_INCLUDE_DIRS "${MUPDF_SOURCE_DIR}/include")
-else()
-    message(FATAL_ERROR
-        "MuPDF source not found at ${MUPDF_SOURCE_DIR}. "
-        "Initialise the submodule: git submodule update --init thirdparty/mupdf")
-endif()
 
 
-# Always Release, whatever Lektra's own build type is (as on the other
-# platforms): a Debug MuPDF only adds slowness and asserts.
-if(MSVC)
-    set(MUPDF_SLN "${MUPDF_SOURCE_DIR}/platform/win32/mupdf.sln")
-    set(MUPDF_LIB_FILE "${MUPDF_INSTALL_DIR}/lib/libmupdf.lib")
+    # Always Release, whatever Lektra's own build type is (as on the other
+    # platforms): a Debug MuPDF only adds slowness and asserts.
+    if(MSVC)
+        set(MUPDF_SLN "${MUPDF_SOURCE_DIR}/platform/win32/mupdf.sln")
+        set(MUPDF_LIB_FILE "${MUPDF_INSTALL_DIR}/lib/libmupdf.lib")
 
-    ExternalProject_Add(mupdf_external
-        SOURCE_DIR "${MUPDF_SOURCE_DIR}"
-        CONFIGURE_COMMAND ""
+        ExternalProject_Add(mupdf_external
+            SOURCE_DIR "${MUPDF_SOURCE_DIR}"
+            CONFIGURE_COMMAND ""
 
-        BUILD_COMMAND
-        MSBuild "${MUPDF_SLN}"
-        /p:Configuration=Release
-        /p:Platform=x64
-        /p:PlatformToolset=${CMAKE_VS_PLATFORM_TOOLSET}
-        /m
+            BUILD_COMMAND
+            MSBuild "${MUPDF_SLN}"
+            /p:Configuration=Release
+            /p:Platform=x64
+            /p:PlatformToolset=${CMAKE_VS_PLATFORM_TOOLSET}
+            /m
 
-        INSTALL_COMMAND
-        ${CMAKE_COMMAND} -E make_directory "${MUPDF_INSTALL_DIR}/lib"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${MUPDF_SOURCE_DIR}/platform/win32/x64/Release/libmupdf.lib"
-        MUPDF_LIB_FILE
+            INSTALL_COMMAND
+            ${CMAKE_COMMAND} -E make_directory "${MUPDF_INSTALL_DIR}/lib"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${MUPDF_SOURCE_DIR}/platform/win32/x64/Release/libmupdf.lib"
+            MUPDF_LIB_FILE
 
-        BUILD_BYPRODUCTS "${MUPDF_LIB_FILE}"
-        UPDATE_COMMAND ""
-    )
-else()
-    set(MUPDF_LIB_FILE "${MUPDF_INSTALL_DIR}/lib/libmupdf.a")
-    set(MUPDF_LIB_THIRD_FILE "${MUPDF_INSTALL_DIR}/lib/libmupdf-third.a")
-
-    # MinGW cross build: hand MuPDF's Makefile the cross tools and tell it the
-    # target OS (it would otherwise detect the Linux host). -fPIC means nothing
-    # for Windows targets, so it is left out there.
-    set(_mupdf_make_args build=release shared=no
-        HAVE_TESSERACT=no HAVE_CURL=no HAVE_X11=no HAVE_GLUT=no HAVE_LIBCRYPTO=no USE_SYSTEM_LIBS=no)
-    if(MINGW)
-        # MuPDF builds inside its source tree: keep the Windows objects apart
-        # from a native Linux build's (build/release).
-        list(APPEND _mupdf_make_args OS=MINGW OUT=build/mingw-release
-            "CC=${CMAKE_C_COMPILER}" "CXX=${CMAKE_CXX_COMPILER}"
-            "AR=${CMAKE_AR}" "RANLIB=${CMAKE_RANLIB}"
-            # mingw predefines _M_AMD64, which makes MuPDF pick its SSE4.1
-            # deskew path without building it with -msse4.1. Use the C path.
-            "XCFLAGS=-DARCH_HAS_SSE=0")
-        set(_mupdf_lib_cflags "")
+            BUILD_BYPRODUCTS "${MUPDF_LIB_FILE}"
+            UPDATE_COMMAND ""
+        )
     else()
-        set(_mupdf_lib_cflags LIB_CFLAGS=-fPIC)
-    endif()
+        set(MUPDF_LIB_FILE "${MUPDF_INSTALL_DIR}/lib/libmupdf.a")
+        set(MUPDF_LIB_THIRD_FILE "${MUPDF_INSTALL_DIR}/lib/libmupdf-third.a")
 
-    ExternalProject_Add(mupdf_external
-        SOURCE_DIR "${MUPDF_SOURCE_DIR}"
-        CONFIGURE_COMMAND ""
-        BUILD_COMMAND
-        make -C <SOURCE_DIR> ${_mupdf_make_args} ${_mupdf_lib_cflags} libs
-        INSTALL_COMMAND
-        make -C <SOURCE_DIR> ${_mupdf_make_args}
-        prefix="${MUPDF_INSTALL_DIR}" install-libs
-        BUILD_BYPRODUCTS "${MUPDF_LIB_FILE}" "${MUPDF_LIB_THIRD_FILE}"
-        UPDATE_COMMAND ""
-    )
+        # MinGW cross build: hand MuPDF's Makefile the cross tools and tell it the
+        # target OS (it would otherwise detect the Linux host). -fPIC means nothing
+        # for Windows targets, so it is left out there.
+        set(_mupdf_make_args build=release shared=no
+            HAVE_TESSERACT=no HAVE_CURL=no HAVE_X11=no HAVE_GLUT=no HAVE_LIBCRYPTO=no USE_SYSTEM_LIBS=no)
+        if(MINGW)
+            # MuPDF builds inside its source tree: keep the Windows objects apart
+            # from a native Linux build's (build/release).
+            list(APPEND _mupdf_make_args OS=MINGW OUT=build/mingw-release
+                "CC=${CMAKE_C_COMPILER}" "CXX=${CMAKE_CXX_COMPILER}"
+                "AR=${CMAKE_AR}" "RANLIB=${CMAKE_RANLIB}"
+                # mingw predefines _M_AMD64, which makes MuPDF pick its SSE4.1
+                # deskew path without building it with -msse4.1. Use the C path.
+                "XCFLAGS=-DARCH_HAS_SSE=0")
+            set(_mupdf_lib_cflags "")
+        else()
+            set(_mupdf_lib_cflags LIB_CFLAGS=-fPIC)
+        endif()
+
+        ExternalProject_Add(mupdf_external
+            SOURCE_DIR "${MUPDF_SOURCE_DIR}"
+            CONFIGURE_COMMAND ""
+            BUILD_COMMAND
+            make -C <SOURCE_DIR> ${_mupdf_make_args} ${_mupdf_lib_cflags} libs
+            INSTALL_COMMAND
+            make -C <SOURCE_DIR> ${_mupdf_make_args}
+            prefix="${MUPDF_INSTALL_DIR}" install-libs
+            BUILD_BYPRODUCTS "${MUPDF_LIB_FILE}" "${MUPDF_LIB_THIRD_FILE}"
+            UPDATE_COMMAND ""
+        )
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------
@@ -246,7 +259,11 @@ find_package(Qt6 6.2 REQUIRED COMPONENTS
 # ---------------------------------------------------------------------------
 # LuaJIT (ExternalProject, linked statically)
 # ---------------------------------------------------------------------------
-if (WITH_LUA)
+if (WITH_LUA AND WITH_SYSTEM_LUAJIT)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(LUAJIT REQUIRED IMPORTED_TARGET luajit)
+    message(STATUS "Lua support: enabled (system LuaJIT ${LUAJIT_VERSION})")
+elseif (WITH_LUA)
     set(LUAJIT_SOURCE_DIR  "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/luajit")
     set(LUAJIT_BUILD_DIR   "${CMAKE_BINARY_DIR}/luajit-src")
     set(LUAJIT_INSTALL_DIR "${CMAKE_BINARY_DIR}/luajit-install")
@@ -643,7 +660,9 @@ endif()
 # Link libraries
 # ---------------------------------------------------------------------------
 
-add_dependencies(${PROJECT_NAME} mupdf_external)
+if (NOT WITH_SYSTEM_MUPDF)
+    add_dependencies(${PROJECT_NAME} mupdf_external)
+endif()
 
 # --- Qt ---
 target_link_libraries(${PROJECT_NAME} PRIVATE
@@ -689,7 +708,12 @@ if (FONTCONFIG_FOUND AND NOT MINGW)
     target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_FONTCONFIG=1)
 endif()
 
-if(MSVC)
+if(WITH_SYSTEM_MUPDF)
+    target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::MUPDF m)
+    if(NOT MINGW)
+        target_link_libraries(${PROJECT_NAME} PRIVATE ${CMAKE_DL_LIBS})
+    endif()
+elseif(MSVC)
     target_link_libraries(${PROJECT_NAME} PRIVATE
         "${MUPDF_SOURCE_DIR}/platform/win32/x64/Release/libmupdf.lib"
         dbghelp
@@ -737,10 +761,14 @@ if (WITH_SYNCTEX)
 endif()
 
 if (WITH_LUA)
-    add_dependencies(${PROJECT_NAME} luajit_external)
-    target_include_directories(${PROJECT_NAME} PRIVATE ${LUAJIT_INCLUDE_DIR})
     target_compile_definitions(${PROJECT_NAME} PRIVATE WITH_LUA=1)
-    target_link_libraries(${PROJECT_NAME} PRIVATE ${LUAJIT_LIB_FILE})
+    if (WITH_SYSTEM_LUAJIT)
+        target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::LUAJIT)
+    else()
+        add_dependencies(${PROJECT_NAME} luajit_external)
+        target_include_directories(${PROJECT_NAME} PRIVATE ${LUAJIT_INCLUDE_DIR})
+        target_link_libraries(${PROJECT_NAME} PRIVATE ${LUAJIT_LIB_FILE})
+    endif()
     if (NOT MSVC)
         # LuaJIT needs libm and dlopen (for require() of C modules)
         target_link_libraries(${PROJECT_NAME} PRIVATE m ${CMAKE_DL_LIBS})
@@ -772,8 +800,17 @@ endif()
 # Its fonts and tables are embedded in the binary and unpacked on first use.
 # The LLM panel needs it, so it is always built with that.
 set(LEKTRA_MICROTEX_FOUND OFF)
-if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/microtex/src/latex.cpp"
-    AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/tinyxml2/tinyxml2.cpp")
+if (WITH_SYSTEM_TINYXML2)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(TINYXML2 REQUIRED IMPORTED_TARGET tinyxml2)
+    set(_tinyxml2_ok ON)
+else()
+    set(_tinyxml2_ok OFF)
+    if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/tinyxml2/tinyxml2.cpp")
+        set(_tinyxml2_ok ON)
+    endif()
+endif()
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/microtex/src/latex.cpp" AND _tinyxml2_ok)
     set(LEKTRA_MICROTEX_FOUND ON)
 endif()
 if (WITH_LLM_SUPPORT AND NOT LEKTRA_MICROTEX_FOUND)
@@ -796,11 +833,17 @@ if ((WITH_MICROTEX OR WITH_LLM_SUPPORT) AND LEKTRA_MICROTEX_FOUND)
         "${MICROTEX_DIR}/src/utils/*.cpp" "${MICROTEX_DIR}/src/res/*.cpp")
     add_library(microtex STATIC ${MICROTEX_SOURCES}
         "${MICROTEX_DIR}/src/latex.cpp" "${MICROTEX_DIR}/src/render.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/MicroTeXQt.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/tinyxml2/tinyxml2.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/MicroTeXQt.cpp")
     target_include_directories(microtex SYSTEM PUBLIC "${MICROTEX_DIR}/src")
-    target_include_directories(microtex PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/tinyxml2"
-                                              "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    target_include_directories(microtex PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    if (WITH_SYSTEM_TINYXML2)
+        target_link_libraries(microtex PRIVATE PkgConfig::TINYXML2)
+    else()
+        target_sources(microtex PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/tinyxml2/tinyxml2.cpp")
+        target_include_directories(microtex PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/tinyxml2")
+    endif()
     target_compile_definitions(microtex PUBLIC BUILD_QT)
     target_compile_features(microtex PUBLIC cxx_std_17)
     set_target_properties(microtex PROPERTIES POSITION_INDEPENDENT_CODE ON)
