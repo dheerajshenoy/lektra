@@ -6,9 +6,13 @@
 
 - Add `lektra.quit()` to the Lua API
 - Add optional text thickening (`behavior.text_weight`, toggle with `:text_weight`) to keep thin text readable when zoomed out or inverted
+- Add `behavior.max_image_size_mb` to limit the size of images that get loaded (default 4096 MB, 0 for no limit)
+
+- Very large images now stay sharp at any zoom and no longer lag or run out of memory: only the visible part is rendered
 
 ### Core
 
+- Abort the first rendering of a PDF page when you scroll or zoom away from it
 - Update MuPDF to 1.28.7
 
 # 0.8.2

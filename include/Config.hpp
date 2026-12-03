@@ -1740,6 +1740,15 @@ struct Config
     // @section_added 0.3.0
     struct Behavior
     {
+        // @desc {
+        // Maximum image size in megabytes to load. Images larger than
+        // this are not loaded, to avoid running out of memory. 0 means no limit.
+        // }
+        // @type int
+        // @default 4096
+        // @added 0.8.3
+        int max_image_size_mb = 4096; // 4 GB
+
         // @desc Confirm before quitting
         // @type bool
         // @default false

@@ -593,6 +593,7 @@ lektra.opt.rendering = {
 ---@field high_contrast? OptBehaviorHighContrast High-contrast tone stretch applied after tint / invert (accessibility).
 ---@field text_weight? OptBehaviorTextWeight Synthetic bolding of page text.
 ---@field invert_mode? boolean Start with colour inversion enabled.
+---@field max_image_size_mb? integer Maximum size of an image to load, in MB; larger images are not loaded. 0 means no limit.
 ---@field mupdf_store_size? integer Maximum size of MuPDF's internal decoded-image / glyph store, in MB.
 ---@field num_recent_files? integer Maximum number of recent files to remember.
 ---@field open_last_visited? boolean Reopen the last visited document on startup.

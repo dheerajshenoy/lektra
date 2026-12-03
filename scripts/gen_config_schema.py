@@ -395,6 +395,43 @@ def clean(text):
 
 STRING_OR_LIST = {"oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}
 
+def _statusbar_layout():
+    module = {"enum": ["session", "filename", "page", "zoom", "progress", "mode", "portal", "narrow"]}
+    side = {"enum": ["left", "center", "right"]}
+    item = {
+        "type": "object",
+        "properties": {
+            "module": module,
+            "text": {"type": "string"},
+            "spacer": {"type": "number"},
+            "stretch": {"type": "number"},
+            "min_width": {"type": "integer"},
+            "max_width": {"type": "integer"},
+            "margin": {"oneOf": [
+                {"type": "integer"},
+                {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2}]},
+            "align": side,
+            "at": {"type": "number", "minimum": 0, "maximum": 1},
+            "anchor": side,
+        },
+        "additionalProperties": False,
+    }
+    entry = {"oneOf": [module, {"const": "|"}, item]}
+    flat = {"type": "array", "items": entry}
+    section = {"oneOf": [module, item, flat]}
+    sections = {
+        "type": "object",
+        "properties": {"left": section, "center": section, "right": section},
+        "additionalProperties": False,
+    }
+    return {"oneOf": [sections,
+                      {"type": "array", "items": sections},
+                      flat,
+                      {"type": "array", "items": flat}]}
+
+
+STATUSBAR_LAYOUT = _statusbar_layout()
+
 SPECIAL = {
     ("preview", "size_ratio"): {
         "type": "object",
@@ -421,6 +458,7 @@ SPECIAL = {
         ],
         "description": "Statusbar padding in pixels: one number for all four sides, or [left, top, right, bottom].",
     },
+    ("statusbar", "layout"): STATUSBAR_LAYOUT,
     ("rendering", "dpr"): {
         "oneOf": [
             {"type": "number"},

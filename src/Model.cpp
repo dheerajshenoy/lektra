@@ -3,6 +3,7 @@
 #include "BrowseLinkItem.hpp"
 #include "Commands/TextHighlightAnnotationCommand.hpp"
 #include "Config.hpp"
+#include "DynLib.hpp"
 #include "utils.hpp"
 
 #include <QFile>

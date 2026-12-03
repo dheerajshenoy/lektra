@@ -148,6 +148,12 @@ rendering:
 `only_inverted`
 : Only thicken text while colours are inverted (default `false`).
 
+## IMAGE SIZE LIMIT
+
+The `behavior.max_image_size_mb` option sets the maximum size, in megabytes, of
+an image that lektra will load. Larger images are not loaded, which avoids
+running out of memory. The default is `4096` (4 GB); `0` means no limit.
+
 ## FILES
 
 `$XDG_CONFIG_HOME/lektra/config.toml`
