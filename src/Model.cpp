@@ -10,16 +10,15 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include "DynLib.hpp"
 #include <QLibrary>
 #include <QMovie>
 #include <QPainter>
 #include <QSvgRenderer>
 #include <QtConcurrent/QtConcurrent>
 #include <algorithm>
-#include <cstring>
 #include <array>
 #include <cctype>
+#include <cstring>
 #include <limits>
 #include <map>
 #include <qbytearrayview.h>
@@ -248,6 +247,11 @@ private:
 Model::Model(const Config &config, QObject *parent) noexcept
     : QObject(parent), m_config(config)
 {
+    if (m_config.behavior.max_image_size_mb >= 0)
+    {
+        QImageReader::setAllocationLimit(m_config.behavior.max_image_size_mb);
+    }
+
     initMuPDF();
     m_render_pool.setMaxThreadCount(qBound(2, QThread::idealThreadCount(), 4));
     m_aux_pool.setMaxThreadCount(1);
@@ -327,8 +331,10 @@ Model::sniffMuPdfImage(const QString &path) noexcept
     if (!file.open(QIODevice::ReadOnly))
         return FileType::NONE;
     const QByteArray head = file.read(12);
-    auto at = [&](int i)
-    { return i < head.size() ? static_cast<unsigned char>(head[i]) : 0; };
+    auto at               = [&](int i)
+    {
+        return i < head.size() ? static_cast<unsigned char>(head[i]) : 0;
+    };
 
     // Photoshop: "8BPS" and version 1 (2 is the big format, PSB)
     if (head.startsWith("8BPS") && at(4) == 0 && at(5) == 1)
@@ -341,8 +347,8 @@ Model::sniffMuPdfImage(const QString &path) noexcept
     if (at(0) == 0xFF && at(1) == 0x4F && at(2) == 0xFF && at(3) == 0x51)
         return FileType::JP2;
     // Netpbm "P7": the arbitrary map (Qt only reads P1 to P6)
-    if (head.startsWith("P7") && (at(2) == '\n' || at(2) == ' ' || at(2) == '\r'
-                                  || at(2) == '\t'))
+    if (head.startsWith("P7")
+        && (at(2) == '\n' || at(2) == ' ' || at(2) == '\r' || at(2) == '\t'))
         return FileType::PAM;
     return FileType::NONE;
 }
