@@ -545,7 +545,7 @@ decodeMuPdfImage(const QString &path) noexcept
     fz_pixmap *volatile pix  = nullptr;
     fz_pixmap *volatile rgb  = nullptr;
     int xres = 0, yres = 0;
-    bool ok = false;
+    bool ok               = false;
     const QByteArray file = path.toUtf8();
     fz_try(ctx)
     {
@@ -573,11 +573,11 @@ decodeMuPdfImage(const QString &path) noexcept
     QImage out;
     if (ok)
     {
-        const int w      = fz_pixmap_width(ctx, rgb);
-        const int h      = fz_pixmap_height(ctx, rgb);
-        const int n      = fz_pixmap_components(ctx, rgb);
-        const int stride = fz_pixmap_stride(ctx, rgb);
-        const bool alpha = fz_pixmap_alpha(ctx, rgb) != 0;
+        const int w                  = fz_pixmap_width(ctx, rgb);
+        const int h                  = fz_pixmap_height(ctx, rgb);
+        const int n                  = fz_pixmap_components(ctx, rgb);
+        const int stride             = fz_pixmap_stride(ctx, rgb);
+        const bool alpha             = fz_pixmap_alpha(ctx, rgb) != 0;
         const unsigned char *samples = fz_pixmap_samples(ctx, rgb);
         // MuPDF's alpha is premultiplied
         QImage img(w, h,
@@ -586,7 +586,8 @@ decodeMuPdfImage(const QString &path) noexcept
         if (!img.isNull() && n == (alpha ? 4 : 3))
         {
             for (int y = 0; y < h; ++y)
-                memcpy(img.scanLine(y), samples + static_cast<size_t>(y) * stride,
+                memcpy(img.scanLine(y),
+                       samples + static_cast<size_t>(y) * stride,
                        static_cast<size_t>(w) * n);
             if (xres > 0 && yres > 0)
             {
@@ -1024,13 +1025,12 @@ Model::openAsync_image(const QString &canonPath) noexcept
                                           Qt::QueuedConnection);
                 return;
             }
-            const float fw = static_cast<float>(img.width());
-            const float fh = static_cast<float>(img.height());
+            const float fw      = static_cast<float>(img.width());
+            const float fh      = static_cast<float>(img.height());
             const bool animated = JxlAnimation::isAnimated(canonPath);
-            QMetaObject::invokeMethod(
-                this,
-                [this, canonPath, img = std::move(img), fw, fh,
-                 animated]() mutable
+            QMetaObject::invokeMethod(this,
+                                      [this, canonPath, img = std::move(img),
+                                       fw, fh, animated]() mutable
             {
                 waitForPendingRenders();
                 cleanup_image();
@@ -1050,7 +1050,8 @@ Model::openAsync_image(const QString &canonPath) noexcept
                 if (!m_movie)
                     m_image_cache = std::move(img);
                 emit openFileFinished();
-            }, Qt::QueuedConnection);
+            },
+                                      Qt::QueuedConnection);
             return;
         }
 
@@ -1496,8 +1497,8 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc) noexcept
     auto owned = std::make_shared<OpenedDoc>(ctx, doc);
     QMetaObject::invokeMethod(this, [this, owned, page_count, w, h]
     {
-        owned->taken    = true;
-        fz_context *ctx = owned->ctx;
+        owned->taken     = true;
+        fz_context *ctx  = owned->ctx;
         fz_document *doc = owned->doc;
         waitForPendingRenders();
         m_render_cancelled.store(false, std::memory_order_release);
@@ -1636,8 +1637,8 @@ Model::reloadDocument() noexcept
         const QByteArray filePathBytes = m_filepath.toUtf8();
         const std::string filePathStr(filePathBytes.constData(),
                                       filePathBytes.size());
-        const bool canAuth = m_config.behavior.cache_password
-                             && !m_cached_password.isEmpty();
+        const bool canAuth
+            = m_config.behavior.cache_password && !m_cached_password.isEmpty();
         const std::string cachedPassword = m_cached_password.toStdString();
 
         std::lock_guard<std::mutex> lock(m_doc_mutex);
@@ -1875,15 +1876,14 @@ Model::properties() noexcept
         QImageReader reader(m_filepath);
         // Qt can't read JPEG XL, PSD, JPEG 2000 or PAM, so take the decoded
         // image's size instead
-        const bool jxl = m_filetype == FileType::JXL;
-        const bool own = jxl || isMuPdfImage(m_filetype);
+        const bool jxl  = m_filetype == FileType::JXL;
+        const bool own  = jxl || isMuPdfImage(m_filetype);
         const QSize isz = own ? m_image_cache.size() : reader.size();
         props.emplace_back("Width", QString::number(isz.width()));
         props.emplace_back("Height", QString::number(isz.height()));
-        props.emplace_back("Format",
-                           jxl ? "jxl"
-                           : own ? muPdfImageFormat(m_filetype)
-                                 : reader.format().constData());
+        props.emplace_back("Format", jxl   ? "jxl"
+                                     : own ? muPdfImageFormat(m_filetype)
+                                           : reader.format().constData());
         props.emplace_back("Animated",
                            reader.supportsAnimation() ? "Yes" : "No");
 
@@ -1940,8 +1940,7 @@ Model::imageMetadata(ImageMetadata &out) noexcept
         size = m_image_cache.size();
     out.width    = size.width();
     out.height   = size.height();
-    out.format   = m_filetype == FileType::JXL
-                       ? QStringLiteral("jxl")
+    out.format   = m_filetype == FileType::JXL ? QStringLiteral("jxl")
                    : isMuPdfImage(m_filetype)
                        ? QString::fromLatin1(muPdfImageFormat(m_filetype))
                        : QString::fromLatin1(reader.format());

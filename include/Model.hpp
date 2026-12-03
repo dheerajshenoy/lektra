@@ -623,7 +623,9 @@ public:
     void setUrlLinkRegex(const QString &pattern) noexcept;
     void clearPending() noexcept;
     void clearPageCache() noexcept;
-    void ensurePageCached(int pageno) noexcept;
+    // `cookie` (optional) lets the caller abort the first, potentially slow,
+    // interpretation of the page; an aborted build is not cached.
+    void ensurePageCached(int pageno, fz_cookie *cookie = nullptr) noexcept;
     RenderJob createRenderJob(int pageno) const noexcept;
     // `cancel` (optional) is polled by the worker; once set, the render is
     // abandoned and `callback` receives a result with `cancelled ==
@@ -1132,7 +1134,7 @@ private:
 
     [[nodiscard]] std::pair<fz_matrix, fz_matrix>
     buildPageTransforms(int pageno) const noexcept;
-    void buildPageCache(int pageno) noexcept;
+    void buildPageCache(int pageno, fz_cookie *cookie = nullptr) noexcept;
     void buildPageCache_djvu(int pageno) noexcept;
     [[nodiscard]] int addRectAnnotation(const int pageno, const fz_rect &rect,
                                         const QString &content = {}) noexcept;

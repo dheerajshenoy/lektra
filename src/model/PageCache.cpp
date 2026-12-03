@@ -387,7 +387,7 @@ Model::clearPageCache() noexcept
 }
 
 void
-Model::ensurePageCached(int pageno) noexcept
+Model::ensurePageCached(int pageno, fz_cookie *cookie) noexcept
 {
 #ifndef NDEBUG
     qDebug() << "Model::ensurePageCached(): Ensuring page" << pageno
@@ -401,7 +401,7 @@ Model::ensurePageCached(int pageno) noexcept
 
     // Not cached, build it
     // Build outside the lock — expensive, but safe
-    buildPageCache(pageno);
+    buildPageCache(pageno, cookie);
 }
 
 void
@@ -579,7 +579,7 @@ Model::buildPageCache_djvu(int pageno) noexcept
 }
 
 void
-Model::buildPageCache(int pageno) noexcept
+Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
 {
     if (m_page_lru_cache.has(pageno))
         return;
@@ -623,8 +623,15 @@ Model::buildPageCache(int pageno) noexcept
         dlist    = fz_new_display_list(ctx, bounds);
         list_dev = fz_new_list_device(ctx, dlist);
 
-        fz_run_page(ctx, page, list_dev, fz_identity, nullptr);
+        fz_run_page(ctx, page, list_dev, fz_identity, cookie);
         fz_close_device(ctx, list_dev);
+
+        // An aborted run returns normally with a truncated list; caching it
+        // would show a half-empty page from then on.
+        if (cookie
+            && std::atomic_ref<int>(cookie->abort).load(
+                std::memory_order_relaxed))
+            fz_throw(ctx, FZ_ERROR_ABORT, "page cache build aborted");
 
         {
             const float w = bounds.x1 - bounds.x0;
@@ -784,8 +791,9 @@ Model::buildPageCache(int pageno) noexcept
     }
     fz_catch(ctx)
     {
-        qWarning() << "Failed to build page cache for page" << pageno << ":"
-                   << fz_caught_message(ctx);
+        if (fz_caught(ctx) != FZ_ERROR_ABORT)
+            qWarning() << "Failed to build page cache for page" << pageno
+                       << ":" << fz_caught_message(ctx);
     }
 
     if (!success)

@@ -783,7 +783,7 @@ Model::requestPageRender(const RenderJob &job,
         if (aborted())
             return {};
 
-        ensurePageCached(job.pageno);
+        ensurePageCached(job.pageno, cancel ? &cancel->cookie : nullptr);
         const double cachedAt = rtrace::enabled() ? rtrace::nowMs() : 0.0;
         if (aborted())
             return {};
