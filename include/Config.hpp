@@ -1980,6 +1980,39 @@ struct Config
             // @added 0.8.1
             int white_point = 220;
         } high_contrast;
+
+        // @section behavior.text_weight
+        // @section_desc Synthetic bolding of page text
+        // @section_type struct
+        // @section_added 0.8.3
+        struct TextWeight
+        {
+            // @desc {
+            // Thicken page text slightly while rendering, which helps thin
+            // serif text stay readable when zoomed out or inverted. Toggle at
+            // runtime with :text_weight.
+            // }
+            // @type bool
+            // @default false
+            // @added 0.8.3
+            bool enabled = false;
+
+            // @desc {
+            // Extra stroke width added to text, in screen pixels. It stays
+            // the same on screen at any zoom level. Around 0.2-0.6 is
+            // usually enough.
+            // }
+            // @type float
+            // @default 0.3
+            // @added 0.8.3
+            float strength = 0.3f;
+
+            // @desc Only thicken text while colours are inverted.
+            // @type bool
+            // @default false
+            // @added 0.8.3
+            bool only_inverted = false;
+        } text_weight;
     } behavior;
     // @endsection
 

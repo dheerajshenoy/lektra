@@ -252,6 +252,7 @@ public:
     void LoadOutline() noexcept;
     void InvertColor() noexcept;
     void ToggleHighContrast() noexcept;
+    void ToggleTextWeight() noexcept;
     void TextSelectionMode() noexcept;
     void GoBackHistory() noexcept;
     void GoForwardHistory() noexcept;

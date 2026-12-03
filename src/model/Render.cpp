@@ -140,6 +140,54 @@ applyHighContrastSamples(unsigned char *samples, size_t n_bytes,
 // This device wraps a draw device and records bounding boxes of all images
 // rendered to the page. After inversion, these regions can be restored.
 
+// Synthetic bolding: after each text fill, the same text is stroked with a
+// thin line of the same colour. The width is given in device pixels and
+// divided by the CTM scale, so it looks the same at any zoom. State is
+// thread-local because the draw device cannot carry extra fields and each
+// render job owns its thread for the duration of the replay.
+namespace text_weight
+{
+static thread_local void (*t_orig_fill_text)(fz_context *, fz_device *,
+                                             const fz_text *, fz_matrix,
+                                             fz_colorspace *, const float *,
+                                             float, fz_color_params)
+    = nullptr;
+static thread_local float t_strength = 0.0f;
+
+static void
+fill_text(fz_context *ctx, fz_device *dev, const fz_text *text, fz_matrix ctm,
+          fz_colorspace *cs, const float *color, float alpha,
+          fz_color_params cp)
+{
+    t_orig_fill_text(ctx, dev, text, ctm, cs, color, alpha, cp);
+
+    const float scale = fz_matrix_expansion(ctm);
+    if (scale <= 0.0f || !dev->stroke_text)
+        return;
+
+    fz_stroke_state *ss = fz_new_stroke_state(ctx);
+    fz_try(ctx)
+    {
+        ss->linewidth = t_strength / scale;
+        ss->linejoin  = FZ_LINEJOIN_ROUND;
+        ss->start_cap = ss->end_cap = ss->dash_cap = FZ_LINECAP_ROUND;
+        fz_stroke_text(ctx, dev, text, ss, ctm, cs, color, alpha, cp);
+    }
+    fz_always(ctx)
+        fz_drop_stroke_state(ctx, ss);
+    fz_catch(ctx)
+        fz_rethrow(ctx);
+}
+
+static void
+install(fz_device *dev, float strength) noexcept
+{
+    t_strength       = strength;
+    t_orig_fill_text = dev->fill_text;
+    dev->fill_text   = fill_text;
+}
+} // namespace text_weight
+
 struct ImageRect
 {
     fz_irect bbox;   // Pixel bounding box of the image
@@ -956,6 +1004,13 @@ Model::renderPageWithExtrasAsync(
         fz_clear_pixmap_with_value(ctx, pix, 255);
 
         dev = fz_new_draw_device(ctx, fz_identity, pix);
+
+        {
+            const auto &tw = m_config.behavior.text_weight;
+            if (tw.enabled && tw.strength > 0.0f
+                && (!tw.only_inverted || job.invert_color))
+                text_weight::install(dev, tw.strength);
+        }
 
         if (m_config.behavior.dont_invert_images && supports_image_blocks())
         {

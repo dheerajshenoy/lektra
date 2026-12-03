@@ -5,6 +5,7 @@
 ### New Features
 
 - Add `lektra.quit()` to the Lua API
+- Add optional text thickening (`behavior.text_weight`, toggle with `:text_weight`) to keep thin text readable when zoomed out or inverted
 
 ### Core
 

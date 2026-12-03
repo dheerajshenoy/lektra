@@ -2083,6 +2083,28 @@
           },
           "additionalProperties": false,
           "description": "High-contrast tone stretch of the rendered pages (since 0.8.1)"
+        },
+        "text_weight": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "Thicken page text slightly while rendering, which helps thin serif text stay readable when zoomed out or inverted. Toggle at runtime with :text_weight. (since 0.8.3)"
+            },
+            "strength": {
+              "type": "number",
+              "default": 0.3,
+              "description": "Extra stroke width added to text, in screen pixels. It stays the same on screen at any zoom level. Around 0.2-0.6 is usually enough. (since 0.8.3)"
+            },
+            "only_inverted": {
+              "type": "boolean",
+              "default": false,
+              "description": "Only thicken text while colours are inverted. (since 0.8.3)"
+            }
+          },
+          "additionalProperties": false,
+          "description": "Synthetic bolding of page text (since 0.8.3)"
         }
       },
       "additionalProperties": false,
@@ -3239,6 +3261,28 @@
                 },
                 "additionalProperties": false,
                 "description": "High-contrast tone stretch of the rendered pages (since 0.8.1)"
+              },
+              "text_weight": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Thicken page text slightly while rendering, which helps thin serif text stay readable when zoomed out or inverted. Toggle at runtime with :text_weight. (since 0.8.3)"
+                  },
+                  "strength": {
+                    "type": "number",
+                    "default": 0.3,
+                    "description": "Extra stroke width added to text, in screen pixels. It stays the same on screen at any zoom level. Around 0.2-0.6 is usually enough. (since 0.8.3)"
+                  },
+                  "only_inverted": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only thicken text while colours are inverted. (since 0.8.3)"
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Synthetic bolding of page text (since 0.8.3)"
               }
             },
             "additionalProperties": false,

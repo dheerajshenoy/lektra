@@ -587,6 +587,9 @@ build()
     r.boolean("high_contrast.enabled", F(behavior.high_contrast.enabled));
     r.integer("high_contrast.black_point", F(behavior.high_contrast.black_point));
     r.integer("high_contrast.white_point", F(behavior.high_contrast.white_point));
+    r.boolean("text_weight.enabled", F(behavior.text_weight.enabled));
+    r.number("text_weight.strength", F(behavior.text_weight.strength));
+    r.boolean("text_weight.only_inverted", F(behavior.text_weight.only_inverted));
 
     r.section("preview", Global);
     r.integer("border_radius", F(preview.border_radius));

@@ -1195,6 +1195,9 @@ Lektra::initCommands() noexcept
     m_command_manager->reg(
         "high_contrast", tr("Toggle high-contrast tone stretch"),
         [this](const QStringList &) { ToggleHighContrast(); });
+    m_command_manager->reg(
+        "text_weight", tr("Toggle text thickening"),
+        [this](const QStringList &) { ToggleTextWeight(); });
     m_command_manager->reg("invert_color",
                            tr("Toggle inverted colour rendering"),
                            [this](const QStringList &) { InvertColor(); });

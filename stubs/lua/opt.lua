@@ -572,6 +572,11 @@ lektra.opt.rendering = {
 ---@field enabled? boolean High-contrast tone stretch applied after tint / invert (accessibility).
 ---@field white_point? integer Pixel value ≥ this becomes pure white (0-255).
 
+---@class OptBehaviorTextWeight
+---@field enabled? boolean Thicken page text slightly while rendering (helps thin serif text when zoomed out or inverted).
+---@field only_inverted? boolean Only thicken text while colours are inverted.
+---@field strength? number Extra stroke width added to text, in screen pixels.
+
 ---@class OptBehavior
 ---@field auto_reload? boolean Automatically reload the document when the file changes on disk.
 ---@field auto_scroll? boolean Scroll to keep an out-of-view text selection visible.
@@ -586,6 +591,7 @@ lektra.opt.rendering = {
 ---@field confirm_on_quit? boolean Show a confirmation dialog before quitting.
 ---@field dont_invert_images? boolean Exclude images from colour inversion and high-contrast stretch.
 ---@field high_contrast? OptBehaviorHighContrast High-contrast tone stretch applied after tint / invert (accessibility).
+---@field text_weight? OptBehaviorTextWeight Synthetic bolding of page text.
 ---@field invert_mode? boolean Start with colour inversion enabled.
 ---@field mupdf_store_size? integer Maximum size of MuPDF's internal decoded-image / glyph store, in MB.
 ---@field num_recent_files? integer Maximum number of recent files to remember.
@@ -599,6 +605,8 @@ lektra.opt.rendering = {
 lektra.opt.behavior = {
     ---@type OptBehaviorHighContrast
     high_contrast = {},
+    ---@type OptBehaviorTextWeight
+    text_weight = {},
 }
 
 ---@class OptPreviewSizeRatio

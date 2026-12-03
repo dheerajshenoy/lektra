@@ -131,6 +131,23 @@ the detach logic runs exactly once.
 Pass `--foreground` explicitly to skip the fork entirely — useful when running
 lektra from a compositor script, systemd user unit, or test harness.
 
+## TEXT WEIGHT
+
+Thin text, especially serif fonts in inverted mode, can be hard to read when
+zoomed out. The `behavior.text_weight` options thicken page text while
+rendering:
+
+`enabled`
+: Turn the effect on (default `false`). Toggle at runtime with the
+  `text_weight` command.
+
+`strength`
+: Extra stroke width in screen pixels (default `0.3`). It looks the same at any
+  zoom level.
+
+`only_inverted`
+: Only thicken text while colours are inverted (default `false`).
+
 ## FILES
 
 `$XDG_CONFIG_HOME/lektra/config.toml`

@@ -868,6 +868,21 @@ Lektra::ToggleHighContrast() noexcept
         m_actionHighContrast->setChecked(on);
 }
 
+// Toggle synthetic text thickening.
+void
+Lektra::ToggleTextWeight() noexcept
+{
+    const bool on = m_doc ? !m_doc->config().behavior.text_weight.enabled
+                          : !m_config.behavior.text_weight.enabled;
+    m_config.behavior.text_weight.enabled = on;
+
+    if (m_doc)
+    {
+        m_doc->localConfig().behavior.text_weight.enabled = on;
+        m_doc->localConfigChanged("behavior");
+    }
+}
+
 // Toggle text squiggly mode
 void
 Lektra::ToggleTextSquiggly() noexcept

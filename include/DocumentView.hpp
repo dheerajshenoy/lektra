@@ -1308,6 +1308,8 @@ private:
         bool invert          = false;
         bool trim            = false;
         bool high_contrast   = false;
+        bool text_weight     = false;
+        float text_strength  = 0.0f;
         bool dont_invert_img = false;
 
         bool operator==(const PageRenderKey &) const = default;

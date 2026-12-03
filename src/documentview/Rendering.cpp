@@ -368,6 +368,12 @@ DocumentView::currentPageRenderKey() const noexcept
     key.invert          = m_model->invertColor();
     key.trim            = m_trim_margins;
     key.high_contrast   = m_config.behavior.high_contrast.enabled;
+    {
+        const auto &tw = m_config.behavior.text_weight;
+        key.text_weight
+            = tw.enabled && (!tw.only_inverted || m_model->invertColor());
+        key.text_strength = key.text_weight ? tw.strength : 0.0f;
+    }
     key.dont_invert_img = m_config.behavior.dont_invert_images;
     return key;
 }
