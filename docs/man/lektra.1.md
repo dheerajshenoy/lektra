@@ -154,6 +154,14 @@ The `behavior.max_image_size_mb` option sets the maximum size, in megabytes, of
 an image that lektra will load. Larger images are not loaded, which avoids
 running out of memory. The default is `4096` (4 GB); `0` means no limit.
 
+## PARALLEL PAGE RENDERING
+
+A large page is drawn in horizontal bands on several threads at once. The
+`rendering.render_threads` option sets how many threads one page may use: `0`
+(the default) chooses automatically, `1` turns this off. Small pages are always
+drawn on one thread, and so are pages drawn with `behavior.text_weight` or
+`behavior.dont_invert_images` enabled.
+
 ## ADAPTIVE ANTIALIASING
 
 Very large or complex pages can be slow to redraw while zooming or scrolling.

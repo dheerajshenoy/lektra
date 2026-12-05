@@ -3095,6 +3095,11 @@
           "default": true,
           "description": "Smooth pixmap transform (since 0.6.3)"
         },
+        "render_threads": {
+          "type": "integer",
+          "default": 0,
+          "description": "Number of threads used to draw a single large page, by splitting it into horizontal bands. 0 chooses automatically, 1 turns it off. Small pages are always drawn on one thread. (since 0.8.3)"
+        },
         "backend": {
           "type": "string",
           "enum": [

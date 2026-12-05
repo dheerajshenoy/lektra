@@ -255,6 +255,7 @@ Model::Model(const Config &config, QObject *parent) noexcept
 
     initMuPDF();
     m_render_pool.setMaxThreadCount(qBound(2, QThread::idealThreadCount(), 4));
+    m_band_pool.setMaxThreadCount(qMax(1, QThread::idealThreadCount()));
     m_aux_pool.setMaxThreadCount(1);
     m_undo_stack = new QUndoStack(this);
     setUrlLinkRegex(m_config.links.url_regex);

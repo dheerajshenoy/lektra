@@ -8,6 +8,7 @@
 - Add optional text thickening (`behavior.text_weight`, toggle with `:text_weight`) to keep thin text readable when zoomed out or inverted
 - Add `behavior.max_image_size_mb` to limit the size of images that get loaded (default 4096 MB, 0 for no limit)
 
+- Large pages are now drawn on several threads at once, which makes big or complex pages much faster (`rendering.render_threads`, 0 = automatic, 1 = off)
 - Add `rendering.antialiasing.adaptive` to draw slow pages without antialiasing while zooming or scrolling and sharpen them once the view settles (off by default)
 - Very large images now stay sharp at any zoom and no longer lag or run out of memory: only the visible part is rendered
 

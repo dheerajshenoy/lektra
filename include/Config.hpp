@@ -1678,6 +1678,16 @@ struct Config
         // @added 0.6.3
         bool smooth_pixmap_transform = true;
 
+        // @desc {
+        // Number of threads used to draw a single large page, by splitting it
+        // into horizontal bands. 0 chooses automatically, 1 turns it off.
+        // Small pages are always drawn on one thread.
+        // }
+        // @type int
+        // @default 0
+        // @added 0.8.3
+        int render_threads = 0;
+
         // @section rendering.antialiasing
         // @section_desc Antialiasing of the rendered pages
         // @section_type struct
