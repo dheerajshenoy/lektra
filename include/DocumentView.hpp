@@ -1316,6 +1316,14 @@ private:
     };
     PageRenderKey currentPageRenderKey() const noexcept;
     QHash<int, PageRenderKey> m_page_render_keys;
+    // Adaptive antialiasing (rendering.antialiasing.adaptive): how long the
+    // last full-quality render of each page took, the pages currently drawn
+    // without antialiasing, and the ones about to be redrawn at full quality.
+    QHash<int, double> m_page_render_ms;
+    QSet<int> m_fast_aa_pages;
+    QSet<int> m_full_aa_pages;
+    QTimer *m_aa_refine_timer = nullptr;
+    void refineFastAaPages() noexcept;
     QSet<int> m_preload_pages;
     QMap<int, std::vector<Model::SearchHit>> m_search_hits;
     std::vector<HitRef> m_search_hit_flat_refs;

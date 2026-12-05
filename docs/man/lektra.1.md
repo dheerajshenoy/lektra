@@ -154,6 +154,15 @@ The `behavior.max_image_size_mb` option sets the maximum size, in megabytes, of
 an image that lektra will load. Larger images are not loaded, which avoids
 running out of memory. The default is `4096` (4 GB); `0` means no limit.
 
+## ADAPTIVE ANTIALIASING
+
+Very large or complex pages can be slow to redraw while zooming or scrolling.
+With `rendering.antialiasing.adaptive` enabled (default `false`), a page whose
+last render took longer than `rendering.antialiasing.adaptive_threshold_ms`
+(default `200`) is drawn without antialiasing while the view is changing, and
+redrawn at the normal `rendering.antialiasing.bits` quality once it settles.
+Pages that render quickly are not affected.
+
 ## FILES
 
 `$XDG_CONFIG_HOME/lektra/config.toml`

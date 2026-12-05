@@ -168,6 +168,12 @@ DocumentView::initGui() noexcept
     m_scroll_page_update_timer->setInterval(66);
     m_scroll_page_update_timer->setSingleShot(true);
 
+    m_aa_refine_timer = new QTimer(this);
+    m_aa_refine_timer->setInterval(300);
+    m_aa_refine_timer->setSingleShot(true);
+    connect(m_aa_refine_timer, &QTimer::timeout, this,
+            &DocumentView::refineFastAaPages);
+
     m_resize_timer = new QTimer(this);
     m_resize_timer->setInterval(100);
     m_resize_timer->setSingleShot(true);

@@ -216,6 +216,8 @@ public:
         // render in one go.
         QRectF clip_frac;
         bool has_clip = false;
+        // Antialiasing bits for this render only; -1 uses the configured level.
+        int aa_bits   = -1;
     };
 
     struct RenderLink

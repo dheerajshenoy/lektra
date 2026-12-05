@@ -756,12 +756,13 @@ Model::requestPageRender(const RenderJob &job,
         }
     });
 
-    const double requestedAt = rtrace::enabled() ? rtrace::nowMs() : 0.0;
+    // Always measured: the view uses render_ms to spot slow pages.
+    const double requestedAt = rtrace::nowMs();
     auto future = QtConcurrent::run(&m_render_pool,
                                     [this, job, cancel,
                                      requestedAt]() -> PageRenderResult
     {
-        const double startedAt = rtrace::enabled() ? rtrace::nowMs() : 0.0;
+        const double startedAt = rtrace::nowMs();
         m_active_renders.fetch_add(1, std::memory_order_relaxed);
 
         struct Guard
@@ -784,16 +785,18 @@ Model::requestPageRender(const RenderJob &job,
             return {};
 
         ensurePageCached(job.pageno, cancel ? &cancel->cookie : nullptr);
-        const double cachedAt = rtrace::enabled() ? rtrace::nowMs() : 0.0;
+        const double cachedAt = rtrace::nowMs();
         if (aborted())
             return {};
         PageRenderResult result = renderPageWithExtrasAsync(job, cancel);
-        if (rtrace::enabled())
         {
             const double doneAt = rtrace::nowMs();
             result.queue_ms     = startedAt - requestedAt;
             result.cache_ms     = cachedAt - startedAt;
             result.render_ms    = doneAt - cachedAt;
+        }
+        if (rtrace::enabled())
+        {
             rtrace::log("worker",
                         "page=%d queue_ms=%.2f cache_ms=%.2f render_ms=%.2f "
                         "w=%d h=%d partial=%d zoom=%.3f",
@@ -871,6 +874,10 @@ Model::renderPageWithExtrasAsync(
     fz_context *ctx = cloneContext();
     if (!ctx)
         return result;
+
+    // The context is this render's own copy, so this does not touch others.
+    if (job.aa_bits >= 0)
+        fz_set_aa_level(ctx, std::clamp(job.aa_bits, 0, 8));
 
     fz_display_list *dlist = nullptr;
     fz_rect bounds;

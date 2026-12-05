@@ -553,6 +553,8 @@ build()
     r.boolean("smooth_pixmap_transform", F(rendering.smooth_pixmap_transform));
     r.boolean("antialiasing.enabled", F(rendering.antialiasing.enabled));
     r.integer("antialiasing.bits", F(rendering.antialiasing.bits));
+    r.boolean("antialiasing.adaptive", F(rendering.antialiasing.adaptive));
+    r.integer("antialiasing.adaptive_threshold_ms", F(rendering.antialiasing.adaptive_threshold_ms)).range(1, 10000);
     r.boolean("page_shadow.enabled", F(rendering.page_shadow.enabled));
     r.integer("page_shadow.radius", F(rendering.page_shadow.radius));
     r.integer("page_shadow.offset_y", F(rendering.page_shadow.offset_y));

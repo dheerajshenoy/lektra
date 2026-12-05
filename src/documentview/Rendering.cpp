@@ -678,6 +678,19 @@ DocumentView::startNextRenderJob() noexcept
         if (!m_trim_margins)
             setRenderClip(job);
 
+        // Slow pages are drawn without antialiasing while the view changes;
+        // refineFastAaPages() redraws them at full quality afterwards.
+        bool fastAa            = false;
+        const bool sharpenPass = m_full_aa_pages.remove(pageno);
+        if (const auto &aa = m_config.rendering.antialiasing;
+            !sharpenPass && aa.adaptive && !m_model->isImage()
+            && m_page_render_ms.value(pageno, 0.0) > aa.adaptive_threshold_ms)
+        {
+            job.aa_bits = 0;
+            fastAa      = true;
+            m_fast_aa_pages.insert(pageno);
+        }
+
         // Capture zoom at dispatch time so stale callbacks from a previous
         // zoom level can be detected and dropped in the lambda below.
         const double dispatchZoom       = m_current_zoom;
@@ -686,7 +699,8 @@ DocumentView::startNextRenderJob() noexcept
         QPointer<DocumentView> self(this);
         m_model->requestPageRender(job,
                                    [self, pageno, dispatchZoom, dispatchKey,
-                                    cancelToken](Model::PageRenderResult result)
+                                    cancelToken,
+                                    fastAa](Model::PageRenderResult result)
         {
             if (!self)
                 return;
@@ -718,6 +732,13 @@ DocumentView::startNextRenderJob() noexcept
             }
 
             view->m_pending_renders.remove(pageno);
+
+            // Only full-quality renders say how slow a page really is. Once a
+            // fast one has been shown, sharpen it after the view settles.
+            if (!fastAa)
+                view->m_page_render_ms[pageno] = result.render_ms;
+            else
+                view->m_aa_refine_timer->start();
 
             // Discard renders from a previous zoom level. The page was still
             // marked pending while this ran, so a re-request made meanwhile
@@ -860,6 +881,25 @@ DocumentView::traceRenderResult(int pageno, const char *outcome,
         rtrace::log("settle", "ms=%.2f requests=%d",
                     rtrace::nowMs() - m_trace_burst_start, m_trace_requests);
         m_trace_burst_start = -1;
+    }
+}
+
+// Redraw pages that were drawn without antialiasing (adaptive antialiasing) at
+// the configured quality, once the view has stopped changing.
+void
+DocumentView::refineFastAaPages() noexcept
+{
+    const QSet<int> pages = std::exchange(m_fast_aa_pages, {});
+    if (pages.isEmpty() || m_model->isImage())
+        return;
+
+    const std::set<int> &visible = getVisiblePages();
+    for (const int pageno : pages)
+    {
+        if (pageno != m_pageno && !visible.contains(pageno))
+            continue;
+        m_full_aa_pages.insert(pageno);
+        requestPageRender(pageno, true, true);
     }
 }
 

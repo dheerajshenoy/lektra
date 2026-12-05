@@ -544,6 +544,8 @@ lektra.opt.presentation = {}
 lektra.opt.reflow = {}
 
 ---@class OptRenderingAntialiasing
+---@field adaptive? boolean Draw slow pages without antialiasing while zooming or scrolling, then sharpen them once the view settles.
+---@field adaptive_threshold_ms? integer Render time in milliseconds above which a page is drawn without antialiasing while the view is changing.
 ---@field bits? integer How many bits of antialiasing MuPDF uses when drawing pages (0, 2, 4, 6 or 8; 0 turns it off, other values are rounded).
 ---@field enabled? boolean Enable antialiasing for page rendering.
 

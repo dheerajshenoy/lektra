@@ -1699,6 +1699,26 @@ struct Config
             // @default 8
             // @added 0.8.1
             int bits = 8;
+
+            // @desc {
+            // Draw slow pages without antialiasing while you zoom or scroll,
+            // then sharpen them once the view settles. A page counts as slow
+            // when its last render took longer than `adaptive_threshold_ms`.
+            // Helps with very large or complex pages.
+            // }
+            // @type bool
+            // @default false
+            // @added 0.8.3
+            bool adaptive = false;
+
+            // @desc {
+            // Render time in milliseconds above which a page is drawn
+            // without antialiasing while the view is changing (see `adaptive`).
+            // }
+            // @type int
+            // @default 200
+            // @added 0.8.3
+            int adaptive_threshold_ms = 200;
         } antialiasing;
 
         // @section rendering.page_shadow
