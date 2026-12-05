@@ -560,7 +560,6 @@ lektra.opt.reflow = {}
 ---@field page_shadow? OptRenderingPageShadow The soft shadow under each page.
 ---@field text_antialiasing? boolean Enable text-specific antialiasing.
 ---@field smooth_pixmap_transform? boolean Use smooth (bilinear) scaling for pixmaps.
----@field render_threads? integer Threads used to draw a single large page in horizontal bands; 0 chooses automatically, 1 turns it off.
 ---@field backend? Backend Rendering backend
 ---@field dpr? number|table<string, number> Device pixel ratio: a single number for every screen, or a table keyed by screen name (e.g. `{ ["eDP-1"] = 1.5, ["HDMI-A-1"] = 1.0 }`).
 lektra.opt.rendering = {

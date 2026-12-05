@@ -1113,14 +1113,6 @@ public:
     // cloned afterwards (every render) pick it up.
     void applyAntialiasing() noexcept;
 
-    // How many horizontal bands a render of w x h pixels is drawn in (1 means
-    // a single thread), and the drawing of those bands into `pix` in parallel.
-    [[nodiscard]] int bandCountFor(int w, int h) const noexcept;
-    [[nodiscard]] bool drawBands(fz_context *ctx, fz_display_list *dlist,
-                                 const fz_matrix &transform,
-                                 const fz_irect &bbox, fz_pixmap *pix,
-                                 int bands, fz_cookie *cookie) noexcept;
-
 private:
     [[nodiscard]] std::string getTextInPage(const int pageno,
                                             bool formatted) noexcept;
@@ -1354,10 +1346,6 @@ private:
     // Dedicated pools so page renders never compete with other work in the
     // global pool, and so URL-link detection can't delay a visible page.
     QThreadPool m_render_pool;
-    // Draws the horizontal bands of one large page in parallel. Separate from
-    // m_render_pool: a render waits for its bands, so they must not queue
-    // behind other renders.
-    QThreadPool m_band_pool;
     QThreadPool m_aux_pool;
     std::atomic<int> m_active_renders = 0;
     std::mutex m_renders_mutex;

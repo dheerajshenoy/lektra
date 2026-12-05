@@ -15,7 +15,6 @@
 #include <QLibrary>
 #include <QMovie>
 #include <QPainter>
-#include <QSemaphore>
 #include <QSvgRenderer>
 #include <QtConcurrent/QtConcurrent>
 #include <algorithm>
@@ -562,121 +561,6 @@ restore_image_regions(fz_context *ctx, fz_pixmap *pix,
     }
 }
 
-int
-Model::bandCountFor(int w, int h) const noexcept
-{
-    // Below this a page is small enough that splitting it is not worth it.
-    constexpr long long MIN_PIXELS = 200'000;
-    constexpr int MIN_BAND_ROWS    = 128;
-
-    int threads = m_config.rendering.render_threads;
-    if (threads <= 0)
-        threads = qBound(1, QThread::idealThreadCount() / 2, 8);
-    // The calling thread draws one band itself.
-    threads = std::min(threads, m_band_pool.maxThreadCount() + 1);
-
-    if (threads <= 1 || static_cast<long long>(w) * h < MIN_PIXELS)
-        return 1;
-    return std::clamp(h / MIN_BAND_ROWS, 1, threads);
-}
-
-// Draws the display list into `pix` as `bands` horizontal strips at once, each
-// on its own copy of the MuPDF context. A strip is drawn a little taller than
-// it is, and only its own rows are copied into `pix`: MuPDF's output near the
-// edge of what it draws differs slightly from what a whole-page render gives
-// (visible as faint seams between strips), and the overlap moves that edge
-// into rows that are thrown away. The abort flag in `cookie` is shared; its
-// progress counters are only informative, so the races on them do no harm.
-bool
-Model::drawBands(fz_context *ctx, fz_display_list *dlist,
-                 const fz_matrix &transform, const fz_irect &bbox,
-                 fz_pixmap *pix, int bands, fz_cookie *cookie) noexcept
-{
-    const int w            = bbox.x1 - bbox.x0;
-    const int totalRows    = bbox.y1 - bbox.y0;
-    const int rows         = (totalRows + bands - 1) / bands;
-    const int stride       = fz_pixmap_stride(ctx, pix);
-    unsigned char *samples = fz_pixmap_samples(ctx, pix);
-    fz_colorspace *cs      = fz_pixmap_colorspace(ctx, pix);
-
-    // How far a strip is drawn past its own rows. The seams reach further the
-    // bigger the render is, so this grows with it, but never so much that the
-    // overlap costs more than about half again of the work.
-    const int overlap
-        = std::min(std::clamp(totalRows / 32, 32, 128), std::max(1, rows / 3));
-
-    std::atomic<bool> ok{true};
-    const auto drawBand = [&](int i)
-    {
-        fz_irect band = bbox;
-        band.y0       = bbox.y0 + i * rows;
-        band.y1       = std::min(band.y0 + rows, bbox.y1);
-        if (band.y0 >= band.y1)
-            return;
-
-        fz_irect area = band;
-        area.y0       = std::max(bbox.y0, band.y0 - overlap);
-        area.y1       = std::min(bbox.y1, band.y1 + overlap);
-        const int areaRows = area.y1 - area.y0;
-
-        // The strip is drawn into its own buffer, white like the page.
-        std::unique_ptr<unsigned char[]> tmp(new (std::nothrow) unsigned char
-                                                 [static_cast<size_t>(stride)
-                                                  * areaRows]);
-        fz_context *c = tmp ? fz_clone_context(ctx) : nullptr;
-        if (!c)
-        {
-            ok = false;
-            return;
-        }
-        std::memset(tmp.get(), 255, static_cast<size_t>(stride) * areaRows);
-
-        fz_pixmap *bp = nullptr;
-        fz_device *d  = nullptr;
-        fz_var(bp);
-        fz_var(d);
-        fz_try(c)
-        {
-            bp = fz_new_pixmap_with_data(c, cs, w, areaRows, nullptr, 0, stride,
-                                         tmp.get());
-            bp->x = area.x0;
-            bp->y = area.y0;
-            d     = fz_new_draw_device(c, fz_identity, bp);
-            fz_run_display_list(c, dlist, d, transform,
-                                fz_rect_from_irect(area), cookie);
-            fz_close_device(c, d);
-        }
-        fz_always(c)
-        {
-            fz_drop_device(c, d);
-            fz_drop_pixmap(c, bp);
-        }
-        fz_catch(c)
-        {
-            ok = false;
-        }
-        fz_drop_context(c);
-
-        if (ok)
-            std::memcpy(samples + static_cast<size_t>(band.y0 - bbox.y0) * stride,
-                        tmp.get() + static_cast<size_t>(band.y0 - area.y0) * stride,
-                        static_cast<size_t>(stride) * (band.y1 - band.y0));
-    };
-
-    QSemaphore done;
-    for (int i = 1; i < bands; ++i)
-    {
-        m_band_pool.start([&drawBand, &done, i]
-        {
-            drawBand(i);
-            done.release();
-        });
-    }
-    drawBand(0);
-    done.acquire(bands - 1);
-    return ok;
-}
-
 Model::RenderJob
 Model::createRenderJob(int pageno) const noexcept
 {
@@ -1143,25 +1027,7 @@ Model::renderPageWithExtrasAsync(
             = m_config.behavior.dont_invert_images && supports_image_blocks()
               && (job.invert_color || m_config.behavior.high_contrast.enabled);
 
-        // A big page is drawn in horizontal bands on several threads. The
-        // text weight hook and the image tracker both work on the one device
-        // for the whole page, so those cases stay on a single thread.
-        const int bands = (textWeight || trackImages)
-                              ? 1
-                              : bandCountFor(bbox.x1 - bbox.x0,
-                                             bbox.y1 - bbox.y0);
-
-        if (bands > 1)
-        {
-            if (!drawBands(ctx, dlist, transform, bbox, pix, bands, cookie))
-            {
-                // A cancelled render makes its bands stop with an error too.
-                if (cancel && cancel->cancelled())
-                    fz_throw(ctx, FZ_ERROR_ABORT, "render cancelled");
-                fz_throw(ctx, FZ_ERROR_GENERIC, "Banded render failed");
-            }
-        }
-        else if (trackImages)
+        if (trackImages)
         {
             tracker = new_image_tracker_device(ctx, dev, transform);
 
@@ -1178,7 +1044,20 @@ Model::renderPageWithExtrasAsync(
         // post-process or hand that on. (Nothing with a destructor is alive
         // here, so unwinding with MuPDF's longjmp is safe.)
         if (cancel && cancel->cancelled())
+        {
+            // An aborted replay leaves items on the device's stack, so closing
+            // it fails. Do that here and ignore it: inside fz_always a second
+            // error makes MuPDF log "UNHANDLED EXCEPTION".
+            fz_try(ctx)
+                fz_close_device(ctx, tracker);
+            fz_catch(ctx)
+                fz_ignore_error(ctx);
+            fz_try(ctx)
+                fz_close_device(ctx, dev);
+            fz_catch(ctx)
+                fz_ignore_error(ctx);
             fz_throw(ctx, FZ_ERROR_ABORT, "render cancelled");
+        }
 
         const int fg = (m_fg_color >> 8) & 0xFFFFFF;
         const int bg = (m_bg_color >> 8) & 0xFFFFFF;
@@ -1385,6 +1264,9 @@ Model::renderPageWithExtrasAsync(
         {
             qWarning() << "MuPDF error in thread:" << fz_caught_message(ctx);
         }
+        // A caught error stays set until it is cleared; left set, dropping the
+        // context logs "UNHANDLED EXCEPTION".
+        fz_ignore_error(ctx);
     }
 
     // After fz_catch: dropping inside fz_always frees ctx while MuPDF's
