@@ -83,6 +83,22 @@ mapRegionToPageRects(QRectF area, GraphicsImageItem *pageItem,
     return true;
 }
 
+// Puts `path` (in `ref`'s coordinates) on the selection item. The path is
+// moved to the origin and the item is positioned instead: at deep zoom the
+// coordinates reach tens of thousands, which the OpenGL backend does not fill
+// reliably.
+static void
+placeSelectionPath(QGraphicsPathItem *item, QPainterPath path,
+                   const QGraphicsItem *ref) noexcept
+{
+    const QPointF origin = path.boundingRect().topLeft();
+    path.translate(-origin);
+    item->setPath(path);
+    item->setRotation(ref->rotation());
+    item->setScale(ref->scale());
+    item->setPos(ref->mapToScene(origin));
+}
+
 void
 DocumentView::handleSearchResults(
     const QMap<int, std::vector<Model::SearchHit>> &results) noexcept
@@ -377,10 +393,7 @@ DocumentView::handleClickSelection(int clickType, QPointF scenePos) noexcept
     {
         totalPath.addPolygon(poly);
     }
-    m_selection_path_item->setPath(totalPath);
-    m_selection_path_item->setPos(pageItem->pos());
-    m_selection_path_item->setRotation(pageItem->rotation());
-    m_selection_path_item->setScale(pageItem->scale());
+    placeSelectionPath(m_selection_path_item, totalPath, pageItem);
 
     // The quads are [bottom-left, bottom-right, top-right, top-left]. The
     // selection runs from the middle of the left edge of the first quad to
@@ -620,10 +633,7 @@ DocumentView::handleTextSelection(QPointF start, QPointF end) noexcept
         }
     }
 
-    m_selection_path_item->setPath(totalPath);
-    m_selection_path_item->setPos(startPageItem->pos());
-    m_selection_path_item->setRotation(startPageItem->rotation());
-    m_selection_path_item->setScale(startPageItem->scale());
+    placeSelectionPath(m_selection_path_item, totalPath, startPageItem);
 
     m_selection_start = start;
     m_selection_end   = end;
