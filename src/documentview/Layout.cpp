@@ -594,6 +594,8 @@ DocumentView::setZoomAnchored(double factor, QPointF anchorScenePos) noexcept
     if (m_layout_mode == LayoutMode::SINGLE)
     {
         m_current_zoom = factor;
+        // Renders at the old zoom would be discarded anyway; stop them now.
+        cancelAllRenders();
         m_gview->setUpdatesEnabled(false);
         m_gscene->blockSignals(true);
         invalidateVisiblePagesCache();
@@ -628,6 +630,8 @@ DocumentView::setZoomAnchored(double factor, QPointF anchorScenePos) noexcept
     // m_scroll_page_update_timer below) still needs debouncing.
     {
         m_current_zoom = factor;
+        // Renders at the old zoom would be discarded anyway; stop them now.
+        cancelAllRenders();
         m_gview->setUpdatesEnabled(false);
         m_gscene->blockSignals(true);
         m_vscroll->blockSignals(true);
@@ -1239,16 +1243,18 @@ DocumentView::handleDeferredResize() noexcept
     cachePageStride();
     updateSceneRect();
 
-    if (m_layout_mode == LayoutMode::SINGLE)
-        renderPage();
-    else
-        renderPages();
-
+    // Refit first: rendering before it would draw at the old zoom and the
+    // result would be thrown away as soon as the fit changed the zoom.
     if (m_auto_resize)
     {
         setFitMode(m_fit_mode);
         fitModeChanged(m_fit_mode);
     }
+
+    if (m_layout_mode == LayoutMode::SINGLE)
+        renderPage();
+    else
+        renderPages();
 }
 
 void
@@ -1873,6 +1879,9 @@ DocumentView::zoomHelper(const PageLocation &loc) noexcept
         // m_pageno to whatever page now sits at the old scroll offset (the
         // last page, when zooming in a lot). Remember the page we started on.
         const int anchorPage = m_pageno;
+
+        // Renders at the old zoom would be discarded anyway; stop them now.
+        cancelAllRenders();
 
         m_gview->setUpdatesEnabled(false);
         m_gscene->blockSignals(true);

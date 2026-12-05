@@ -13,6 +13,8 @@
 ### Core
 
 - Abort the first rendering of a PDF page when you scroll or zoom away from it
+- Large-format PDF pages (such as big maps) now render only the visible part, so they open and zoom faster
+- Zooming now cancels renders at the old zoom instead of finishing and discarding them
 - Update MuPDF to 1.28.7
 
 # 0.8.2

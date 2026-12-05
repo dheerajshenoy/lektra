@@ -719,11 +719,13 @@ DocumentView::startNextRenderJob() noexcept
 
             view->m_pending_renders.remove(pageno);
 
-            // Discard renders from a previous zoom level — the bake will have
-            // already queued fresh renders at the correct zoom.
+            // Discard renders from a previous zoom level. The page was still
+            // marked pending while this ran, so a re-request made meanwhile
+            // was skipped: ask again.
             if (!qFuzzyCompare(dispatchZoom, view->m_current_zoom))
             {
                 view->traceRenderResult(pageno, "stale_zoom", cbStart, result);
+                view->m_scroll_page_update_timer->start();
                 view->startNextRenderJob();
                 return;
             }

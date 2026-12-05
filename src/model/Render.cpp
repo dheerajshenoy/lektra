@@ -947,7 +947,7 @@ Model::renderPageWithExtrasAsync(
         // A page that would be an enormous bitmap (deep zoom) is rendered
         // only where it is being looked at. Memory and time then depend on
         // the window size rather than on the zoom level.
-        constexpr double MAX_FULL_PAGE_PIXELS = 16.0 * 1024.0 * 1024.0;
+        constexpr double MAX_FULL_PAGE_PIXELS = 4.0 * 1024.0 * 1024.0;
         constexpr int REGION_ALIGN            = 64;
         const int fullW                       = fullBox.x1 - fullBox.x0;
         const int fullH                       = fullBox.y1 - fullBox.y0;
