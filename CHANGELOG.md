@@ -12,6 +12,11 @@
 - Add `rendering.antialiasing.adaptive` to draw slow pages without antialiasing while zooming or scrolling and sharpen them once the view settles (off by default)
 - Very large images now stay sharp at any zoom and no longer lag or run out of memory: only the visible part is rendered
 
+### Bug Fixes
+
+- Fix blurry text appearing while scrolling quickly: pages are now rendered in full up to a much larger size, and the preview shown while a zoomed page sharpens is clearer
+- URLs that wrap across lines are now detected as a single link, and URL detection no longer misplaces links after non-BMP characters
+
 ### Core
 
 - Abort the first rendering of a PDF page when you scroll or zoom away from it

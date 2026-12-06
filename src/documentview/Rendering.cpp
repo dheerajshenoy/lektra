@@ -393,12 +393,12 @@ DocumentView::setRenderClip(Model::RenderJob &job) const noexcept
     if (br.isEmpty())
         return;
 
-    // What is on screen, plus half a window on each side so small scrolls and
+    // What is on screen, plus a full window on each side so small scrolls and
     // zoom steps keep landing on sharp pixels.
     QRectF vis
         = m_gview->mapToScene(m_gview->viewport()->rect()).boundingRect();
-    vis.adjust(-vis.width() * 0.5, -vis.height() * 0.5, vis.width() * 0.5,
-               vis.height() * 0.5);
+    vis.adjust(-vis.width(), -vis.height(), vis.width(),
+               vis.height());
 
     QRectF local = item->mapRectFromScene(vis).intersected(br);
     if (local.isEmpty())
@@ -1731,9 +1731,9 @@ DocumentView::updatePageBackdrop(int pageno) noexcept
     if (item->backdropKey() == key)
         return;
 
-    // About 384 pixels along the longest side: enough for a blurry preview,
+    // About 1024 pixels along the longest side: readable text for a preview,
     // cheap to draw.
-    constexpr double kBackdropPx = 384.0;
+    constexpr double kBackdropPx = 1024.0;
     const double dpi = 72.0 * kBackdropPx / qMax(pts.width(), pts.height());
     const QImage backdrop
         = m_model->renderPtsRegion(pageno, QRectF(QPointF(0, 0), pts), dpi);
