@@ -6,8 +6,6 @@
 
 - [ ] Clickable DOI
 - [ ] Implement an MCP for lektra
-- [x] LaTeX math rendering in comment blocks (tooltip; not yet in the comment picker or editor preview)
-- [x] Picker style choose, `emacs` or `floating`
 - [ ] Version diffing
 
 ## MEDIUM PRIORITY
@@ -60,7 +58,6 @@
 - [ ] Reading statistics (time per document, pages read) exposed to Lua, e.g. for status bar widgets
 - [ ] Your reading position is saved as a chapter bookmark, so it survives font-size changes. (For reflowable documents, the bookmark is anchored to the chapter and a y-fraction of the chapter's height, so it survives font-size changes. For fixed-layout documents, the bookmark is anchored to the page number.)
 - [ ] Clickable Plain text DOIs in PDF text
-- [x] Smoother find-as-you-type
 - [ ] Use `djvudec` for DjVu rendering (https://github.com/kjk/djvudec)
 - [ ] Citation preview for plain-text references
 - [ ] Bookmarks/history/sessions store raw `PageLocation{pageno,x,y}` (`include/PageLocation.hpp`), which an EPUB/reflowable-document relayout invalidates. Short-term (already shipped alongside reflow): clamp to new page count on load (approximately right page, not exact position). Real fix — anchoring EPUB bookmarks to `(chapter, uri-fragment, y-fraction)` like the outline now does (see `Model::resolveOutlineNode`) — is a `PageLocation`/`BookmarkManager` schema change and belongs in its own follow-up.
