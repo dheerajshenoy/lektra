@@ -2860,49 +2860,109 @@ Model::detectUrlLinksForPage(const RenderJob &job) noexcept
 
         const QRegularExpression &urlRe = m_url_link_re;
 
+        // One entry per UTF-16 unit of the block text, so regex offsets map
+        // back to the right stext char even for astral characters.
+        struct CharPos
+        {
+            fz_stext_char *ch;
+            int line;
+        };
+
         for (fz_stext_block *b = stext_page->first_block; b; b = b->next)
         {
             if (b->type != FZ_STEXT_BLOCK_TEXT)
                 continue;
 
+            QString text;
+            std::vector<CharPos> pos;
+            bool joinedPrev = false;
+            int lineIdx     = 0;
+
             for (fz_stext_line *line = b->u.t.first_line; line;
-                 line                = line->next)
+                 line                = line->next, ++lineIdx)
             {
                 QString lineText;
-                lineText.reserve(256);
                 for (fz_stext_char *ch = line->first_char; ch; ch = ch->next)
-                    lineText.append(QChar::fromUcs4(ch->c));
+                {
+                    const char32_t c32 = static_cast<char32_t>(ch->c);
+                    const QString piece = QString::fromUcs4(&c32, 1);
+                    lineText.append(piece);
+                    for (int k = 0; k < piece.size(); ++k)
+                        pos.push_back({ch, lineIdx});
+                }
+                text.append(lineText);
 
-                if (lineText.isEmpty())
+                // Decide whether the line break sits inside a wrapped URL:
+                // the line must end in a non-space char, the next line must
+                // start with one, and the trailing token must be (or, for a
+                // URL spanning 3+ lines, continue) a URL.
+                bool join = false;
+                if (line->next && line->next->first_char
+                    && !lineText.isEmpty() && !lineText.back().isSpace()
+                    && !QChar::isSpace(line->next->first_char->c))
+                {
+                    int sp = int(lineText.size()) - 1;
+                    while (sp >= 0 && !lineText[sp].isSpace())
+                        --sp;
+                    const QString tail = lineText.mid(sp + 1);
+                    join = urlRe.match(tail).hasMatch()
+                           || (sp < 0 && joinedPrev);
+                }
+                joinedPrev = join;
+
+                if (!join)
+                {
+                    text.append(QLatin1Char(' '));
+                    pos.push_back({nullptr, lineIdx});
+                }
+            }
+
+            if (text.isEmpty())
+                continue;
+
+            QRegularExpressionMatchIterator it = urlRe.globalMatch(text);
+            while (it.hasNext())
+            {
+                QRegularExpressionMatch match = it.next();
+                const int start               = match.capturedStart();
+                QString raw                   = match.captured();
+                if (start < 0 || raw.isEmpty())
                     continue;
 
-                QRegularExpressionMatchIterator it
-                    = urlRe.globalMatch(lineText);
-                while (it.hasNext())
+                while (!raw.isEmpty()
+                       && QString(".,;:!?)\"'").contains(raw.back()))
+                    raw.chop(1);
+                if (raw.isEmpty())
+                    continue;
+                const int end = start + int(raw.size());
+
+                // One rect per line the URL occupies.
+                std::vector<fz_rect> rects;
+                int curLine = -1;
+                fz_stext_char *lastCh = nullptr;
+                for (int i = start; i < end; ++i)
                 {
-                    QRegularExpressionMatch match = it.next();
-                    int start                     = match.capturedStart();
-                    int len                       = match.capturedLength();
-                    if (start < 0 || len <= 0)
+                    const CharPos &p = pos[size_t(i)];
+                    if (!p.ch || p.ch == lastCh)
                         continue;
-
-                    QString raw = match.captured();
-                    while (!raw.isEmpty()
-                           && QString(".,;:!?)\"'").contains(raw.back()))
+                    lastCh = p.ch;
+                    const fz_rect cr = fz_rect_from_quad(p.ch->quad);
+                    if (p.line != curLine)
                     {
-                        raw.chop(1);
-                        --len;
+                        curLine = p.line;
+                        rects.push_back(fz_empty_rect);
                     }
-                    if (raw.isEmpty() || len <= 0)
-                        continue;
+                    rects.back() = fz_union_rect(rects.back(), cr);
+                }
+                if (rects.empty())
+                    continue;
 
-                    fz_quad q = getQuadForSubstring(line, start, len);
-                    fz_rect r = fz_rect_from_quad(q);
+                // Skip if any part is already covered by a PDF link
+                bool intersects = false;
+                for (const fz_rect &r : rects)
+                {
                     if (fz_is_empty_rect(r))
                         continue;
-
-                    // Skip if already covered by a PDF link
-                    bool intersects = false;
                     for (const auto &cl : cachedLinkList)
                     {
                         const fz_rect lr = cl.rect;
@@ -2914,20 +2974,25 @@ Model::detectUrlLinksForPage(const RenderJob &job) noexcept
                         }
                     }
                     if (intersects)
+                        break;
+                }
+                if (intersects)
+                    continue;
+
+                QString uri = raw;
+                if (uri.startsWith("www."))
+                    uri.prepend("https://");
+
+                const float scale = m_inv_dpr;
+                for (const fz_rect &r : rects)
+                {
+                    if (fz_is_empty_rect(r))
                         continue;
-
-                    QString uri = raw;
-                    if (uri.startsWith("www."))
-                        uri.prepend("https://");
-
-                    fz_rect tr        = fz_transform_rect(r, transform);
-                    const float scale = m_inv_dpr;
-                    QRectF qtRect(tr.x0 * scale, tr.y0 * scale,
-                                  (tr.x1 - tr.x0) * scale,
-                                  (tr.y1 - tr.y0) * scale);
-
+                    const fz_rect tr = fz_transform_rect(r, transform);
                     RenderLink renderLink;
-                    renderLink.rect     = qtRect;
+                    renderLink.rect = QRectF(tr.x0 * scale, tr.y0 * scale,
+                                             (tr.x1 - tr.x0) * scale,
+                                             (tr.y1 - tr.y0) * scale);
                     renderLink.uri      = uri;
                     renderLink.type     = BrowseLinkItem::LinkType::External;
                     renderLink.boundary = m_link_show_boundary;

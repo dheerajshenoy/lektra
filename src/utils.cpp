@@ -283,7 +283,7 @@ merge_quads_by_line(const std::vector<fz_quad> &input) noexcept
 fz_quad
 getQuadForSubstring(fz_stext_line *line, int start, int len)
 {
-    fz_rect rect;
+    fz_rect rect = fz_empty_rect;
     int i = 0;
 
     for (fz_stext_char *ch = line->first_char; ch; ch = ch->next, ++i)
