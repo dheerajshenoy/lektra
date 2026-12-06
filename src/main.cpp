@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <qcoreapplication.h>
 #include <signal.h>
+#include <cstdio>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,6 +24,7 @@
     #include <unistd.h>
 #elif _WIN32
     #define WIN32_LEAN_AND_MEAN
+    #include <io.h>
     #include <windows.h>
 #endif
 
@@ -278,9 +280,32 @@ init_args(argparse::ArgumentParser &program)
     program.add_argument("files").remaining().metavar("FILE_PATH(s)");
 }
 
+#ifdef _WIN32
+// Lektra is a GUI-subsystem program, so it has no console of its own. When it
+// is started from a terminal, attach to that terminal so --help, --version,
+// --list-commands and error messages are visible, as on Linux. Streams that
+// were already redirected (to a file or a pipe) are left alone.
+static void
+attach_parent_console()
+{
+    if (!AttachConsole(ATTACH_PARENT_PROCESS))
+        return;
+
+    if (!_isatty(_fileno(stdout)))
+        freopen("CONOUT$", "w", stdout);
+    if (!_isatty(_fileno(stderr)))
+        freopen("CONOUT$", "w", stderr);
+    if (!_isatty(_fileno(stdin)))
+        freopen("CONIN$", "r", stdin);
+}
+#endif
+
 int
 main(int argc, char *argv[])
 {
+#ifdef _WIN32
+    attach_parent_console();
+#endif
 
     argparse::ArgumentParser program("lektra", APP_VERSION,
                                      argparse::default_arguments::all);
@@ -291,7 +316,7 @@ main(int argc, char *argv[])
     }
     catch (const std::exception &e)
     {
-        qDebug() << e.what();
+        fprintf(stderr, "%s\n", e.what());
         return 1;
     }
 
