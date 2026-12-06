@@ -2221,19 +2221,19 @@
         },
         "detect_urls": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "description": "Detect non-pdf link objects that are valid links (since 0.5.3)"
         },
         "url_regex": {
           "type": "string",
-          "description": "Valid regular expression that detects URLs (since 0.5.3)"
+          "description": "Valid regular expression that detects URLs. The default also detects DOIs (with or without a `doi:` prefix) and links them to https://doi.org/. (since 0.5.3)"
         },
         "hover_preview": {
           "type": "object",
           "properties": {
             "enabled": {
               "type": "boolean",
-              "default": false,
+              "default": true,
               "description": "Show a small preview of where an internal link goes when hovering over it, instead of the plain tooltip (since 0.8.1)"
             },
             "delay": {
@@ -3118,8 +3118,7 @@
               "description": "Device pixel ratio per screen name."
             }
           ],
-          "description": "Device pixel ratio: one number for every screen, or a table keyed by screen name.",
-          "default": 1.0
+          "description": "Device pixel ratio: one number for every screen, or a table keyed by screen name."
         },
         "antialiasing": {
           "type": "object",
@@ -3270,7 +3269,7 @@
         },
         "mupdf_store_size": {
           "type": "integer",
-          "default": 64,
+          "default": 256,
           "description": "Maximum size of MuPDF's internal store in megabytes. The store holds decoded embedded images, fonts, and glyph bitmaps. Reduce this if memory usage is too high; increase if you notice slow re-renders after scrolling through image-heavy documents. (since 0.8.0)"
         },
         "max_image_size_mb": {
@@ -4305,19 +4304,19 @@
               },
               "detect_urls": {
                 "type": "boolean",
-                "default": false,
+                "default": true,
                 "description": "Detect non-pdf link objects that are valid links (since 0.5.3)"
               },
               "url_regex": {
                 "type": "string",
-                "description": "Valid regular expression that detects URLs (since 0.5.3)"
+                "description": "Valid regular expression that detects URLs. The default also detects DOIs (with or without a `doi:` prefix) and links them to https://doi.org/. (since 0.5.3)"
               },
               "hover_preview": {
                 "type": "object",
                 "properties": {
                   "enabled": {
                     "type": "boolean",
-                    "default": false,
+                    "default": true,
                     "description": "Show a small preview of where an internal link goes when hovering over it, instead of the plain tooltip (since 0.8.1)"
                   },
                   "delay": {
@@ -4453,7 +4452,7 @@
               },
               "mupdf_store_size": {
                 "type": "integer",
-                "default": 64,
+                "default": 256,
                 "description": "Maximum size of MuPDF's internal store in megabytes. The store holds decoded embedded images, fonts, and glyph bitmaps. Reduce this if memory usage is too high; increase if you notice slow re-renders after scrolling through image-heavy documents. (since 0.8.0)"
               },
               "max_image_size_mb": {

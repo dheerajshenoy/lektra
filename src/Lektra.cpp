@@ -317,7 +317,7 @@ Lektra::initConnections() noexcept
 
     QWindow *win = window()->windowHandle();
 
-    m_dpr = m_screen_dpr_map.value(win->screen()->name(), 1.0f);
+    m_dpr = effectiveDpr(win->screen());
 
     connect(win, &QWindow::screenChanged, this, &Lektra::handleScreenChange);
 
@@ -1083,21 +1083,23 @@ Lektra::loadLuaConfig() noexcept
 }
 #endif
 
+float
+Lektra::effectiveDpr(QScreen *screen) const noexcept
+{
+    const float reported
+        = screen ? static_cast<float>(screen->devicePixelRatio()) : 1.0f;
+    if (const auto *v = std::get_if<float>(&m_config.rendering.dpr))
+        return *v > 0.0f ? *v : reported;
+    return m_screen_dpr_map.value(screen ? screen->name() : QString(),
+                                  reported);
+}
+
 void
 Lektra::handleScreenChange(QScreen *screen) noexcept
 {
-    if (std::holds_alternative<QMap<QString, float>>(m_config.rendering.dpr))
-    {
-        m_dpr = m_screen_dpr_map.value(screen->name(), 1.0f);
-        if (m_doc)
-            m_doc->setDPR(m_dpr);
-    }
-    else if (std::holds_alternative<float>(m_config.rendering.dpr))
-    {
-        m_dpr = std::get<float>(m_config.rendering.dpr);
-        if (m_doc)
-            m_doc->setDPR(m_dpr);
-    }
+    m_dpr = effectiveDpr(screen);
+    if (m_doc)
+        m_doc->setDPR(m_dpr);
 
 #ifdef WITH_LUA
     dispatchLuaEvent(DispatchType::OnScreenChanged, screen);

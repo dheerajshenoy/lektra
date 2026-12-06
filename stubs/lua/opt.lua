@@ -338,7 +338,7 @@ lektra.opt.jump_marker = {}
 ---@field detect_urls? boolean Detect plain-text URLs as clickable links.
 ---@field enabled? boolean Whether link detection and navigation is active.
 ---@field hover_preview? OptLinksHoverPreview Preview shown when hovering over an internal link.
----@field url_regex? string Regular expression used to detect URLs.
+---@field url_regex? string Regular expression used to detect URLs (and DOIs by default).
 lektra.opt.links = {
     ---@type OptLinksHoverPreview
     hover_preview = {},
@@ -561,7 +561,7 @@ lektra.opt.reflow = {}
 ---@field text_antialiasing? boolean Enable text-specific antialiasing.
 ---@field smooth_pixmap_transform? boolean Use smooth (bilinear) scaling for pixmaps.
 ---@field backend? Backend Rendering backend
----@field dpr? number|table<string, number> Device pixel ratio: a single number for every screen, or a table keyed by screen name (e.g. `{ ["eDP-1"] = 1.5, ["HDMI-A-1"] = 1.0 }`).
+---@field dpr? number|table<string, number> Device pixel ratio: a single number for every screen, or a table keyed by screen name (e.g. `{ ["eDP-1"] = 1.5, ["HDMI-A-1"] = 1.0 }`). 0 (the default) uses the ratio the screen reports.
 lektra.opt.rendering = {
     ---@type OptRenderingAntialiasing
     antialiasing = {},

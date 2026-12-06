@@ -516,6 +516,9 @@ private:
     void cleanRecentFilesDatabase() noexcept;
     void reloadDocument() noexcept;
     void handleScreenChange(QScreen *screen) noexcept;
+    // The DPR to render at on `screen`: the configured value, or the one the
+    // screen reports when none is configured (or 0).
+    [[nodiscard]] float effectiveDpr(QScreen *screen) const noexcept;
     void handleTabDataRequested(int index, TabBar::TabData *outData) noexcept;
     void handleTabCloseRequested(int index) noexcept;
     void handleTabDropReceived(const TabBar::TabData &data) noexcept;

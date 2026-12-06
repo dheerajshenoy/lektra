@@ -163,6 +163,29 @@ last render took longer than `rendering.antialiasing.adaptive_threshold_ms`
 redrawn at the normal `rendering.antialiasing.bits` quality once it settles.
 Pages that render quickly are not affected.
 
+## PIXEL RATIO AND MEMORY
+
+`rendering.dpr` sets the device pixel ratio pages are rendered at: a number for
+every screen, or a table keyed by screen name. The default, `0`, uses the ratio
+each screen reports, which keeps text sharp on HiDPI screens.
+
+`behavior.mupdf_store_size` is the size, in megabytes, of MuPDF's cache of
+decoded images, fonts and glyphs (default `256`). Lower it to save memory.
+
+## LINK HOVER PREVIEW
+
+With `links.hover_preview.enabled` (default `true`), hovering over an internal
+link shows a small preview of its target after `links.hover_preview.delay`
+milliseconds (default `350`), instead of the plain tooltip.
+
+## URL DETECTION
+
+With `links.detect_urls` enabled (default `true`), plain-text URLs that are not
+already PDF links become clickable, including URLs that wrap across lines. The
+default `links.url_regex` also detects DOIs, with or without a `doi:` prefix,
+and links them to `https://doi.org/`. Set `links.url_regex` to change what is
+detected.
+
 ## FILES
 
 `$XDG_CONFIG_HOME/lektra/config.toml`

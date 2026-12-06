@@ -1088,15 +1088,19 @@ struct Config
 
         // @desc Detect non-pdf link objects that are valid links
         // @type bool
-        // @default false
+        // @default true
         // @added 0.5.3
-        bool detect_urls = false;
+        bool detect_urls = true;
 
-        // @desc Valid regular expression that detects URLs
+        // @desc {
+        // Valid regular expression that detects URLs. The default also
+        // detects DOIs (with or without a `doi:` prefix) and links them to
+        // https://doi.org/.
+        // }
         // @type str
-        // @default R"((https?://|www\.)[^\s<>()\"']+)"
+        // @default R"((https?://|www\.)[^\s<>()\"']+|(?:(?i:doi):\s*)?10\.\d{4,9}/[^\s<>\"']+)"
         // @added 0.5.3
-        QString url_regex = R"((https?://|www\.)[^\s<>()\"']+)";
+        QString url_regex = R"((https?://|www\.)[^\s<>()\"']+|(?:(?i:doi):\s*)?10\.\d{4,9}/[^\s<>\"']+)";
 
         // @section links.hover_preview
         // @section_desc Preview shown when hovering over an internal link
@@ -1109,9 +1113,9 @@ struct Config
             // hovering over it, instead of the plain tooltip
             // }
             // @type bool
-            // @default false
+            // @default true
             // @added 0.8.1
-            bool enabled = false;
+            bool enabled = true;
 
             // @desc Milliseconds to hover over a link before its preview shows
             // @type int
@@ -1660,11 +1664,16 @@ struct Config
         Backend backend = Backend::Raster;
 
         using DPR = std::variant<float, QMap<QString, float>>;
-        // @desc Device Pixel Ratio
+        // @desc {
+        // Device pixel ratio pages are rendered at: a single number for
+        // every screen, or a table keyed by screen name. 0 (the default)
+        // uses the ratio the screen reports, so pages stay sharp on HiDPI
+        // screens.
+        // }
         // @type float or table
-        // @default 1.0
+        // @default 0 (automatic)
         // @added 0.3.0
-        DPR dpr   = 1.0f;
+        DPR dpr   = 0.0f;
 
         // @desc Enable text antialiasing
         // @type bool
@@ -1878,9 +1887,9 @@ struct Config
         // re-renders after scrolling through image-heavy documents.
         // }
         // @type int
-        // @default 64
+        // @default 256
         // @added 0.8.0
-        int mupdf_store_size = 64;
+        int mupdf_store_size = 256;
 
         // @desc Preload pages
         // @type int

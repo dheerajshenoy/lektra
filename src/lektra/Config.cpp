@@ -735,9 +735,12 @@ Lektra::initConfig() noexcept
             {
                 if (auto v = rendering["dpr"].value<float>())
                 {
-                    m_config.rendering.dpr = *v;
-                    m_screen_dpr_map[QGuiApplication::primaryScreen()->name()]
-                        = *v;
+                    // 0 (or less) means "use what the screen reports".
+                    m_config.rendering.dpr = *v > 0.0f ? *v : 0.0f;
+                    if (*v > 0.0f)
+                        m_screen_dpr_map[QGuiApplication::primaryScreen()
+                                             ->name()]
+                            = *v;
                 }
             }
             else if (auto *t = rendering["dpr"].as_table())
@@ -764,10 +767,6 @@ Lektra::initConfig() noexcept
 
                 m_config.rendering.dpr = m_screen_dpr_map;
             }
-        }
-        else
-        {
-            m_screen_dpr_map[QGuiApplication::primaryScreen()->name()] = 1.0f;
         }
     }
 

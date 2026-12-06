@@ -2161,7 +2161,7 @@ void
 Model::setUrlLinkRegex(const QString &pattern) noexcept
 {
     const QString defaultPattern
-        = QString::fromUtf8(R"((https?://|www\.)[^\s<>()\"']+)");
+        = QString::fromUtf8(R"((https?://|www\.)[^\s<>()\"']+|(?:(?i:doi):\s*)?10\.\d{4,9}/[^\s<>\"']+)");
     const QString effectivePattern
         = pattern.isEmpty() ? defaultPattern : pattern;
     QRegularExpression re(effectivePattern);
@@ -2929,9 +2929,21 @@ Model::detectUrlLinksForPage(const RenderJob &job) noexcept
                 if (start < 0 || raw.isEmpty())
                     continue;
 
-                while (!raw.isEmpty()
-                       && QString(".,;:!?)\"'").contains(raw.back()))
+                // Trailing punctuation is not part of the URL; a ")" stays
+                // when it closes a "(" inside it (Wikipedia, DOIs).
+                while (!raw.isEmpty())
+                {
+                    const QChar last = raw.back();
+                    if (last == QLatin1Char(')'))
+                    {
+                        if (raw.count(QLatin1Char(')'))
+                            <= raw.count(QLatin1Char('(')))
+                            break;
+                    }
+                    else if (!QString(".,;:!?\"'").contains(last))
+                        break;
                     raw.chop(1);
+                }
                 if (raw.isEmpty())
                     continue;
                 const int end = start + int(raw.size());
@@ -2980,7 +2992,12 @@ Model::detectUrlLinksForPage(const RenderJob &job) noexcept
                     continue;
 
                 QString uri = raw;
-                if (uri.startsWith("www."))
+                static const QRegularExpression doiRe(
+                    QStringLiteral(R"(^(?:doi:\s*)?(10\.\d{4,9}/\S+)$)"),
+                    QRegularExpression::CaseInsensitiveOption);
+                if (const auto doi = doiRe.match(raw); doi.hasMatch())
+                    uri = QStringLiteral("https://doi.org/") + doi.captured(1);
+                else if (uri.startsWith("www."))
                     uri.prepend("https://");
 
                 const float scale = m_inv_dpr;
