@@ -40,6 +40,17 @@
 void
 Lektra::initMenubar() noexcept
 {
+    // Adds a menu entry that runs a registered command by name and shows the
+    // keybind(s) bound to it.
+    auto addCmd = [this](QMenu *menu, const QString &label,
+                         const QString &command) -> QAction *
+    {
+        return menu->addAction(
+            QStringLiteral("%1\t%2")
+                .arg(label, m_config.keybinds[command].join(", ")),
+            this, [this, command]() { m_command_manager->execute(command); });
+    };
+
     // --- File Menu ---
     QMenu *fileMenu = m_menuBar->addMenu(tr("&File"));
 
@@ -101,6 +112,9 @@ Lektra::initMenubar() noexcept
         tr("Close File\t%1").arg(m_config.keybinds["file_close"].join(", ")),
         this, [this]() { Tab_close(); });
 
+    addCmd(fileMenu, tr("Reload File"), "file_reload");
+    addCmd(fileMenu, tr("Open Config"), "open_config");
+
     fileMenu->addSeparator();
     QAction *actionQuit
         = fileMenu->addAction(tr("Quit"), this, &QMainWindow::close);
@@ -119,6 +133,18 @@ Lektra::initMenubar() noexcept
             .arg(m_config.keybinds["edit_last_pages"].join(", ")),
         this, &Lektra::editLastPages);
 
+    editMenu->addSeparator();
+    addCmd(editMenu, tr("Copy"), "selection_copy");
+    addCmd(editMenu, tr("Copy Page as Image"), "copy_page_image");
+    editMenu->addSeparator();
+    addCmd(editMenu, tr("Find…"), "search");
+    addCmd(editMenu, tr("Find (Regex)…"), "search_regex");
+    addCmd(editMenu, tr("Find Next"), "search_next");
+    addCmd(editMenu, tr("Find Previous"), "search_prev");
+    addCmd(editMenu, tr("Find Below"), "search_below");
+    addCmd(editMenu, tr("Find Above"), "search_above");
+    addCmd(editMenu, tr("Cancel Search"), "search_cancel");
+
     // --- View Menu ---
     m_viewMenu         = m_menuBar->addMenu(tr("&View"));
     m_actionFullscreen = m_viewMenu->addAction(
@@ -133,6 +159,17 @@ Lektra::initMenubar() noexcept
     m_actionZoomOut = m_viewMenu->addAction(
         tr("Zoom Out\t%1").arg(m_config.keybinds["zoom_out"].join(", ")), this,
         &Lektra::ZoomOut);
+    addCmd(m_viewMenu, tr("Reset Zoom"), "zoom_reset");
+    addCmd(m_viewMenu, tr("Zoom to Selection"), "zoom_to_selection");
+
+    m_viewMenu->addSeparator();
+
+    QMenu *transformMenu = m_viewMenu->addMenu(tr("Transform"));
+    addCmd(transformMenu, tr("Rotate Clockwise"), "rotate_clock");
+    addCmd(transformMenu, tr("Rotate Anticlockwise"), "rotate_anticlock");
+    transformMenu->addSeparator();
+    addCmd(transformMenu, tr("Flip Horizontal"), "flip_horizontal");
+    addCmd(transformMenu, tr("Flip Vertical"), "flip_vertical");
 
     m_viewMenu->addSeparator();
 
@@ -251,6 +288,9 @@ Lektra::initMenubar() noexcept
             .arg(m_config.keybinds["picker_highlight_search"].join(", ")),
         this, &Lektra::Show_highlight_search);
 
+    addCmd(m_toggleMenu, tr("Thumbnail Panel"), "thumbnail_panel");
+    addCmd(m_toggleMenu, tr("Minimap"), "toggle_minimap");
+
     m_actionToggleMenubar = m_toggleMenu->addAction(
         tr("Menubar\t%1").arg(m_config.keybinds["menubar"].join(", ")), this,
         &Lektra::ToggleMenubar);
@@ -268,6 +308,10 @@ Lektra::initMenubar() noexcept
         this, &Lektra::ToggleStatusbar);
     m_actionToggleStatusbar->setCheckable(true);
     m_actionToggleStatusbar->setChecked(!m_statusbar->isHidden());
+
+    m_viewMenu->addSeparator();
+    addCmd(m_viewMenu, tr("Presentation Mode"), "presentation_mode");
+    addCmd(m_viewMenu, tr("Focus Mode"), "focus_mode");
 
     m_viewMenu->addSeparator();
 
@@ -463,6 +507,15 @@ Lektra::initMenubar() noexcept
             break;
     }
 
+    toolsMenu->addSeparator();
+    addCmd(toolsMenu, tr("Caret Mode"), "caret_mode");
+    addCmd(toolsMenu, tr("Color Eyedropper"), "color_eyedrop");
+    addCmd(toolsMenu, tr("Annotate Image"), "annot_image");
+    addCmd(toolsMenu, tr("Portal"), "portal");
+    addCmd(toolsMenu, tr("Preview"), "preview");
+    addCmd(toolsMenu, tr("Export Highlights"), "export_highlights");
+    toolsMenu->addSeparator();
+
     m_actionEncrypt = toolsMenu->addAction(
         tr("Encrypt Document\t%1")
             .arg(m_config.keybinds["file_encrypt"].join(", ")),
@@ -524,6 +577,56 @@ Lektra::initMenubar() noexcept
     m_actionDeleteMark = markMenu->addAction(
         tr("Delete Mark\t%1").arg(m_config.keybinds["delete_mark"].join(", ")),
         this, [this]() { Lektra::DeleteMark(); });
+
+    QMenu *bookmarkMenu = m_navMenu->addMenu(tr("Bookmarks"));
+    addCmd(bookmarkMenu, tr("Add Bookmark"), "bookmark_add");
+    addCmd(bookmarkMenu, tr("Remove Bookmark"), "bookmark_remove");
+    bookmarkMenu->addSeparator();
+    addCmd(bookmarkMenu, tr("Export Bookmarks"), "bookmark_export");
+    addCmd(bookmarkMenu, tr("Import Bookmarks"), "bookmark_import");
+
+    // --- Window Menu ---
+    QMenu *windowMenu = m_menuBar->addMenu(tr("&Window"));
+
+    QMenu *splitMenu = windowMenu->addMenu(tr("Splits"));
+    addCmd(splitMenu, tr("Split Horizontally"), "split_horizontal");
+    addCmd(splitMenu, tr("Split Vertically"), "split_vertical");
+    addCmd(splitMenu, tr("Close Split"), "split_close");
+    addCmd(splitMenu, tr("Close Other Splits"), "split_close_others");
+    addCmd(splitMenu, tr("Maximize Split"), "split_maximize");
+    splitMenu->addSeparator();
+    addCmd(splitMenu, tr("Focus Left"), "split_focus_left");
+    addCmd(splitMenu, tr("Focus Right"), "split_focus_right");
+    addCmd(splitMenu, tr("Focus Up"), "split_focus_up");
+    addCmd(splitMenu, tr("Focus Down"), "split_focus_down");
+    splitMenu->addSeparator();
+    addCmd(splitMenu, tr("Sync Views"), "sync_view_all");
+    addCmd(splitMenu, tr("Stop Syncing Views"), "sync_view_stop");
+    splitMenu->addSeparator();
+    addCmd(splitMenu, tr("Move Splits to Tabs"), "split_to_tabs");
+    addCmd(splitMenu, tr("Move Splits to Windows"), "split_to_windows");
+
+    QMenu *tabsMenu = windowMenu->addMenu(tr("Tabs"));
+    addCmd(tabsMenu, tr("Next Tab"), "tab_next");
+    addCmd(tabsMenu, tr("Previous Tab"), "tab_prev");
+    addCmd(tabsMenu, tr("First Tab"), "tab_first");
+    addCmd(tabsMenu, tr("Last Tab"), "tab_last");
+    addCmd(tabsMenu, tr("Go to Tab…"), "tab_goto");
+    tabsMenu->addSeparator();
+    addCmd(tabsMenu, tr("Move Tab Left"), "tab_move_left");
+    addCmd(tabsMenu, tr("Move Tab Right"), "tab_move_right");
+    addCmd(tabsMenu, tr("Rename Tab…"), "tab_rename");
+    addCmd(tabsMenu, tr("Merge Tabs Vertically"), "tabs_merge_vertical");
+    tabsMenu->addSeparator();
+    addCmd(tabsMenu, tr("Close Tab"), "tab_close");
+    addCmd(tabsMenu, tr("Close Other Tabs"), "tabs_close_others");
+    addCmd(tabsMenu, tr("Close Tabs to the Left"), "tabs_close_left");
+    addCmd(tabsMenu, tr("Close Tabs to the Right"), "tabs_close_right");
+    tabsMenu->addSeparator();
+    addCmd(tabsMenu, tr("Toggle Tab Selection"), "tabs_select_toggle");
+    addCmd(tabsMenu, tr("Select All Tabs"), "tabs_select_all");
+    addCmd(tabsMenu, tr("Clear Tab Selection"), "tabs_select_clear");
+    addCmd(tabsMenu, tr("Close Selected Tabs"), "tabs_close_selected");
 
     /* Help Menu */
     QMenu *helpMenu = m_menuBar->addMenu(tr("&Help"));
