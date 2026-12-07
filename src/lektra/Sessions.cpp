@@ -1,3 +1,4 @@
+#include "StdinFile.hpp"
 #include "AboutDialog.hpp"
 #include "AppPaths.hpp"
 #include "DispatchType.hpp"
@@ -149,6 +150,10 @@ Lektra::insertFileToDB(const QString &fname, int pageno) noexcept
     qDebug() << "Inserting file to recent files store:" << fname
              << "Page number:" << pageno;
 #endif
+    // Piped documents are gone once Lektra quits
+    if (StdinFile::isStdinFile(fname))
+        return;
+
     const QDateTime now = QDateTime::currentDateTime();
     m_recent_files_store.upsert(fname, pageno, now);
     if (!m_recent_files_store.save())

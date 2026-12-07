@@ -1,3 +1,4 @@
+#include "StdinFile.hpp"
 #include "DocumentContainer.hpp"
 
 #include "ThumbnailView.hpp"
@@ -579,7 +580,9 @@ serializeWidget(QWidget *widget)
     {
         QJsonObject obj;
         obj["type"]         = "view";
-        obj["file_path"]    = view->filePath();
+        obj["file_path"]    = StdinFile::isStdinFile(view->filePath())
+                                  ? QString()
+                                  : view->filePath();
         obj["current_page"] = view->pageNo() + 1;
         obj["zoom"]         = view->zoom();
         obj["fit_mode"]     = static_cast<int>(view->fitMode());

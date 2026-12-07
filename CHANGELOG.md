@@ -4,6 +4,7 @@
 
 ### New Features
 
+- `lektra -` opens a document piped to stdin, e.g. `curl -s URL | lektra -`
 - Add `lektra.quit()` to the Lua API
 - Add optional text thickening (`behavior.text_weight`, toggle with `:text_weight`) to keep thin text readable when zoomed out or inverted
 - Add a Window menu (splits and tabs) and many more actions to the menubar: search, copy, rotate/flip, zoom reset, reload, bookmarks, presentation mode and more

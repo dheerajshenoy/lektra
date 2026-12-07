@@ -1,3 +1,4 @@
+#include "StdinFile.hpp"
 #include "DocumentView.hpp"
 
 #include <QDir>
@@ -107,6 +108,9 @@ DocumentView::openAsync(const QString &filePath) noexcept
 #endif
 
     CloseFile();
+
+    if (StdinFile::isStdinFile(filePath))
+        StdinFile::removeOnExit(filePath);
 
     // CloseFile() -> resetConnections() does a blanket
     // m_model->disconnect(this) that also severs these — re-establish them for

@@ -2,6 +2,7 @@
 #include "CrashHandler.hpp"
 #include "CrashReporterDialog.hpp"
 #include "Lektra.hpp"
+#include "StdinFile.hpp"
 #include "argparse.hpp"
 
 #include <QApplication>
@@ -277,7 +278,8 @@ init_args(argparse::ArgumentParser &program)
         .default_value(std::string{})
         .metavar("LOG_PATH");
 
-    program.add_argument("files").remaining().metavar("FILE_PATH(s)");
+    program.add_argument("files").remaining().metavar("FILE_PATH(s)")
+        .help("Files to open; - reads a document from stdin");
 }
 
 #ifdef _WIN32
@@ -306,6 +308,27 @@ main(int argc, char *argv[])
 #ifdef _WIN32
     attach_parent_console();
 #endif
+
+    // `lektra -`: save stdin to a file now, while the pipe is still there (the
+    // detached process has none), and carry on with that file's path
+    static std::string stdinPath;
+    for (int i = 1; i < argc; ++i)
+    {
+        if (std::string_view(argv[i]) != "-")
+            continue;
+
+        if (stdinPath.empty())
+        {
+            QString error;
+            stdinPath = StdinFile::spool(error).toLocal8Bit().toStdString();
+            if (stdinPath.empty())
+            {
+                fprintf(stderr, "lektra: %s\n", qPrintable(error));
+                return 1;
+            }
+        }
+        argv[i] = stdinPath.data();
+    }
 
     argparse::ArgumentParser program("lektra", APP_VERSION,
                                      argparse::default_arguments::all);

@@ -38,6 +38,12 @@ Images
 Multiple files may be opened at once, optionally arranged in a split-view
 layout.
 
+A file path of `-` reads a document from standard input, for example
+`curl -s URL | lektra -`. lektra reads all of the input before detaching and
+saves it to a temporary file, which is deleted when lektra quits. Such documents
+are not added to recent files or sessions; use "Save As" to keep one. The type
+is detected from the content, so Markdown is shown as plain text.
+
 Command line options are described below:
 
 `-h`, `--help`
