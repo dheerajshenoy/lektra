@@ -23,6 +23,7 @@
 - Windows: `--help`, `--version`, `--list-commands` and argument errors now print to the terminal
 - Fix blurry text appearing while scrolling quickly: pages are now rendered in full up to a much larger size, and the preview shown while a zoomed page sharpens is clearer
 - URLs that wrap across lines are now detected as a single link, and URL detection no longer misplaces links after non-BMP characters
+- Prevent fit mode from scrolling the page
 
 ### Core
 
