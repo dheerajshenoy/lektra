@@ -250,7 +250,7 @@ DocumentView::NextFitMode() noexcept
 
 // Set the fit mode and adjust zoom accordingly
 void
-DocumentView::setFitMode(FitMode mode) noexcept
+DocumentView::setFitMode(FitMode mode, bool keepPosition) noexcept
 {
 #ifndef NDEBUG
     qDebug() << "setFitMode(): Setting fit mode to:" << static_cast<int>(mode);
@@ -427,7 +427,7 @@ DocumentView::setFitMode(FitMode mode) noexcept
             break;
     }
 
-    setZoom(newZoom, false);
+    setZoom(newZoom, keepPosition);
 
     // For smart fits, scroll so the content bbox is centred in the viewport;
     // margins fall off-screen (or into scroll-past space) instead of sitting
@@ -1242,6 +1242,8 @@ DocumentView::handleDeferredResize() noexcept
 {
     cachePageStride();
     updateSceneRect();
+    // A refit that leaves the zoom unchanged does not move the pages.
+    repositionPages();
 
     // Refit first: rendering before it would draw at the old zoom and the
     // result would be thrown away as soon as the fit changed the zoom.

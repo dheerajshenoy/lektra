@@ -584,7 +584,9 @@ public:
     void handleTextStrikeOutRequested() noexcept;
     void markSelectedText(Model::TextMarkup kind) noexcept;
     void handleTextCommentRequested() noexcept;
-    void setFitMode(FitMode mode) noexcept;
+    // keepPosition keeps the centre of the view in place; without it the view
+    // moves to the current page.
+    void setFitMode(FitMode mode, bool keepPosition = true) noexcept;
     void GotoPage(int pageno) noexcept;
     void GotoLocation(const PageLocation &targetlocation) noexcept;
     void CenterOnLocation(const PageLocation &targetlocation) noexcept;

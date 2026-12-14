@@ -205,7 +205,7 @@ DocumentView::handleOpenFileFinished() noexcept
         setZoom(m_config.zoom.level, false);
 
         // Always defer fitmode to next event loop tick so geometry is settled
-        setFitMode(m_config.layout.initial_fit);
+        setFitMode(m_config.layout.initial_fit, false);
 
         if (m_model->isAnimated())
         {
@@ -245,7 +245,7 @@ DocumentView::handleOpenFileFinished() noexcept
         QTimer::singleShot(0, this, [this]()
         {
             setZoom(m_config.zoom.level, false);
-            setFitMode(m_config.layout.initial_fit);
+            setFitMode(m_config.layout.initial_fit, false);
             renderPages();
             if (m_pending_page >= 0)
             {

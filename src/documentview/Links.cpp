@@ -331,6 +331,8 @@ DocumentView::FollowLink(const Model::LinkInfo &info) noexcept
                 addToHistory(target);
                 GotoLocation(target);
                 setFitMode(FitMode::Width);
+                // The fit needs the target page current, but moves the view.
+                GotoLocation(target);
             }
             break;
 
@@ -348,6 +350,8 @@ DocumentView::FollowLink(const Model::LinkInfo &info) noexcept
                 addToHistory(target);
                 GotoLocation(target);
                 setFitMode(FitMode::Height);
+                // The fit needs the target page current, but moves the view.
+                GotoLocation(target);
             }
             break;
 
@@ -723,6 +727,8 @@ DocumentView::renderLinks(int pageno,
                     addToHistory(target);
                     GotoLocation(target);
                     setFitMode(FitMode::Width);
+                    // The fit needs the target page current, but moves the view.
+                    GotoLocation(target);
                 });
             }
             break;
@@ -744,6 +750,8 @@ DocumentView::renderLinks(int pageno,
                     addToHistory(target);
                     GotoLocation(target);
                     setFitMode(FitMode::Height);
+                    // The fit needs the target page current, but moves the view.
+                    GotoLocation(target);
                 });
             }
             break;
