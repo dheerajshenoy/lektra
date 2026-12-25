@@ -46,12 +46,12 @@ function Container:view() end
 ---@param target View|"left"|"right"|"up"|"down" A view, or a direction from the focused split.
 function Container:focus(target) end
 
----Closes a split. The last remaining split is never closed.
+---Closes a split. The last remaining split is never closed. Asks first if it has unsaved changes; false if the user cancels.
 ---@param view? View Split to close (default: the focused one).
 ---@return boolean closed
 function Container:close_view(view) end
 
----Closes every split except one.
+---Closes every split except one. Asks first about unsaved changes; the user can cancel.
 ---@param view? View Split to keep (default: the focused one).
 function Container:close_others(view) end
 
@@ -484,11 +484,11 @@ function View:scene_to_page(x, y) end
 ---@return string? error
 function View:page_to_scene(pageno, x, y) end
 
----Moves this split into a window of its own, at the page it shows (the zoom and position are not kept). The view is closed in this window. False if it is the only split of its tab, has no file, or the window could not be started.
+---Moves this split into a window of its own, at the page it shows (the zoom and position are not kept). The view is closed in this window. False if it is the only split of its tab, has no file, the window could not be started, or the user cancelled saving its changes.
 ---@return boolean moved
 function View:detach_to_window() end
 
----Moves this split into a tab of its own, at the page it shows. False if it is the only split of its tab or has no file.
+---Moves this split into a tab of its own, at the page it shows. False if it is the only split of its tab, has no file, or the user cancelled saving its changes.
 ---@return boolean moved
 function View:detach_to_tab() end
 

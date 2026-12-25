@@ -88,6 +88,15 @@ public:
 
     // Gives a tab a title of its own, kept until it is cleared (empty title).
     void renameTab(int index, const QString &title) noexcept;
+    // Asks what to do with the unsaved changes of views that are about to be
+    // closed. False if they must stay open: the user cancelled, or a save
+    // failed. Call it before closing or replacing a view.
+    // `closesViews`: false when the views stay and only their file is
+    // replaced, so their portals stay too.
+    [[nodiscard]] bool confirmClose(const QList<DocumentView *> &views,
+                                    bool closesViews = true) noexcept;
+    // The same for every view of these tabs.
+    [[nodiscard]] bool confirmCloseTabs(const QList<int> &indices) noexcept;
     // Refreshes a tab's split count after its splits changed.
     void syncTabSplits(DocumentContainer *container) noexcept;
 
@@ -586,7 +595,12 @@ private:
     void showMultiTabMenu(const QList<int> &indices,
                           const QPoint &globalPos) noexcept;
     QStringList tabFilePaths(const QList<int> &indices) noexcept;
-    void closeTabs(QList<int> indices) noexcept;
+    // Asks about unsaved changes once for all the tabs, and closes none of
+    // them if that is cancelled.
+    bool closeTabs(const QList<int> &indices) noexcept;
+    // These two do not ask.
+    void closeTabsNow(QList<int> indices) noexcept;
+    void closeTabNow(int index) noexcept;
     void mergeTabsAsSplits(const QList<int> &indices, bool vertical) noexcept;
     void moveTabsToNewWindow(const QList<int> &indices) noexcept;
     // Deletes a saved session by name. False if it doesn't exist.
@@ -595,7 +609,8 @@ private:
     void saveTabsAsSession(const QList<int> &indices,
                            const QString &name = {}) noexcept;
     QList<int> targetTabs() const noexcept;
-    // Both return how many splits were moved.
+    QList<DocumentView *> splitsToMove(const QList<int> &indices) const noexcept;
+    // Both return how many splits were moved, or -1 if the user cancelled.
     int splitTabsIntoTabs(const QList<int> &indices) noexcept;
     int splitTabsToWindows(const QList<int> &indices) noexcept;
     void applyCommandLineOverrides(

@@ -141,8 +141,14 @@ const luaL_Reg ContainerMethods[] = {
                 lua_pushboolean(L, 0);
                 return 1;
             }
+            auto *lektra = qobject_cast<Lektra *>((*container)->window());
+            if (lektra && !lektra->confirmClose({target}))
+            {
+                lua_pushboolean(L, 0);
+                return 1;
+            }
             (*container)->closeView(target);
-            if (auto *lektra = qobject_cast<Lektra *>((*container)->window()))
+            if (lektra)
                 lektra->syncTabSplits(*container);
             lua_pushboolean(L, 1);
             return 1;
@@ -162,9 +168,15 @@ const luaL_Reg ContainerMethods[] = {
                          }
                          if (keep && (*container)->getAllViews().contains(keep))
                          {
+                             auto *lektra = qobject_cast<Lektra *>(
+                                 (*container)->window());
+                             QList<DocumentView *> others
+                                 = (*container)->getAllViews();
+                             others.removeAll(keep);
+                             if (lektra && !lektra->confirmClose(others))
+                                 return 0;
                              (*container)->close_other_views(keep);
-                             if (auto *lektra = qobject_cast<Lektra *>(
-                                     (*container)->window()))
+                             if (lektra)
                                  lektra->syncTabSplits(*container);
                          }
                          return 0;

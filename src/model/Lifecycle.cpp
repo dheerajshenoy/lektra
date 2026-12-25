@@ -1735,11 +1735,16 @@ Model::SaveChanges() noexcept
     if (m_filetype == FileType::DJVU)
         return false;
 
+    const QByteArray pathBytes = m_filepath.toUtf8();
+    bool saved                 = false;
+    fz_var(saved);
+
+    // Taken outside fz_try, which is never left with a return: a MuPDF error
+    // (a file that cannot be written) skips the guard's destructor, and the
+    // document would stay locked.
+    std::unique_lock<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
-        const QByteArray pathBytes = m_filepath.toUtf8();
-        const std::string pathStr(pathBytes.constData(), pathBytes.size());
-        std::lock_guard<std::mutex> lock(m_doc_mutex);
         pdf_write_options opts = m_pdf_write_options;
 
         if (m_redacted)
@@ -1765,19 +1770,19 @@ Model::SaveChanges() noexcept
         else
         {
             opts.do_incremental = 1;
-            pdf_save_document(m_ctx, m_pdf_doc, pathStr.c_str(), &opts);
+            pdf_save_document(m_ctx, m_pdf_doc, pathBytes.constData(), &opts);
         }
-
-        m_undo_stack->setClean();
-
-        return true;
+        saved = true;
     }
     fz_catch(m_ctx)
     {
         qWarning() << "Save failed: " << fz_caught_message(m_ctx);
     }
+    lock.unlock();
 
-    return false;
+    if (saved)
+        m_undo_stack->setClean();
+    return saved;
 }
 
 bool
@@ -1788,9 +1793,10 @@ Model::SaveAs(const QString &newFilePath) noexcept
 
     const QByteArray pathBytes = newFilePath.toUtf8();
     const std::string pathStr(pathBytes.constData(), pathBytes.size());
+    // Outside fz_try, see SaveChanges()
+    std::lock_guard<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
-        std::lock_guard<std::mutex> lock(m_doc_mutex);
         pdf_write_options opts = m_pdf_write_options;
 
         // Redacted: leave out the objects that are no longer used (the

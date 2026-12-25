@@ -28,6 +28,7 @@
 #include <QLocalSocket>
 #include <QMimeData>
 #include <QObject>
+#include <QPointer>
 #include <QProcess>
 #include <QSplitter>
 #include <QStyleHints>
@@ -35,8 +36,81 @@
 #include <QWindow>
 #include <variant>
 
+// Asks what to do with the unsaved changes of views that are about to be
+// closed. Every path that closes a view goes through here first.
+bool
+Lektra::confirmClose(const QList<DocumentView *> &views,
+                     bool closesViews) noexcept
+{
+    // The dialogs run an event loop, in which a view may go away
+    QList<QPointer<DocumentView>> modified;
+    const auto add = [&modified](DocumentView *view)
+    {
+        if (view && view->isModified() && !modified.contains(view))
+            modified.append(view);
+    };
+    for (DocumentView *view : views)
+    {
+        add(view);
+        // A portal closes along with its source
+        if (view && closesViews && m_config.portal.respect_parent)
+            add(view->portal());
+    }
+
+    bool saveAll = false;
+    for (qsizetype i = 0; i < modified.size(); ++i)
+    {
+        if (!modified.at(i))
+            continue;
+
+        if (!saveAll)
+        {
+            QMessageBox::StandardButtons buttons = QMessageBox::Save
+                                                   | QMessageBox::Discard
+                                                   | QMessageBox::Cancel;
+            if (i + 1 < modified.size())
+                buttons |= QMessageBox::SaveAll;
+
+            const auto reply = QMessageBox::warning(
+                this, tr("Unsaved Changes"),
+                tr("File %1 has unsaved changes. Do you want to save them?")
+                    .arg(modified.at(i)->fileName()),
+                buttons, QMessageBox::Save);
+
+            if (reply == QMessageBox::Discard)
+                continue;
+            if (reply == QMessageBox::SaveAll)
+                saveAll = true; // this one and those after it
+            else if (reply != QMessageBox::Save)
+                return false;
+        }
+
+        if (modified.at(i) && !modified.at(i)->SaveFile())
+            return false;
+    }
+    return true;
+}
+
+bool
+Lektra::confirmCloseTabs(const QList<int> &indices) noexcept
+{
+    QList<DocumentView *> views;
+    for (int index : indices)
+        if (DocumentContainer *container = m_tab_widget->container(index))
+            views += container->getAllViews();
+    return confirmClose(views);
+}
+
+// Handle a request to close a tab (its close button, menu, ...)
 void
 Lektra::handleTabCloseRequested(int index) noexcept
+{
+    if (confirmCloseTabs({index}))
+        closeTabNow(index);
+}
+
+void
+Lektra::closeTabNow(int index) noexcept
 {
     QWidget *widget = m_tab_widget->widget(index);
     if (!widget)
@@ -323,11 +397,18 @@ Lektra::handleTabDetachedToNewWindow(int index,
     if (data.filePath.isEmpty())
         return;
 
+    if (!confirmCloseTabs({index}))
+        return;
+
+    // Again, as saving can move the document to a new file
+    TabBar::TabData current = data;
+    handleTabDataRequested(index, &current);
+
     // Spawn a new Lektra process with the file
-    if (startNewWindow(data.filePath, data.currentPage))
+    if (startNewWindow(current.filePath, current.currentPage))
     {
         // Close the tab in this window
-        m_tab_widget->tabCloseRequested(index);
+        closeTabNow(index);
     }
 }
 
@@ -430,13 +511,22 @@ Lektra::targetTabs() const noexcept
     return tabs;
 }
 
+bool
+Lektra::closeTabs(const QList<int> &indices) noexcept
+{
+    if (!confirmCloseTabs(indices))
+        return false;
+    closeTabsNow(indices);
+    return true;
+}
+
 // Closes highest index first so the remaining indices stay valid.
 void
-Lektra::closeTabs(QList<int> indices) noexcept
+Lektra::closeTabsNow(QList<int> indices) noexcept
 {
     std::sort(indices.begin(), indices.end(), std::greater<int>());
     for (int index : indices)
-        m_tab_widget->tabCloseRequested(index);
+        closeTabNow(index);
     m_tab_widget->tabBar()->clearTabSelection();
 }
 
@@ -452,12 +542,17 @@ Lektra::mergeTabsAsSplits(const QList<int> &indices, bool vertical) noexcept
     QList<int> sorted = indices;
     std::sort(sorted.begin(), sorted.end());
 
+    // The others are opened again from disk. Ask before reading their paths:
+    // saving can move a document to a new file.
+    if (!confirmCloseTabs(sorted.mid(1)))
+        return;
+
     m_tab_widget->tabBar()->clearTabSelection();
 
     // The lowest-index tab stays and receives the others as splits. Its
     // index is unaffected by closing the higher ones, so close those first.
     const QStringList others = tabFilePaths(sorted.mid(1));
-    closeTabs(sorted.mid(1));
+    closeTabsNow(sorted.mid(1));
 
     m_tab_widget->setCurrentIndex(sorted.first());
     for (const QString &path : others)
@@ -469,11 +564,26 @@ Lektra::mergeTabsAsSplits(const QList<int> &indices, bool vertical) noexcept
     }
 }
 
+// Every split of these tabs but the first of each.
+QList<DocumentView *>
+Lektra::splitsToMove(const QList<int> &indices) const noexcept
+{
+    QList<DocumentView *> views;
+    for (int index : indices)
+        if (DocumentContainer *container = m_tab_widget->container(index))
+            views += container->getAllViews().mid(1);
+    return views;
+}
+
 // For each tab with splits, keeps its first view in place and moves every other
-// split into a tab of its own (at the same page). Returns how many were moved.
+// split into a tab of its own (at the same page). Returns how many were moved,
+// or -1 if the user cancelled.
 int
 Lektra::splitTabsIntoTabs(const QList<int> &indices) noexcept
 {
+    if (!confirmClose(splitsToMove(indices)))
+        return -1;
+
     m_tab_widget->tabBar()->clearTabSelection();
     int moved = 0;
     for (int index : indices)
@@ -484,7 +594,7 @@ Lektra::splitTabsIntoTabs(const QList<int> &indices) noexcept
 
         const QList<DocumentView *> views = container->getAllViews();
         for (int i = 1; i < views.size(); ++i)
-            if (views.at(i)->detachToTab())
+            if (views.at(i)->detachToTab(false))
                 ++moved;
     }
     return moved;
@@ -494,6 +604,9 @@ Lektra::splitTabsIntoTabs(const QList<int> &indices) noexcept
 int
 Lektra::splitTabsToWindows(const QList<int> &indices) noexcept
 {
+    if (!confirmClose(splitsToMove(indices)))
+        return -1;
+
     m_tab_widget->tabBar()->clearTabSelection();
     int moved = 0;
     for (int index : indices)
@@ -504,7 +617,7 @@ Lektra::splitTabsToWindows(const QList<int> &indices) noexcept
 
         const QList<DocumentView *> views = container->getAllViews();
         for (int i = 1; i < views.size(); ++i)
-            if (views.at(i)->detachToWindow())
+            if (views.at(i)->detachToWindow(false))
                 ++moved;
     }
     return moved;
@@ -513,6 +626,10 @@ Lektra::splitTabsToWindows(const QList<int> &indices) noexcept
 void
 Lektra::moveTabsToNewWindow(const QList<int> &indices) noexcept
 {
+    // Before reading the paths: saving can move a document to a new file
+    if (!confirmCloseTabs(indices))
+        return;
+
     const QStringList paths = tabFilePaths(indices);
     if (paths.isEmpty())
         return;
@@ -526,7 +643,7 @@ Lektra::moveTabsToNewWindow(const QList<int> &indices) noexcept
         m_message_bar->showMessage(tr("Failed to open tabs in new window"));
         return;
     }
-    closeTabs(indices);
+    closeTabsNow(indices);
 }
 
 void
@@ -854,8 +971,8 @@ Lektra::Tab_close(int tabno) noexcept
     if (!container)
         return;
 
-    // Get all views to update hash
-    QList<DocumentView *> views = container->getAllViews();
+    if (!confirmCloseTabs({indexToClose}))
+        return;
 
     // Close the tab (this will delete the container and all views)
     m_tab_widget->removeTab(indexToClose);
@@ -924,8 +1041,10 @@ Lektra::TabsCloseLeft() noexcept
     if (currentIndex <= 0)
         return;
 
+    QList<int> indices;
     for (int i = currentIndex - 1; i >= 0; --i)
-        m_tab_widget->tabCloseRequested(i);
+        indices << i;
+    closeTabs(indices);
 }
 
 void
@@ -937,8 +1056,10 @@ Lektra::TabsCloseRight() noexcept
     if (currentIndex < 0 || currentIndex >= ntabs - 1)
         return;
 
+    QList<int> indices;
     for (int i = ntabs - 1; i > currentIndex; --i)
-        m_tab_widget->tabCloseRequested(i);
+        indices << i;
+    closeTabs(indices);
 }
 
 void
@@ -954,12 +1075,11 @@ Lektra::TabsCloseOthers() noexcept
     if (currentIndex < 0)
         return;
 
+    QList<int> indices;
     for (int i = ntabs - 1; i >= 0; --i)
-    {
-        if (i == currentIndex)
-            continue;
-        m_tab_widget->tabCloseRequested(i);
-    }
+        if (i != currentIndex)
+            indices << i;
+    closeTabs(indices);
 }
 
 DocumentView *
@@ -1018,6 +1138,11 @@ Lektra::Close_other_splits() noexcept
     if (!currentView)
         return;
 
+    QList<DocumentView *> others = container->getAllViews();
+    others.removeAll(currentView);
+    if (!confirmClose(others))
+        return;
+
     container->close_other_views(currentView);
     m_tab_widget->tabBar()->set_split_count(currentTabIndex,
                                             container->getViewCount());
@@ -1053,14 +1178,13 @@ Lektra::Close_split() noexcept
         return;
 
     DocumentView *currentView = container->view();
-    if (currentView)
-    {
-        container->closeView(currentView);
-    }
-    else
-    {
-        // TODO: Handle split not being closed ?
-    }
+    if (!currentView)
+        return;
+
+    if (!confirmClose({currentView}))
+        return;
+
+    container->closeView(currentView);
 
     m_tab_widget->tabBar()->set_split_count(currentTabIndex,
                                             container->getViewCount());
@@ -1074,7 +1198,7 @@ Lektra::insertNewTab(QWidget *page, const QString &title) noexcept
 {
     if (m_tab_insert_index >= 0)
     {
-        const int at       = std::min(m_tab_insert_index, m_tab_widget->count());
+        const int at = std::min(m_tab_insert_index, m_tab_widget->count());
         m_tab_insert_index = -1;
         return m_tab_widget->insertTab(at, page, title);
     }
@@ -1175,8 +1299,8 @@ Lektra::restoreSplitNode(DocumentContainer *container, DocumentView *targetView,
         const int fitMode  = node["fit_mode"].toInt();
         const bool invert  = node["invert_color"].toBool();
 
-        // False positive: the lambda owns nothing; the analyzer loses track of
-        // a DocumentView created on a path it cannot follow.
+        // False positive: the lambda owns nothing; the analyzer loses track
+        // of a DocumentView created on a path it cannot follow.
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks)
         auto applyState
             = [this, page, zoom, fitMode, invert, callback](DocumentView *doc)
@@ -1359,7 +1483,8 @@ Lektra::closePortal(DocumentView *view) noexcept
     DocumentView *portal = view->is_portal() ? view : view->portal();
     if (!portal)
         return;
-    if (DocumentContainer *container = portal->container())
+    if (DocumentContainer *container = portal->container();
+        container && confirmClose({portal}))
         container->closeView(portal);
 }
 

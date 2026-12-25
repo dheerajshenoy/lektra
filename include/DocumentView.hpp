@@ -314,8 +314,10 @@ public:
     // Moves this split out of its tab, at the page it shows: into a window of
     // its own or into a tab of its own. False if there was nothing to move
     // (it is the only split of the tab, or it has no file) or it failed.
-    bool detachToWindow() noexcept;
-    bool detachToTab() noexcept;
+    // `confirm`: ask about unsaved changes first (off when the caller already
+    // has).
+    bool detachToWindow(bool confirm = true) noexcept;
+    bool detachToTab(bool confirm = true) noexcept;
 
     void set_source(DocumentView *source) noexcept
     {
@@ -691,7 +693,9 @@ public:
     void ClearTextSelection() noexcept;
     void YankSelection(bool formatted = true) noexcept;
     void FileProperties() noexcept;
-    void SaveFile() noexcept;
+    // True if there is nothing left to save: false if saving failed or the
+    // user cancelled choosing a file.
+    bool SaveFile() noexcept;
     void SaveAsFile() noexcept;
     // behavior.save_mode: saves into a new file instead, and follows it.
     // Original: the user chose the open file itself, so save into it.

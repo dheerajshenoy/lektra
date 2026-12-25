@@ -92,6 +92,9 @@ Lektra::OpenFileInContainer(DocumentContainer *container,
     if (!view)
         return false;
 
+    if (!confirmClose({view}, false))
+        return false;
+
     // Close after view is resolved, on the correct view
     view->CloseFile();
 
@@ -862,6 +865,8 @@ Lektra::OpenFile(const QString &filename, int on_doc_id,
         DocumentView *view = get_view_by_id(on_doc_id);
         if (view)
         {
+            if (!confirmClose({view}, false))
+                return nullptr;
             view->openAsync(filename);
             if (callback)
             {
@@ -880,14 +885,7 @@ Lektra::OpenFile(const QString &filename, int on_doc_id,
 void
 Lektra::CloseFile(DocumentView::Id doc_id) noexcept
 {
-    if (doc_id == -1)
-    {
-        m_doc->CloseFile();
-    }
-    else
-    {
-        DocumentView *view = get_view_by_id(doc_id);
-        if (view)
-            view->CloseFile();
-    }
+    DocumentView *view = doc_id == -1 ? m_doc : get_view_by_id(doc_id);
+    if (view && confirmClose({view}, false))
+        view->CloseFile();
 }

@@ -347,8 +347,7 @@ Lektra::closeEvent(QCloseEvent *e)
     if (!m_session_name.isEmpty())
         writeSessionToFile();
 
-    // First pass: handle all unsaved changes dialogs and mark documents as
-    // handled
+    QList<DocumentView *> views;
     for (int i = 0; i < m_tab_widget->count(); i++)
     {
         DocumentContainer *container = m_tab_widget->container(i);
@@ -366,31 +365,14 @@ Lektra::closeEvent(QCloseEvent *e)
                 const int page = doc->pageNo() + 1;
                 insertFileToDB(doc->filePath(), page > 0 ? page : 1);
             }
-
-            // Unsaved Changes
-            if (doc->isModified())
-            {
-                int ret = QMessageBox::warning(
-                    this, tr("Unsaved Changes"),
-                    tr("File %1 has unsaved changes. Do you want to save "
-                       "them?")
-                        .arg(m_tab_widget->tabText(i)),
-                    QMessageBox::Save | QMessageBox::Discard
-                        | QMessageBox::Cancel,
-                    QMessageBox::Save);
-
-                if (ret == QMessageBox::Cancel)
-                {
-                    e->ignore();
-                    return;
-                }
-
-                else if (ret == QMessageBox::Save)
-                {
-                    doc->SaveFile();
-                }
-            }
+            views.append(doc);
         }
+    }
+
+    if (!confirmClose(views))
+    {
+        e->ignore();
+        return;
     }
 
     if (m_config.behavior.confirm_on_quit)

@@ -19,6 +19,7 @@
 
 ### Bug Fixes
 
+- Closing a tab, split or file with unsaved changes now asks to save them, however it is closed; it stays open if you cancel or the save fails (also when quitting)
 - Fit width, fit height and fit window no longer scroll the page; the view stays where you were
 - Windows: `--help`, `--version`, `--list-commands` and argument errors now print to the terminal
 - Fix blurry text appearing while scrolling quickly: pages are now rendered in full up to a much larger size, and the preview shown while a zoomed page sharpens is clearer

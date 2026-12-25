@@ -10,7 +10,7 @@ local Tab = {}
 ---@return integer|nil ID The ID of the tab.
 function Tab:id() end
 
---- Close the tab
+--- Close the tab. Asks first if it has unsaved changes; the user can cancel.
 function Tab:close() end
 
 --- Returns the title of the tab.

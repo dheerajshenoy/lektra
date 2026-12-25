@@ -750,17 +750,20 @@ DocumentView::FileProperties() noexcept
 }
 
 // Save the current file
-void
+bool
 DocumentView::SaveFile() noexcept
 {
-    if (!m_is_modified || !m_model->supports_save())
-        return;
+    if (!m_is_modified)
+        return true;
+    if (!m_model->supports_save())
+        return false;
 
     if (m_config.behavior.save_mode != Config::Behavior::SaveMode::Overwrite
         && !m_save_redirected)
     {
-        if (saveToNewFile() != NewFileSave::Original)
-            return;
+        const NewFileSave result = saveToNewFile();
+        if (result != NewFileSave::Original)
+            return result == NewFileSave::Saved;
     }
 
 #ifndef NDEBUG
@@ -792,13 +795,13 @@ DocumentView::SaveFile() noexcept
 #ifdef WITH_LUA
         dispatchLuaEvent(DispatchType::OnFileSaved);
 #endif
+        return true;
     }
-    else
-    {
-        QMessageBox::critical(
-            this, tr("Saving failed"),
-            tr("Could not save the current file. Try 'Save As' instead."));
-    }
+
+    QMessageBox::critical(
+        this, tr("Saving failed"),
+        tr("Could not save the current file. Try 'Save As' instead."));
+    return false;
 }
 
 // Save into a new file (behavior.save_mode), and follow it: the open document
@@ -995,6 +998,15 @@ DocumentView::CloseFile() noexcept
     // Disconnect watcher before cancelling to prevent handleOpenFileFinished
     // firing for the old future
     m_open_future_watcher.cancel();
+
+    // A reload still waiting for the old file must not hit the next one
+    m_reload_pending = false;
+
+    // The undo steps belong to this file. Cleared while still connected, so
+    // the view stops being modified too.
+    m_model->undoStack()->clear();
+    m_model->undoStack()->setClean();
+    setModified(false);
 
     stopPendingRenders();
     clearDocumentItems();
@@ -1289,8 +1301,11 @@ DocumentView::tryReloadLater(int attempt) noexcept
 
     if (!stable)
     {
-        QTimer::singleShot(100, this,
-                           [this, attempt]() { tryReloadLater(attempt + 1); });
+        QTimer::singleShot(100, this, [this, attempt]()
+        {
+            if (m_reload_pending) // not closed in the meantime
+                tryReloadLater(attempt + 1);
+        });
         return;
     }
 
@@ -1612,11 +1627,15 @@ DocumentView::setDPR(float dpr) noexcept
 }
 
 bool
-DocumentView::detachToWindow() noexcept
+DocumentView::detachToWindow(bool confirm) noexcept
 {
     auto *lektra = qobject_cast<Lektra *>(window());
     if (!lektra || !m_container || m_container->getViewCount() < 2
         || filePath().isEmpty())
+        return false;
+
+    // The file is opened again from disk, so ask before that
+    if (confirm && !lektra->confirmClose({this}))
         return false;
 
     if (!lektra->startNewWindow(filePath(), pageNo() + 1))
@@ -1628,11 +1647,14 @@ DocumentView::detachToWindow() noexcept
 }
 
 bool
-DocumentView::detachToTab() noexcept
+DocumentView::detachToTab(bool confirm) noexcept
 {
     auto *lektra = qobject_cast<Lektra *>(window());
     if (!lektra || !m_container || m_container->getViewCount() < 2
         || filePath().isEmpty())
+        return false;
+
+    if (confirm && !lektra->confirmClose({this}))
         return false;
 
     const int page = pageNo();

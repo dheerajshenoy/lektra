@@ -52,7 +52,9 @@ static const luaL_Reg TabMethods[]
     if (tab && tab->widget && tab->index >= 0
         && tab->index < tab->widget->count())
     {
-        tab->widget->removeTab(tab->index);
+        auto *lektra = qobject_cast<Lektra *>(tab->widget->window());
+        if (!lektra || lektra->confirmCloseTabs({tab->index}))
+            tab->widget->removeTab(tab->index);
     }
     return 0;
 }},
@@ -533,8 +535,9 @@ Lektra::initLuaTabs() noexcept
             = static_cast<Lektra *>(lua_touserdata(L, lua_upvalueindex(1)));
         if (!lektra->m_tab_widget)
             return 0;
-        lua_pushinteger(L,
-                        lektra->splitTabsIntoTabs(readIndices(L, 1, lektra)));
+        lua_pushinteger(
+            L, std::max(
+                   0, lektra->splitTabsIntoTabs(readIndices(L, 1, lektra))));
         return 1;
     };
     setFn("split_out", splitToTabs);
@@ -547,8 +550,9 @@ Lektra::initLuaTabs() noexcept
             = static_cast<Lektra *>(lua_touserdata(L, lua_upvalueindex(1)));
         if (!lektra->m_tab_widget)
             return 0;
-        lua_pushinteger(L,
-                        lektra->splitTabsToWindows(readIndices(L, 1, lektra)));
+        lua_pushinteger(
+            L, std::max(
+                   0, lektra->splitTabsToWindows(readIndices(L, 1, lektra))));
         return 1;
     });
 
