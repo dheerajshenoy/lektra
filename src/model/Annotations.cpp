@@ -910,23 +910,11 @@ Model::highlight_text_selection(int pageno, QPointF start, QPointF end,
     constexpr int MAX_HITS = 1000;
     fz_quad hits[MAX_HITS];
     int count         = 0;
-    fz_page *page     = nullptr;
     const float scale = logicalScale();
-    fz_rect bounds;
 
     fz_try(m_ctx)
     {
-        auto [w, h] = getPageDimensions(pageno);
-        if (w < 0 || h < 0)
-        {
-            std::lock_guard<std::mutex> lock(m_doc_mutex);
-            page   = fz_load_page(m_ctx, m_doc, pageno);
-            bounds = fz_bound_page(m_ctx, page);
-        }
-        else
-        {
-            bounds = {0, 0, w, h};
-        }
+        const fz_rect bounds = pageBoundsPts(m_ctx, pageno);
 
         auto page_to_dev = buildPageToDevMatrix(bounds, scale, m_rotation,
                                                 m_flip_h, m_flip_v);
@@ -943,10 +931,6 @@ Model::highlight_text_selection(int pageno, QPointF start, QPointF end,
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "failed to load stext page");
 
         count = highlight_selection(stext_page, a, b, hits, MAX_HITS);
-    }
-    fz_always(m_ctx)
-    {
-        fz_drop_page(m_ctx, page);
     }
     fz_catch(m_ctx)
     {
@@ -1103,9 +1087,9 @@ Model::addUnderlineAnnotation(const int pageno,
     pdf_annot *annot = nullptr;
     pdf_page *page   = nullptr;
 
+    std::unique_lock<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
-        std::lock_guard<std::mutex> lock(m_doc_mutex);
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
         if (!page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to load page");
@@ -1148,6 +1132,8 @@ Model::addUnderlineAnnotation(const int pageno,
                    << fz_caught_message(m_ctx);
         return objNum;
     }
+
+    lock.unlock();
 
     if (objNum >= 0)
     {
@@ -1242,10 +1228,10 @@ Model::addHighlightAnnotation(const int pageno,
     pdf_annot *annot = nullptr;
     pdf_page *page   = nullptr;
 
+    std::unique_lock<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
         // Load the specific page for this annotation
-        std::lock_guard<std::mutex> lock(m_doc_mutex);
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
 
         if (!page)
@@ -1296,6 +1282,8 @@ Model::addHighlightAnnotation(const int pageno,
         return objNum;
     }
 
+    lock.unlock();
+
     if (objNum >= 0)
     {
         invalidatePageCache(pageno);
@@ -1317,9 +1305,9 @@ Model::addRectAnnotation(const int pageno, const fz_rect &rect,
     pdf_annot *annot = nullptr;
     pdf_page *page   = nullptr;
 
+    std::unique_lock<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
-        std::lock_guard<std::mutex> lock(m_doc_mutex);
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
 
         if (!page)
@@ -1363,6 +1351,8 @@ Model::addRectAnnotation(const int pageno, const fz_rect &rect,
         return objNum;
     }
 
+    lock.unlock();
+
     if (objNum >= 0)
     {
         invalidatePageCache(pageno);
@@ -1384,9 +1374,9 @@ Model::addRedactAnnotation(const int pageno, const fz_rect &rect) noexcept
     pdf_annot *annot = nullptr;
     pdf_page *page   = nullptr;
 
+    std::unique_lock<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
-        std::lock_guard<std::mutex> lock(m_doc_mutex);
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
 
         if (!page)
@@ -1420,6 +1410,8 @@ Model::addRedactAnnotation(const int pageno, const fz_rect &rect) noexcept
         return objNum;
     }
 
+    lock.unlock();
+
     if (objNum >= 0)
     {
         invalidatePageCache(pageno);
@@ -1449,11 +1441,9 @@ Model::redactionCount() noexcept
                 if (pdf_annot_type(m_ctx, a) == PDF_ANNOT_REDACT)
                     ++count;
         }
-        fz_always(m_ctx)
-            pdf_drop_page(m_ctx, page);
-        fz_catch(m_ctx)
-            qWarning() << "Counting redactions failed on page" << i << ":"
-                       << fz_caught_message(m_ctx);
+        fz_always(m_ctx) pdf_drop_page(m_ctx, page);
+        fz_catch(m_ctx) qWarning() << "Counting redactions failed on page" << i
+                                   << ":" << fz_caught_message(m_ctx);
     }
     return count;
 }
@@ -1488,16 +1478,15 @@ Model::applyRedactions() noexcept
                 {
                     // Black boxes where the content was; text, and the
                     // pixels of images, under a mark are removed.
-                    pdf_redact_options opts = {
-                        1, PDF_REDACT_IMAGE_PIXELS,
-                        PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
-                        PDF_REDACT_TEXT_REMOVE};
+                    pdf_redact_options opts
+                        = {1, PDF_REDACT_IMAGE_PIXELS,
+                           PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
+                           PDF_REDACT_TEXT_REMOVE};
                     pdf_redact_page(m_ctx, m_pdf_doc, page, &opts);
                     pdf_update_page(m_ctx, page);
                 }
             }
-            fz_always(m_ctx)
-                pdf_drop_page(m_ctx, page);
+            fz_always(m_ctx) pdf_drop_page(m_ctx, page);
             fz_catch(m_ctx)
             {
                 qWarning() << "Redacting page" << i
@@ -1979,9 +1968,9 @@ Model::addTextAnnotation(const int pageno, const fz_rect &rect,
     pdf_annot *annot = nullptr;
     pdf_page *page   = nullptr;
 
+    std::unique_lock<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
-        std::lock_guard<std::mutex> lock(m_doc_mutex);
         // Load the specific page for this annotation
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
 
@@ -2021,6 +2010,8 @@ Model::addTextAnnotation(const int pageno, const fz_rect &rect,
 
         qWarning() << "addTextAnnotation failed:" << fz_caught_message(m_ctx);
     }
+
+    lock.unlock();
 
     if (objNum >= 0)
     {
@@ -2160,8 +2151,8 @@ Model::removeAnnotComment(const int pageno, int objNum) noexcept
 void
 Model::setUrlLinkRegex(const QString &pattern) noexcept
 {
-    const QString defaultPattern
-        = QString::fromUtf8(R"((https?://|www\.)[^\s<>()\"']+|(?:(?i:doi):\s*)?10\.\d{4,9}/[^\s<>\"']+)");
+    const QString defaultPattern = QString::fromUtf8(
+        R"((https?://|www\.)[^\s<>()\"']+|(?:(?i:doi):\s*)?10\.\d{4,9}/[^\s<>\"']+)");
     const QString effectivePattern
         = pattern.isEmpty() ? defaultPattern : pattern;
     QRegularExpression re(effectivePattern);
@@ -2192,15 +2183,16 @@ Model::removeAnnotations(int pageno, const std::vector<int> &objNums) noexcept
         to_delete.insert(n);
 
     pdf_page *page = nullptr;
+    bool changed   = false;
+    fz_var(changed);
 
+    // Released before the page is reloaded below
+    std::unique_lock<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
-        std::lock_guard<std::mutex> lock(m_doc_mutex);
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
         if (!page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to load page");
-
-        bool changed = false;
 
         // Safe iteration pattern: grab next before deleting current
         for (pdf_annot *a = pdf_first_annot(m_ctx, page); a;)
@@ -2227,9 +2219,6 @@ Model::removeAnnotations(int pageno, const std::vector<int> &objNums) noexcept
 #endif
             // Update once
             pdf_update_page(m_ctx, page);
-
-            invalidatePageCache(pageno);
-            emit reloadRequested(pageno);
         }
     }
     fz_always(m_ctx)
@@ -2239,6 +2228,13 @@ Model::removeAnnotations(int pageno, const std::vector<int> &objNums) noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "removeAnnotations failed:" << fz_caught_message(m_ctx);
+    }
+    lock.unlock();
+
+    if (changed)
+    {
+        invalidatePageCache(pageno);
+        emit reloadRequested(pageno);
     }
 }
 
@@ -2837,19 +2833,7 @@ Model::detectUrlLinksForPage(const RenderJob &job) noexcept
     fz_try(ctx)
     {
         // Get bounds for proper transform
-        fz_rect bounds;
-        auto [w, h] = getPageDimensions(job.pageno);
-        if (w < 0 || h < 0)
-        {
-            std::lock_guard<std::mutex> lock(m_doc_mutex);
-            fz_page *page = fz_load_page(ctx, m_doc, job.pageno);
-            bounds        = fz_bound_page(ctx, page);
-            fz_drop_page(ctx, page);
-        }
-        else
-        {
-            bounds = {0, 0, w, h};
-        }
+        const fz_rect bounds = pageBoundsPts(ctx, job.pageno);
 
         transform = buildRenderTransform(bounds, job.zoom, job.rotation,
                                          job.flip_h, job.flip_v);
@@ -2884,7 +2868,7 @@ Model::detectUrlLinksForPage(const RenderJob &job) noexcept
                 QString lineText;
                 for (fz_stext_char *ch = line->first_char; ch; ch = ch->next)
                 {
-                    const char32_t c32 = static_cast<char32_t>(ch->c);
+                    const char32_t c32  = static_cast<char32_t>(ch->c);
                     const QString piece = QString::fromUcs4(&c32, 1);
                     lineText.append(piece);
                     for (int k = 0; k < piece.size(); ++k)
@@ -2897,16 +2881,16 @@ Model::detectUrlLinksForPage(const RenderJob &job) noexcept
                 // start with one, and the trailing token must be (or, for a
                 // URL spanning 3+ lines, continue) a URL.
                 bool join = false;
-                if (line->next && line->next->first_char
-                    && !lineText.isEmpty() && !lineText.back().isSpace()
+                if (line->next && line->next->first_char && !lineText.isEmpty()
+                    && !lineText.back().isSpace()
                     && !QChar::isSpace(line->next->first_char->c))
                 {
                     int sp = int(lineText.size()) - 1;
                     while (sp >= 0 && !lineText[sp].isSpace())
                         --sp;
                     const QString tail = lineText.mid(sp + 1);
-                    join = urlRe.match(tail).hasMatch()
-                           || (sp < 0 && joinedPrev);
+                    join               = urlRe.match(tail).hasMatch()
+                                         || (sp < 0 && joinedPrev);
                 }
                 joinedPrev = join;
 
@@ -2950,14 +2934,14 @@ Model::detectUrlLinksForPage(const RenderJob &job) noexcept
 
                 // One rect per line the URL occupies.
                 std::vector<fz_rect> rects;
-                int curLine = -1;
+                int curLine           = -1;
                 fz_stext_char *lastCh = nullptr;
                 for (int i = start; i < end; ++i)
                 {
                     const CharPos &p = pos[size_t(i)];
                     if (!p.ch || p.ch == lastCh)
                         continue;
-                    lastCh = p.ch;
+                    lastCh           = p.ch;
                     const fz_rect cr = fz_rect_from_quad(p.ch->quad);
                     if (p.line != curLine)
                     {
@@ -3007,9 +2991,9 @@ Model::detectUrlLinksForPage(const RenderJob &job) noexcept
                         continue;
                     const fz_rect tr = fz_transform_rect(r, transform);
                     RenderLink renderLink;
-                    renderLink.rect = QRectF(tr.x0 * scale, tr.y0 * scale,
-                                             (tr.x1 - tr.x0) * scale,
-                                             (tr.y1 - tr.y0) * scale);
+                    renderLink.rect     = QRectF(tr.x0 * scale, tr.y0 * scale,
+                                                 (tr.x1 - tr.x0) * scale,
+                                                 (tr.y1 - tr.y0) * scale);
                     renderLink.uri      = uri;
                     renderLink.type     = BrowseLinkItem::LinkType::External;
                     renderLink.boundary = m_link_show_boundary;

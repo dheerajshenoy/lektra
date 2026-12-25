@@ -18,12 +18,11 @@
 #include <QSvgRenderer>
 #include <QtConcurrent/QtConcurrent>
 #include <algorithm>
-#include <cmath>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <limits>
 #include <map>
-#include <vector>
 #include <new>
 #include <qbytearrayview.h>
 #include <qregularexpression.h>
@@ -31,6 +30,7 @@
 #include <qtextformat.h>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 #ifdef HAVE_FONTCONFIG
 
     #include <fontconfig/fontconfig.h>
@@ -150,9 +150,8 @@ namespace text_weight
 static thread_local void (*t_orig_fill_text)(fz_context *, fz_device *,
                                              const fz_text *, fz_matrix,
                                              fz_colorspace *, const float *,
-                                             float, fz_color_params)
-    = nullptr;
-static thread_local float t_strength = 0.0f;
+                                             float, fz_color_params) = nullptr;
+static thread_local float t_strength                                 = 0.0f;
 
 static void
 fill_text(fz_context *ctx, fz_device *dev, const fz_text *text, fz_matrix ctm,
@@ -173,10 +172,8 @@ fill_text(fz_context *ctx, fz_device *dev, const fz_text *text, fz_matrix ctm,
         ss->start_cap = ss->end_cap = ss->dash_cap = FZ_LINECAP_ROUND;
         fz_stroke_text(ctx, dev, text, ss, ctm, cs, color, alpha, cp);
     }
-    fz_always(ctx)
-        fz_drop_stroke_state(ctx, ss);
-    fz_catch(ctx)
-        fz_rethrow(ctx);
+    fz_always(ctx) fz_drop_stroke_state(ctx, ss);
+    fz_catch(ctx) fz_rethrow(ctx);
 }
 
 static void
@@ -717,8 +714,7 @@ Model::requestPageRender(const RenderJob &job,
         watcher->deleteLater();
 
         const bool cancelled
-            = m_render_cancelled.load()
-              || (cancel && cancel->cancelled());
+            = m_render_cancelled.load() || (cancel && cancel->cancelled());
 
         // Always report back (even when cancelled) so the caller can release
         // the slot this render occupied.
@@ -758,9 +754,8 @@ Model::requestPageRender(const RenderJob &job,
 
     // Always measured: the view uses render_ms to spot slow pages.
     const double requestedAt = rtrace::nowMs();
-    auto future = QtConcurrent::run(&m_render_pool,
-                                    [this, job, cancel,
-                                     requestedAt]() -> PageRenderResult
+    auto future              = QtConcurrent::run(
+        &m_render_pool, [this, job, cancel, requestedAt]() -> PageRenderResult
     {
         const double startedAt = rtrace::nowMs();
         m_active_renders.fetch_add(1, std::memory_order_relaxed);
@@ -813,8 +808,7 @@ Model::requestPageRender(const RenderJob &job,
 
 Model::PageRenderResult
 Model::renderPageWithExtrasAsync(
-    const RenderJob &job,
-    const std::shared_ptr<RenderCancel> &cancel) noexcept
+    const RenderJob &job, const std::shared_ptr<RenderCancel> &cancel) noexcept
 {
     PageRenderResult result;
 
@@ -889,7 +883,8 @@ Model::renderPageWithExtrasAsync(
     // below and leaves MuPDF's exception stack unbalanced, and a throw would
     // longjmp over the lock_guard. Note what is missing and leave the block
     // normally instead.
-    // MuPDF polls this while drawing; RenderCancel::cancel() sets its abort flag
+    // MuPDF polls this while drawing; RenderCancel::cancel() sets its abort
+    // flag
     fz_cookie *cookie = cancel ? &cancel->cookie : nullptr;
 
     bool pageMissing = false;
@@ -934,10 +929,10 @@ Model::renderPageWithExtrasAsync(
         return result;
     }
 
-    fz_link *head      = nullptr;
-    fz_pixmap *pix     = nullptr;
-    fz_device *dev     = nullptr;
-    fz_device *tracker = nullptr;
+    fz_link *head         = nullptr;
+    fz_pixmap *pix        = nullptr;
+    fz_device *dev        = nullptr;
+    fz_device *tracker    = nullptr;
     // The pixels are drawn straight into memory that the QImage then owns, so
     // there is no copy of the whole page afterwards. Freed here only if it
     // was never handed to a QImage.
@@ -997,7 +992,8 @@ Model::renderPageWithExtrasAsync(
             const int ph = bbox.y1 - bbox.y0;
             const int pn = fz_colorspace_n(ctx, job.colorspace);
             // Scanlines padded to 4 bytes, as Qt allocates them itself.
-            const size_t pstride = (static_cast<size_t>(pw) * pn + 3) & ~size_t{3};
+            const size_t pstride
+                = (static_cast<size_t>(pw) * pn + 3) & ~size_t{3};
             if (pw <= 0 || ph <= 0 || pn <= 0)
                 fz_throw(ctx, FZ_ERROR_GENERIC, "Empty render area");
             pixels = new (std::nothrow) unsigned char[pstride * ph];
@@ -1016,7 +1012,7 @@ Model::renderPageWithExtrasAsync(
         {
             const auto &tw = m_config.behavior.text_weight;
             textWeight     = tw.enabled && tw.strength > 0.0f
-                         && (!tw.only_inverted || job.invert_color);
+                             && (!tw.only_inverted || job.invert_color);
             if (textWeight)
                 text_weight::install(dev, tw.strength);
         }
@@ -1048,14 +1044,10 @@ Model::renderPageWithExtrasAsync(
             // An aborted replay leaves items on the device's stack, so closing
             // it fails. Do that here and ignore it: inside fz_always a second
             // error makes MuPDF log "UNHANDLED EXCEPTION".
-            fz_try(ctx)
-                fz_close_device(ctx, tracker);
-            fz_catch(ctx)
-                fz_ignore_error(ctx);
-            fz_try(ctx)
-                fz_close_device(ctx, dev);
-            fz_catch(ctx)
-                fz_ignore_error(ctx);
+            fz_try(ctx) fz_close_device(ctx, tracker);
+            fz_catch(ctx) fz_ignore_error(ctx);
+            fz_try(ctx) fz_close_device(ctx, dev);
+            fz_catch(ctx) fz_ignore_error(ctx);
             fz_throw(ctx, FZ_ERROR_ABORT, "render cancelled");
         }
 
@@ -1066,7 +1058,7 @@ Model::renderPageWithExtrasAsync(
         // so "dark mode + high contrast" is a legitimate combination; it is
         // independent of invert, for reading grayish scans) are all per-byte
         // mappings. They are done together in one pass over the pixels.
-        const bool tint_active          = needsTint(fg, bg);
+        const bool tint_active = needsTint(fg, bg);
         const bool high_contrast_active
             = m_config.behavior.high_contrast.enabled;
         if (tint_active || job.invert_color || high_contrast_active)
@@ -1078,10 +1070,9 @@ Model::renderPageWithExtrasAsync(
                     m_config.behavior.high_contrast.white_point);
 
             unsigned char post[3][256];
-            if (pixmap_post::buildLuts(ctx, pix, tint_active, fg, bg,
-                                       job.invert_color,
-                                       high_contrast_active ? hc : nullptr,
-                                       post))
+            if (pixmap_post::buildLuts(
+                    ctx, pix, tint_active, fg, bg, job.invert_color,
+                    high_contrast_active ? hc : nullptr, post))
             {
                 pixmap_post::apply(pix, post);
             }
@@ -1148,9 +1139,8 @@ Model::renderPageWithExtrasAsync(
 
         // Hand the buffer to the QImage; it frees it when the last copy goes.
         // (`samples` is `pixels`: the pixmap was made around that memory.)
-        QImage image(
-            samples, width, height, stride, fmt,
-            [](void *p) { delete[] static_cast<unsigned char *>(p); }, pixels);
+        QImage image(samples, width, height, stride, fmt, [](void *p)
+        { delete[] static_cast<unsigned char *>(p); }, pixels);
         pixels = nullptr;
 
         image.setDotsPerMeterX(static_cast<int>((job.dpi * 1000) / 25.4));
@@ -1221,8 +1211,7 @@ Model::renderPageWithExtrasAsync(
                 const qreal w     = std::hypot(ux.x, ux.y) * scale;
                 const qreal h     = std::hypot(uy.x, uy.y) * scale;
                 qtRect = QRectF(c.x * scale - w / 2, c.y * scale - h / 2, w, h);
-                renderAnnot.angle
-                    = std::atan2(ux.y, ux.x) * 180.0 / M_PI;
+                renderAnnot.angle = std::atan2(ux.y, ux.x) * 180.0 / M_PI;
             }
             renderAnnot.rect  = qtRect;
             renderAnnot.type  = annot.type;
@@ -1339,6 +1328,7 @@ Model::renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI) noexcept
         return {};
 
     fz_display_list *dlist = nullptr;
+
     {
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
         const PageCacheEntry *entry = m_page_lru_cache.get(pageno);
@@ -1550,19 +1540,18 @@ entryFrom(fz_stext_page *page, const fz_stext_line *first,
     size_t start = 0;
     while (start < rows.size()
            && !((first->bbox.y0 + first->bbox.y1) / 2 >= rows[start].box.y0
-                && (first->bbox.y0 + first->bbox.y1) / 2
-                       <= rows[start].box.y1))
+                && (first->bbox.y0 + first->bbox.y1) / 2 <= rows[start].box.y1))
         ++start;
     if (start == rows.size())
         return first->bbox;
 
-    const Row &head      = rows[start];
-    const float height   = head.box.y1 - head.box.y0;
-    const bool labelled  = startsWithLabel(head.leftmost);
-    fz_rect span         = head.box;
-    float prevBottom     = head.box.y1;
-    bool indentKnown     = false;
-    bool indented        = false; // later rows start away from the first's x
+    const Row &head     = rows[start];
+    const float height  = head.box.y1 - head.box.y0;
+    const bool labelled = startsWithLabel(head.leftmost);
+    fz_rect span        = head.box;
+    float prevBottom    = head.box.y1;
+    bool indentKnown    = false;
+    bool indented       = false; // later rows start away from the first's x
 
     for (size_t i = start + 1; i < rows.size(); ++i)
     {
@@ -1598,6 +1587,7 @@ Model::linkTarget(int pageno, QPointF pt) noexcept
         return {};
 
     fz_display_list *dlist = nullptr;
+
     {
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
         const PageCacheEntry *entry = m_page_lru_cache.get(pageno);
@@ -1617,9 +1607,8 @@ Model::linkTarget(int pageno, QPointF pt) noexcept
     fz_try(ctx)
     {
         stext = fz_new_stext_page_from_display_list(ctx, dlist, nullptr);
-        if (const fz_stext_line *line
-            = targetLine(stext, static_cast<float>(pt.x()),
-                         static_cast<float>(pt.y())))
+        if (const fz_stext_line *line = targetLine(
+                stext, static_cast<float>(pt.x()), static_cast<float>(pt.y())))
         {
             lineRect   = line->bbox;
             columnRect = columnAround(stext, line, 150.0f);
@@ -1705,7 +1694,7 @@ Model::renderPageForPrint(int pageno, float dpi, bool grayscale,
 
     if (m_is_image)
     {
-        const auto [w, h] = getPageDimensions(pageno);
+        const auto [w, h]   = getPageDimensions(pageno);
         const QImage source = (m_is_animated && m_movie)
                                   ? m_movie->currentImage()
                                   : m_image_cache;
@@ -1720,17 +1709,17 @@ Model::renderPageForPrint(int pageno, float dpi, bool grayscale,
 
     // The page as it is, not as the view shows it: no rotation, no flips.
     const fz_rect bounds = {0, 0, w, h};
-    const fz_matrix ctm  = buildRenderTransform(bounds, dpi, 0.0f, false, false);
-    const fz_irect bbox  = fz_round_rect(fz_transform_rect(bounds, ctm));
-    const int pw         = bbox.x1 - bbox.x0;
-    const int ph         = bbox.y1 - bbox.y0;
-    const int n          = grayscale ? 1 : 3;
+    const fz_matrix ctm = buildRenderTransform(bounds, dpi, 0.0f, false, false);
+    const fz_irect bbox = fz_round_rect(fz_transform_rect(bounds, ctm));
+    const int pw        = bbox.x1 - bbox.x0;
+    const int ph        = bbox.y1 - bbox.y0;
+    const int n         = grayscale ? 1 : 3;
     if (!printSizeAllowed(pw, ph, n))
         return {};
 
     // The pixels are drawn straight into memory that the QImage then owns.
     // Scanlines padded to 4 bytes, as Qt allocates them itself.
-    const size_t stride = (static_cast<size_t>(pw) * n + 3) & ~size_t{3};
+    const size_t stride   = (static_cast<size_t>(pw) * n + 3) & ~size_t{3};
     unsigned char *pixels = new (std::nothrow) unsigned char[stride * ph];
     if (!pixels)
         return {};
@@ -1743,12 +1732,14 @@ Model::renderPageForPrint(int pageno, float dpi, bool grayscale,
     }
 
     fz_display_list *dlist = nullptr;
+
     {
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
         const PageCacheEntry *entry = m_page_lru_cache.get(pageno);
         if (entry && entry->display_list)
             dlist = fz_keep_display_list(ctx, entry->display_list);
     }
+
     if (!dlist)
     {
         fz_drop_context(ctx);
@@ -1801,10 +1792,10 @@ Model::renderPageForPrint(int pageno, float dpi, bool grayscale,
         return {};
     }
 
-    QImage image(
-        pixels, pw, ph, static_cast<int>(stride),
-        grayscale ? QImage::Format_Grayscale8 : QImage::Format_RGB888,
-        [](void *p) { delete[] static_cast<unsigned char *>(p); }, pixels);
+    QImage image(pixels, pw, ph, static_cast<int>(stride),
+                 grayscale ? QImage::Format_Grayscale8 : QImage::Format_RGB888,
+                 [](void *p) { delete[] static_cast<unsigned char *>(p); },
+                 pixels);
     image.setDotsPerMeterX(static_cast<int>(dpi * 1000.0f / 25.4f));
     image.setDotsPerMeterY(static_cast<int>(dpi * 1000.0f / 25.4f));
     return image;
@@ -1815,8 +1806,7 @@ Model::renderPageForPrintAsync(int pageno, float dpi, bool grayscale,
                                std::shared_ptr<RenderCancel> cancel) noexcept
 {
     return QtConcurrent::run(&m_render_pool,
-                             [this, pageno, dpi, grayscale,
-                              cancel]() -> QImage
+                             [this, pageno, dpi, grayscale, cancel]() -> QImage
     {
         // Counted like a page render, so closing the document waits for it.
         m_active_renders.fetch_add(1, std::memory_order_relaxed);
@@ -1866,6 +1856,7 @@ Model::imageAt(int pageno, QPointF logicalPt) noexcept
         return result;
 
     fz_display_list *dlist = nullptr;
+
     {
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
         const PageCacheEntry *entry = m_page_lru_cache.get(pageno);

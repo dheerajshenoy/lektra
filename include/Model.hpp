@@ -1120,6 +1120,7 @@ private:
                                             QPointF end) noexcept;
     [[nodiscard]] std::tuple<float, float>
     getPageDimensions(int pageno) const noexcept;
+    [[nodiscard]] fz_rect pageBoundsPts(fz_context *ctx, int pageno) const;
 
     QString m_filepath;
     QString m_cached_password;

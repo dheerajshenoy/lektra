@@ -442,24 +442,12 @@ Model::get_selected_text(int pageno, QPointF start, QPointF end,
                          bool formatted) noexcept
 {
     std::string result;
-    fz_page *page        = nullptr;
     char *selection_text = nullptr;
     const float scale    = logicalScale();
-    fz_rect bounds;
 
     fz_try(m_ctx)
     {
-        auto [w, h] = getPageDimensions(pageno);
-        if (w < 0 || h < 0)
-        {
-            std::lock_guard<std::mutex> lock(m_doc_mutex);
-            page   = fz_load_page(m_ctx, m_doc, pageno);
-            bounds = fz_bound_page(m_ctx, page);
-        }
-        else
-        {
-            bounds = {0, 0, w, h};
-        }
+        const fz_rect bounds = pageBoundsPts(m_ctx, pageno);
 
         auto page_to_dev = buildPageToDevMatrix(bounds, scale, m_rotation,
                                                 m_flip_h, m_flip_v);
@@ -486,7 +474,6 @@ Model::get_selected_text(int pageno, QPointF start, QPointF end,
             if (!formatted)
                 clean_pdf_text(result);
         }
-        fz_drop_page(m_ctx, page);
     }
     fz_catch(m_ctx)
     {
@@ -825,6 +812,7 @@ Model::searchHelper(int pageno, const QString &term,
         return results;
 
     std::vector<CachedTextChar> text;
+
     {
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
 
@@ -834,6 +822,7 @@ Model::searchHelper(int pageno, const QString &term,
 
         text = chars->chars;
     }
+
     const int n = text.size();
     const int m = term.size();
 
@@ -887,6 +876,7 @@ Model::searchHelperRegex(int pageno, const QRegularExpression &re) noexcept
     std::vector<SearchHit> results;
 
     std::vector<CachedTextChar> text;
+
     {
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
         auto chars = m_text_cache.find(pageno);
@@ -968,6 +958,7 @@ Model::grep(const QString &pattern, bool caseSensitive,
         buildTextCacheForPages({pageno});
 
         std::vector<CachedTextChar> text;
+
         {
             std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
             const auto *chars = m_text_cache.find(pageno);
@@ -981,8 +972,8 @@ Model::grep(const QString &pattern, bool caseSensitive,
         std::vector<int> lineChars; // index in `text` of each QChar of `line`
         for (int i = 0; i <= static_cast<int>(text.size()); ++i)
         {
-            const bool end = i == static_cast<int>(text.size())
-                             || text[i].rune == U'\n';
+            const bool end
+                = i == static_cast<int>(text.size()) || text[i].rune == U'\n';
             if (!end)
             {
                 const char32_t r = text[i].rune;
@@ -998,9 +989,9 @@ Model::grep(const QString &pattern, bool caseSensitive,
             if (m.hasMatch())
             {
                 // Mark the matched part, or the whole line for an empty match
-                int from = m.capturedLength() > 0 ? m.capturedStart() : 0;
-                int to   = m.capturedLength() > 0 ? m.capturedEnd() - 1
-                                                  : int(line.size()) - 1;
+                int from     = m.capturedLength() > 0 ? m.capturedStart() : 0;
+                int to       = m.capturedLength() > 0 ? m.capturedEnd() - 1
+                                                      : int(line.size()) - 1;
                 fz_rect bbox = fz_empty_rect;
                 for (int k = from; k <= to && k < int(lineChars.size()); ++k)
                     if (!fz_is_empty_quad(text[lineChars[k]].quad))
@@ -1192,11 +1183,26 @@ Model::get_or_build_stext_page(fz_context *ctx, int pageno) noexcept
 
     fz_page *page        = nullptr;
     fz_stext_page *stext = nullptr;
+    fz_var(page);
+    fz_var(stext);
     {
-        std::lock_guard<std::mutex> lock(m_doc_mutex);
-        page  = fz_load_page(ctx, m_doc, pageno);
-        stext = fz_new_stext_page_from_page(ctx, page, nullptr);
-        fz_drop_page(ctx, page);
+        // The error goes on to the caller's fz_try, which skips destructors:
+        // unlock by hand first.
+        std::unique_lock<std::mutex> lock(m_doc_mutex);
+        fz_try(ctx)
+        {
+            page  = fz_load_page(ctx, m_doc, pageno);
+            stext = fz_new_stext_page_from_page(ctx, page, nullptr);
+        }
+        fz_always(ctx)
+        {
+            fz_drop_page(ctx, page);
+        }
+        fz_catch(ctx)
+        {
+            lock.unlock();
+            fz_rethrow(ctx);
+        }
     }
 
     {

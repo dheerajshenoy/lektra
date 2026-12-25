@@ -1,6 +1,7 @@
 #include "BrowseLinkItem.hpp"
 #include "Commands/TextHighlightAnnotationCommand.hpp"
 #include "Config.hpp"
+#include "DynLib.hpp"
 #include "Model.hpp"
 #include "utils.hpp"
 
@@ -9,7 +10,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include "DynLib.hpp"
 #include <QLibrary>
 #include <QMovie>
 #include <QPainter>
@@ -569,7 +569,7 @@ Model::buildPageCache_djvu(int pageno) noexcept
     entry.pageno       = pageno;
     entry.bounds       = {0, 0, w_pts, h_pts};
     entry.display_list = nullptr;
-    entry.cached_image = image;
+    entry.cached_image = std::move(image);
 
     {
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
@@ -629,8 +629,8 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
         // An aborted run returns normally with a truncated list; caching it
         // would show a half-empty page from then on.
         if (cookie
-            && std::atomic_ref<int>(cookie->abort).load(
-                std::memory_order_relaxed))
+            && std::atomic_ref<int>(cookie->abort)
+                   .load(std::memory_order_relaxed))
             fz_throw(ctx, FZ_ERROR_ABORT, "page cache build aborted");
 
         {
@@ -792,8 +792,8 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
     fz_catch(ctx)
     {
         if (fz_caught(ctx) != FZ_ERROR_ABORT)
-            qWarning() << "Failed to build page cache for page" << pageno
-                       << ":" << fz_caught_message(ctx);
+            qWarning() << "Failed to build page cache for page" << pageno << ":"
+                       << fz_caught_message(ctx);
     }
 
     if (!success)
@@ -828,6 +828,41 @@ Model::getPageDimensions(int pageno) const noexcept
     }
     return {m_page_dim_cache.dimensions[pageno].width_pts,
             m_page_dim_cache.dimensions[pageno].height_pts};
+}
+
+// The page's size as a rectangle at the origin, or its real bounds, read from
+// the document, while the size is not known yet. Takes m_doc_mutex, so do not
+// call it with that held. Throws MuPDF errors: call it inside fz_try.
+fz_rect
+Model::pageBoundsPts(fz_context *ctx, int pageno) const
+{
+    const auto [w, h] = getPageDimensions(pageno);
+    if (w >= 0 && h >= 0)
+        return {0, 0, w, h};
+
+    fz_page *page  = nullptr;
+    fz_rect bounds = fz_empty_rect;
+    fz_var(page);
+    fz_var(bounds);
+
+    // The error goes on to the caller's fz_try, which skips destructors:
+    // unlock by hand first.
+    std::unique_lock<std::mutex> lock(m_doc_mutex);
+    fz_try(ctx)
+    {
+        page   = fz_load_page(ctx, m_doc, pageno);
+        bounds = fz_bound_page(ctx, page);
+    }
+    fz_always(ctx)
+    {
+        fz_drop_page(ctx, page);
+    }
+    fz_catch(ctx)
+    {
+        lock.unlock();
+        fz_rethrow(ctx);
+    }
+    return bounds;
 }
 
 fz_point
@@ -908,22 +943,12 @@ std::pair<fz_matrix, fz_matrix>
 Model::buildPageTransforms(int pageno) const noexcept
 {
     const fz_matrix identity = fz_identity;
-    fz_rect bounds;
+    fz_rect bounds           = fz_empty_rect;
+    fz_var(bounds);
 
     fz_try(m_ctx)
     {
-        auto [w, h] = getPageDimensions(pageno);
-        if (w < 0 || h < 0)
-        {
-            std::lock_guard<std::mutex> lock(m_doc_mutex);
-            fz_page *page = fz_load_page(m_ctx, m_doc, pageno);
-            bounds        = fz_bound_page(m_ctx, page);
-            fz_drop_page(m_ctx, page);
-        }
-        else
-        {
-            bounds = {0, 0, w, h};
-        }
+        bounds = pageBoundsPts(m_ctx, pageno);
     }
     fz_catch(m_ctx)
     {
