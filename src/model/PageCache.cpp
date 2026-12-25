@@ -690,7 +690,6 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
         if (pdfPage)
         {
             float color[3]{0.0f, 0.0f, 0.0f};
-            int n = 3;
 
             for (pdf_annot *annot = pdf_first_annot(ctx, pdfPage); annot;
                  annot            = pdf_next_annot(ctx, annot))
@@ -714,7 +713,7 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
                 {
                     case PDF_ANNOT_POPUP:
                     case PDF_ANNOT_TEXT:
-                        pdf_annot_color(ctx, annot, &n, color);
+                        annotColorRgb(ctx, annot, color);
                         ca.color = QColor::fromRgbF(color[0], color[1],
                                                     color[2], ca.opacity);
                         break;
@@ -724,7 +723,7 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
                     case PDF_ANNOT_SQUIGGLY:
                     case PDF_ANNOT_STRIKE_OUT:
                     {
-                        pdf_annot_color(ctx, annot, &n, color);
+                        annotColorRgb(ctx, annot, color);
                         ca.color     = QColor::fromRgbF(color[0], color[1],
                                                         color[2], ca.opacity);
                         const int qc = pdf_annot_quad_point_count(ctx, annot);
@@ -740,7 +739,7 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
                     case PDF_ANNOT_CIRCLE:
                     case PDF_ANNOT_POLYGON:
                     {
-                        pdf_annot_color(ctx, annot, &n, color);
+                        annotColorRgb(ctx, annot, color);
                         ca.color = QColor::fromRgbF(color[0], color[1],
                                                     color[2], ca.opacity);
                     }

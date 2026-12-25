@@ -32,8 +32,8 @@ public:
         for (AnnotData &d : m_annotations)
         {
             const int removed = d.objNum;
-            QColor color(d.color[0] * 255, d.color[1] * 255, d.color[2] * 255,
-                         d.color[3] * 255);
+            const QColor color = QColor::fromRgbF(d.color[0], d.color[1],
+                                                  d.color[2], d.color[3]);
             switch (d.type)
             {
                 case PDF_ANNOT_HIGHLIGHT:
@@ -77,6 +77,17 @@ public:
             if (removed >= 0 && d.objNum >= 0)
                 m_model->aliasAnnot(removed, d.objNum);
 
+            // These are made in the configured colour, and nothing is made
+            // without one
+            const bool configured
+                = d.type == PDF_ANNOT_SQUARE || d.type == PDF_ANNOT_CIRCLE
+                  || d.type == PDF_ANNOT_POLYGON || d.type == PDF_ANNOT_TEXT
+                  || d.type == PDF_ANNOT_FREE_TEXT;
+            if (d.objNum >= 0 && d.type != PDF_ANNOT_STAMP
+                && (configured || !d.hasColor))
+                m_model->annotChangeColor(m_pageno, d.objNum, color,
+                                          !d.hasColor);
+
             // Restore the comment if there was one
             if (!d.contents.isEmpty())
                 m_model->addAnnotComment(m_pageno, d.objNum, d.contents);
@@ -103,6 +114,7 @@ private:
             PDF_ANNOT_UNKNOWN
         };
         float color[4] = {0, 0, 0, 1};
+        bool hasColor  = true;
         float opacity  = 1.0f;
         fz_rect rect;
         std::vector<fz_quad> quads;
@@ -143,7 +155,6 @@ private:
                 d.objNum  = num;
                 d.type    = pdf_annot_type(ctx, a);
                 d.opacity = pdf_annot_opacity(ctx, a);
-                int n     = 0;
 
                 switch (d.type)
                 {
@@ -151,7 +162,7 @@ private:
                     case PDF_ANNOT_UNDERLINE:
                     case PDF_ANNOT_SQUIGGLY:
                     case PDF_ANNOT_STRIKE_OUT:
-                        pdf_annot_color(ctx, a, &n, d.color);
+                        d.hasColor = Model::annotColorRgb(ctx, a, d.color);
                         d.color[3] = d.opacity;
                         for (int i = 0, c = pdf_annot_quad_point_count(ctx, a);
                              i < c; ++i)
@@ -159,27 +170,28 @@ private:
                         break;
 
                     case PDF_ANNOT_SQUARE:
-                        pdf_annot_color(ctx, a, &n, d.color);
+                        d.hasColor = Model::annotColorRgb(ctx, a, d.color);
                         d.color[3] = d.opacity;
                         d.rect     = pdf_annot_rect(ctx, a);
                         break;
 
                     case PDF_ANNOT_CIRCLE:
-                        pdf_annot_color(ctx, a, &n, d.color);
+                        d.hasColor = Model::annotColorRgb(ctx, a, d.color);
                         d.color[3] = d.opacity;
                         d.rect     = pdf_annot_rect(ctx, a);
                         break;
 
                     case PDF_ANNOT_POLYGON:
-                        pdf_annot_color(ctx, a, &n, d.color);
+                        d.hasColor = Model::annotColorRgb(ctx, a, d.color);
                         d.color[3] = d.opacity;
                         for (int i = 0, c = pdf_annot_vertex_count(ctx, a);
                              i < c; ++i)
                             d.vertices.push_back(pdf_annot_vertex(ctx, a, i));
                         break;
 
+                    case PDF_ANNOT_FREE_TEXT: // the colour is the background
                     case PDF_ANNOT_TEXT:
-                        pdf_annot_color(ctx, a, &n, d.color);
+                        d.hasColor = Model::annotColorRgb(ctx, a, d.color);
                         d.color[3] = d.opacity;
                         d.rect     = pdf_annot_rect(ctx, a);
                         break;

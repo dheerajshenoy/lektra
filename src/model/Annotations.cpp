@@ -2564,7 +2564,8 @@ Model::setAnnotGeometry(int pageno, int objNum,
 }
 
 void
-Model::annotChangeColor(int pageno, int index, const QColor &color) noexcept
+Model::annotChangeColor(int pageno, int index, const QColor &color,
+                        bool noColor) noexcept
 {
     index = resolveAnnot(index);
     if (!m_pdf_doc)
@@ -2599,7 +2600,7 @@ Model::annotChangeColor(int pageno, int index, const QColor &color) noexcept
                     if (pdf_dict_get(m_ctx, pdf_annot_obj(m_ctx, annot),
                                      PDF_NAME(IC)))
                         pdf_set_annot_interior_color(m_ctx, annot, 3, rgb);
-                    pdf_set_annot_color(m_ctx, annot, 3, rgb);
+                    pdf_set_annot_color(m_ctx, annot, noColor ? 0 : 3, rgb);
                     break;
                 case PDF_ANNOT_FREE_TEXT: // the colour is the background
                 case PDF_ANNOT_TEXT:
@@ -2607,7 +2608,7 @@ Model::annotChangeColor(int pageno, int index, const QColor &color) noexcept
                 case PDF_ANNOT_UNDERLINE:
                 case PDF_ANNOT_SQUIGGLY:
                 case PDF_ANNOT_STRIKE_OUT:
-                    pdf_set_annot_color(m_ctx, annot, 3, rgb);
+                    pdf_set_annot_color(m_ctx, annot, noColor ? 0 : 3, rgb);
                     break;
                 default:
                     break;
@@ -2644,6 +2645,37 @@ Model::annotChangeColor(int pageno, int index, const QColor &color) noexcept
     }
 }
 
+bool
+Model::annotColorRgb(fz_context *ctx, pdf_annot *annot, float rgb[3])
+{
+    // MuPDF writes as many values as the annotation has: up to 4, for CMYK
+    float c[4] = {0, 0, 0, 0};
+    int n      = 0;
+    pdf_annot_color(ctx, annot, &n, c);
+
+    switch (n)
+    {
+        case 1: // gray
+            rgb[0] = rgb[1] = rgb[2] = c[0];
+            break;
+        case 3:
+            std::copy_n(c, 3, rgb);
+            break;
+        case 4: // CMYK, converted as MuPDF does for annotations
+            for (int i = 0; i < 3; ++i)
+                rgb[i] = 1.0f - std::min(1.0f, c[i] + c[3]);
+            break;
+        default:
+            rgb[0] = rgb[1] = rgb[2] = 0.0f;
+            break;
+    }
+
+    // Files can hold anything; QColor rejects values outside 0-1
+    for (int i = 0; i < 3; ++i)
+        rgb[i] = std::clamp(rgb[i], 0.0f, 1.0f);
+    return n > 0;
+}
+
 QColor
 Model::getAnnotColor(const int pageno, int objNum) noexcept
 {
@@ -2664,7 +2696,6 @@ Model::getAnnotColor(const int pageno, int objNum) noexcept
             if (pdf_to_num(m_ctx, pdf_annot_obj(m_ctx, annot)) != objNum)
                 continue;
 
-            int n{3};
             float rgb[3]{0, 0, 0};
             switch (pdf_annot_type(m_ctx, annot))
             {
@@ -2677,7 +2708,7 @@ Model::getAnnotColor(const int pageno, int objNum) noexcept
                 case PDF_ANNOT_UNDERLINE:
                 case PDF_ANNOT_SQUIGGLY:
                 case PDF_ANNOT_STRIKE_OUT:
-                    pdf_annot_color(m_ctx, annot, &n, rgb);
+                    annotColorRgb(m_ctx, annot, rgb);
                     break;
                 default:
                     break;
@@ -2806,9 +2837,8 @@ Model::annotationInfos(int pageno) noexcept
                 if (const char *contents = pdf_annot_contents(m_ctx, annot))
                     info.contents = QString::fromUtf8(contents);
 
-                int n        = 3;
-                float rgb[3] = {0, 0, 0};
-                pdf_annot_color(m_ctx, annot, &n, rgb);
+                float rgb[3];
+                annotColorRgb(m_ctx, annot, rgb);
                 info.color.setRgbF(rgb[0], rgb[1], rgb[2],
                                    pdf_annot_opacity(m_ctx, annot));
 

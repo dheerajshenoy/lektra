@@ -893,11 +893,17 @@ public:
     bool exportTextHighlights(const QString &path) noexcept;
 
     std::vector<AnnotCommentInfo> collect_annot_comments() noexcept;
-    void annotChangeColor(int pageno, int index, const QColor &color) noexcept;
+    // `noColor`: take the colour away; only the opacity of `color` is used.
+    void annotChangeColor(int pageno, int index, const QColor &color,
+                          bool noColor = false) noexcept;
     void removeAnnotComment(const int pageno, const int objNum) noexcept;
     void addAnnotComment(const int pageno, const int objNum,
                          const QString &comment) noexcept;
     QString getAnnotComment(const int pageno, const int objNum) noexcept;
+    // The colour of an annotation as RGB, whether it is stored as gray, RGB or
+    // CMYK; black, and false, if it has none. Throws MuPDF errors: call it
+    // inside fz_try.
+    static bool annotColorRgb(fz_context *ctx, pdf_annot *annot, float rgb[3]);
     QColor getAnnotColor(const int pageno, const int index) noexcept;
     QString getHighlightText(const int pageno, const int objNum) noexcept;
     // The annotations of a page (PDF only, empty for other formats).
