@@ -5,8 +5,6 @@
 #include <QHBoxLayout>
 #include <QShortcut>
 #include <QVBoxLayout>
-#include <QtConcurrent/QtConcurrent>
-#include <QtConcurrent>
 
 CommentSearchPicker::CommentSearchPicker(const Config::Picker &config,
                                          QWidget *parent) noexcept
@@ -41,13 +39,16 @@ CommentSearchPicker::CommentSearchPicker(const Config::Picker &config,
             &QFutureWatcher<std::vector<Model::AnnotCommentInfo>>::finished,
             this, [this]()
     {
-        m_entries = m_watcher.result();
         setLoading(false);
-        // Re-run collectItems with current search term
-        if (!m_entries.empty())
+        if (m_watcher.future().resultCount() == 0)
         {
-            repopulate();
+            // Cancelled: the document was closed or reloaded meanwhile
+            if (isVisible())
+                refresh();
+            return;
         }
+        m_entries = m_watcher.result();
+        repopulate();
     });
 
     setPrompt("Search Comments");
@@ -56,9 +57,10 @@ CommentSearchPicker::CommentSearchPicker(const Config::Picker &config,
 void
 CommentSearchPicker::launch() noexcept
 {
+    // Read again each time: it may be another document, or a changed one
+    m_entries.clear();
     Picker::launch();
-    if (m_entries.empty() && !m_watcher.isRunning())
-        refresh();
+    refresh();
 }
 
 // Called by Picker::launch() — return all items, filtering happens in proxy
@@ -104,17 +106,13 @@ CommentSearchPicker::onItemAccepted(const Item &item)
 void
 CommentSearchPicker::refresh() noexcept
 {
-    if (!m_model || m_watcher.isRunning())
+    // A run still going, maybe on another document, is dropped
+    m_watcher.cancel();
+    if (!m_model)
         return;
 
     setLoading(true);
-    QPointer<Model> model = m_model;
-    m_watcher.setFuture(QtConcurrent::run([model]()
-    {
-        if (!model)
-            return std::vector<Model::AnnotCommentInfo>{};
-        return model->collect_annot_comments();
-    }));
+    m_watcher.setFuture(m_model->collectAnnotCommentsAsync());
 }
 
 void

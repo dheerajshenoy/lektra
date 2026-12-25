@@ -15,6 +15,7 @@
 #include <QUndoStack>
 #include <atomic>
 #include <memory>
+#include <functional>
 #include <mutex>
 #include <set>
 #include <unordered_map>
@@ -888,11 +889,19 @@ public:
     std::vector<Model::SearchHit>
     searchHelperRegex(int pageno, const QRegularExpression &re) noexcept;
 
-    std::vector<HighlightText> collectHighlightTexts(bool groupByLine
-                                                     = true) noexcept;
+    // `cancelled` is asked before each page; what was found so far is returned.
+    std::vector<HighlightText> collectHighlightTexts(
+        bool groupByLine                       = true,
+        const std::function<bool()> &cancelled = {}) noexcept;
+    // On a worker thread. Closing the document cancels it and waits for it: the
+    // future then has no result.
+    QFuture<std::vector<HighlightText>> collectHighlightTextsAsync() noexcept;
     bool exportTextHighlights(const QString &path) noexcept;
 
-    std::vector<AnnotCommentInfo> collect_annot_comments() noexcept;
+    // The same two for the comments
+    std::vector<AnnotCommentInfo> collect_annot_comments(
+        const std::function<bool()> &cancelled = {}) noexcept;
+    QFuture<std::vector<AnnotCommentInfo>> collectAnnotCommentsAsync() noexcept;
     // `noColor`: take the colour away; only the opacity of `color` is used.
     void annotChangeColor(int pageno, int index, const QColor &color,
                           bool noColor = false) noexcept;
@@ -908,7 +917,6 @@ public:
     QString getHighlightText(const int pageno, const int objNum) noexcept;
     // The annotations of a page (PDF only, empty for other formats).
     std::vector<AnnotationInfo> annotationInfos(int pageno) noexcept;
-    int get_obj_num_at_rect(int pageno, fz_rect targetRect) noexcept;
     QString fileTypeToString() const noexcept;
     [[nodiscard]] static QString fileTypeName(FileType type,
                                               const QString &filepath) noexcept;
@@ -1232,6 +1240,9 @@ private:
     [[nodiscard]] static FileType sniffMuPdfImage(const QString &path) noexcept;
     [[nodiscard]] bool reloadDocument() noexcept;
     void waitForPendingRenders() noexcept;
+    // Keeps a collect...Async() run, so that closing can wait for it
+    void trackCollect(const QFuture<void> &future) noexcept;
+    void cancelCollects() noexcept;
     [[nodiscard]] FileSize computeFileSize() noexcept;
     [[nodiscard]] QString fileSizeToString() const noexcept;
     QUndoStack *m_undo_stack = nullptr;
@@ -1298,6 +1309,8 @@ private:
     bool m_outline_entries_valid      = false;
     int m_outline_generation          = 0; // bumped when the entries go stale
     QFuture<void> m_outline_future;
+    std::mutex m_collect_mutex; // guards m_collect_futures
+    std::vector<QFuture<void>> m_collect_futures;
     void invalidateOutlineEntries() noexcept
     {
         m_outline_entries.clear();

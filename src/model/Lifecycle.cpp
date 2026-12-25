@@ -777,14 +777,20 @@ void
 Model::cleanup_mupdf() noexcept
 {
     m_outline_future.waitForFinished();
+    cancelCollects();
     fz_drop_outline(m_ctx, m_outline);
     m_outline = nullptr;
     fz_drop_outline(m_ctx, m_generated_outline);
     m_generated_outline = nullptr;
     invalidateOutlineEntries();
-    fz_drop_document(m_ctx, m_doc);
-    m_doc     = nullptr;
-    m_pdf_doc = nullptr;
+    {
+        // This can run on a worker thread, while the GUI thread starts to
+        // collect again
+        std::lock_guard<std::mutex> lock(m_doc_mutex);
+        fz_drop_document(m_ctx, m_doc);
+        m_doc     = nullptr;
+        m_pdf_doc = nullptr;
+    }
 
     // m_layout_w/h/em are per-document layout state tracked purely to
     // skip a redundant fz_layout_document call in relayoutForViewport();

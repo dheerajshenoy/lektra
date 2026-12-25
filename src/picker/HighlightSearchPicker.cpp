@@ -5,7 +5,6 @@
 #include <QHBoxLayout>
 #include <QShortcut>
 #include <QVBoxLayout>
-#include <QtConcurrent>
 
 HighlightSearchPicker::HighlightSearchPicker(
     const Config::HighlightSearch &config, QWidget *parent) noexcept
@@ -39,8 +38,15 @@ HighlightSearchPicker::HighlightSearchPicker(
             &QFutureWatcher<std::vector<Model::HighlightText>>::finished, this,
             [this]()
     {
-        m_entries = m_watcher.result();
         setLoading(false);
+        if (m_watcher.future().resultCount() == 0)
+        {
+            // Cancelled: the document was closed or reloaded meanwhile
+            if (isVisible())
+                refresh();
+            return;
+        }
+        m_entries = m_watcher.result();
         repopulate();
     });
 
@@ -50,9 +56,10 @@ HighlightSearchPicker::HighlightSearchPicker(
 void
 HighlightSearchPicker::launch() noexcept
 {
+    // Read again each time: it may be another document, or a changed one
+    m_entries.clear();
     Picker::launch();
-    if (!m_watcher.isRunning())
-        refresh();
+    refresh();
 }
 
 QList<Picker::Item>
@@ -139,17 +146,13 @@ HighlightSearchPicker::onItemAccepted(const Item &item)
 void
 HighlightSearchPicker::refresh() noexcept
 {
-    if (!m_model || m_watcher.isRunning())
+    // A run still going, maybe on another document, is dropped
+    m_watcher.cancel();
+    if (!m_model)
         return;
 
     setLoading(true);
-    QPointer<Model> model = m_model;
-    m_watcher.setFuture(QtConcurrent::run([model]()
-    {
-        if (!model)
-            return std::vector<Model::HighlightText>{};
-        return model->collectHighlightTexts(true);
-    }));
+    m_watcher.setFuture(m_model->collectHighlightTextsAsync());
 }
 
 void

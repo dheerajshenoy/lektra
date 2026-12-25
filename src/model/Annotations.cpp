@@ -583,14 +583,44 @@ Model::generateOutline(float min_ratio, int max_levels) noexcept
     if (!m_doc || !m_ctx || m_page_count == 0)
         return nullptr;
 
-    // Phase 1: collect font size frequencies across all pages (bucketed to
-    // 0.1pt)
+    // Phase 1: collect font size frequencies (bucketed to 0.1pt) and the lines
+    // of all pages. Each page is read into a copy of its own: another thread can
+    // drop a cached one meanwhile.
+    struct Line
+    {
+        int pageno;
+        int key; // round(largest char size * 10)
+        fz_point origin;
+        std::string title;
+    };
     std::map<int, int> size_freq; // key = round(size * 10)
+    std::vector<Line> lines;
     for (int pageno = 0; pageno < m_page_count; ++pageno)
     {
-        fz_stext_page *stext = get_or_build_stext_page(m_ctx, pageno);
+        fz_page *page        = nullptr;
+        fz_stext_page *stext = nullptr;
+        fz_var(page);
+        fz_var(stext);
+        {
+            std::lock_guard<std::mutex> lock(m_doc_mutex);
+            fz_try(m_ctx)
+            {
+                page  = fz_load_page(m_ctx, m_doc, pageno);
+                stext = fz_new_stext_page_from_page(m_ctx, page, nullptr);
+            }
+            fz_always(m_ctx)
+            {
+                fz_drop_page(m_ctx, page);
+            }
+            fz_catch(m_ctx)
+            {
+                qWarning() << "generateOutline: skipped page" << pageno + 1
+                           << ":" << fz_caught_message(m_ctx);
+            }
+        }
         if (!stext)
             continue;
+
         for (fz_stext_block *block = stext->first_block; block;
              block                 = block->next)
         {
@@ -599,13 +629,44 @@ Model::generateOutline(float min_ratio, int max_levels) noexcept
             for (fz_stext_line *line = block->u.t.first_line; line;
                  line                = line->next)
             {
+                if (!line->first_char)
+                    continue;
+
+                // Use the maximum char size in the line as its representative
+                // size
+                float line_size = 0;
+                std::string title;
                 for (fz_stext_char *ch = line->first_char; ch; ch = ch->next)
                 {
                     if (ch->size > 0)
                         size_freq[(int)std::round(ch->size * 10)]++;
+                    line_size = std::max(line_size, ch->size);
+
+                    char buf[8];
+                    int n = fz_runetochar(buf, ch->c);
+                    title.append(buf, n);
                 }
+
+                // Trim leading/trailing whitespace
+                const auto not_space = [](unsigned char c)
+                {
+                    return !std::isspace(c);
+                };
+                title.erase(
+                    title.begin(),
+                    std::find_if(title.begin(), title.end(), not_space));
+                title.erase(
+                    std::find_if(title.rbegin(), title.rend(), not_space)
+                        .base(),
+                    title.end());
+
+                if (!title.empty())
+                    lines.push_back({pageno, (int)std::round(line_size * 10),
+                                     line->first_char->origin,
+                                     std::move(title)});
             }
         }
+        fz_drop_stext_page(m_ctx, stext);
     }
 
     if (size_freq.empty())
@@ -647,60 +708,24 @@ Model::generateOutline(float min_ratio, int max_levels) noexcept
     // Phase 2: build flat outline list from matching lines
     fz_outline *root  = nullptr;
     fz_outline **tail = &root;
+    fz_var(root);
+    bool failed = false;
 
-    for (int pageno = 0; pageno < m_page_count; ++pageno)
     {
-        fz_stext_page *stext = get_or_build_stext_page(m_ctx, pageno);
-        if (!stext)
-            continue;
-        for (fz_stext_block *block = stext->first_block; block;
-             block                 = block->next)
+        std::lock_guard<std::mutex> lock(m_doc_mutex);
+        fz_try(m_ctx)
         {
-            if (block->type != FZ_STEXT_BLOCK_TEXT)
-                continue;
-            for (fz_stext_line *line = block->u.t.first_line; line;
-                 line                = line->next)
+            for (const Line &line : lines)
             {
-                if (!line->first_char)
+                if (key_to_level.find(line.key) == key_to_level.end())
                     continue;
 
-                // Use the maximum char size in the line as its representative
-                // size
-                float line_size = 0;
-                for (fz_stext_char *ch = line->first_char; ch; ch = ch->next)
-                    line_size = std::max(line_size, ch->size);
-
-                const int line_key = (int)std::round(line_size * 10);
-                if (key_to_level.find(line_key) == key_to_level.end())
-                    continue;
-
-                // Collect UTF-8 text from the line
-                std::string title;
-                for (fz_stext_char *ch = line->first_char; ch; ch = ch->next)
-                {
-                    char buf[8];
-                    int n = fz_runetochar(buf, ch->c);
-                    title.append(buf, n);
-                }
-
-                // Trim leading/trailing whitespace
-                const auto not_space = [](unsigned char c)
-                {
-                    return !std::isspace(c);
-                };
-                title.erase(
-                    title.begin(),
-                    std::find_if(title.begin(), title.end(), not_space));
-                title.erase(
-                    std::find_if(title.rbegin(), title.rend(), not_space)
-                        .base(),
-                    title.end());
-
-                if (title.empty())
-                    continue;
-
+                // Linked before it is filled in, so that an error frees it too
                 fz_outline *node = fz_new_outline(m_ctx);
-                node->title      = fz_strdup(m_ctx, title.c_str());
+                *tail            = node;
+                tail             = &node->next;
+
+                node->title = fz_strdup(m_ctx, line.title.c_str());
                 // Use the real chapter-aware location, not fz_make_location(0,
                 // pageno) — for chaptered formats (EPUB, and anything else
                 // MuPDF splits into multiple fz_document chapters) `pageno`
@@ -709,15 +734,23 @@ Model::generateOutline(float min_ratio, int max_levels) noexcept
                 // resolves it to the correct {chapter, local page} pair so
                 // every consumer can uniformly call
                 // fz_page_number_from_location() to get the global index back.
-                node->page = fz_location_from_page_number(m_ctx, m_doc, pageno);
-                node->x    = line->first_char->origin.x;
-                node->y    = line->first_char->origin.y;
+                node->page
+                    = fz_location_from_page_number(m_ctx, m_doc, line.pageno);
+                node->x       = line.origin.x;
+                node->y       = line.origin.y;
                 node->is_open = 1;
-
-                *tail = node;
-                tail  = &node->next;
             }
         }
+        fz_catch(m_ctx)
+        {
+            qWarning() << "generateOutline failed:" << fz_caught_message(m_ctx);
+            failed = true;
+        }
+    }
+    if (failed)
+    {
+        fz_drop_outline(m_ctx, root);
+        return nullptr;
     }
 
     fz_drop_outline(m_ctx, m_generated_outline);
@@ -2243,8 +2276,58 @@ Model::removeAnnotations(int pageno, const std::vector<int> &objNums) noexcept
     }
 }
 
+void
+Model::trackCollect(const QFuture<void> &future) noexcept
+{
+    std::lock_guard<std::mutex> lock(m_collect_mutex);
+    std::erase_if(m_collect_futures,
+                  [](const QFuture<void> &f) { return f.isFinished(); });
+    m_collect_futures.push_back(future);
+}
+
+void
+Model::cancelCollects() noexcept
+{
+    std::vector<QFuture<void>> futures;
+    {
+        std::lock_guard<std::mutex> lock(m_collect_mutex);
+        futures.swap(m_collect_futures);
+    }
+    for (QFuture<void> &f : futures)
+        f.cancel();
+    for (QFuture<void> &f : futures)
+        f.waitForFinished();
+}
+
+QFuture<std::vector<Model::AnnotCommentInfo>>
+Model::collectAnnotCommentsAsync() noexcept
+{
+    auto future = QtConcurrent::run(
+        [this](QPromise<std::vector<AnnotCommentInfo>> &promise)
+    {
+        promise.addResult(collect_annot_comments([&promise]
+        { return promise.isCanceled(); }));
+    });
+    trackCollect(QFuture<void>(future));
+    return future;
+}
+
+QFuture<std::vector<Model::HighlightText>>
+Model::collectHighlightTextsAsync() noexcept
+{
+    auto future = QtConcurrent::run(
+        [this](QPromise<std::vector<HighlightText>> &promise)
+    {
+        promise.addResult(collectHighlightTexts(true, [&promise]
+        { return promise.isCanceled(); }));
+    });
+    trackCollect(QFuture<void>(future));
+    return future;
+}
+
 std::vector<Model::AnnotCommentInfo>
-Model::collect_annot_comments() noexcept
+Model::collect_annot_comments(
+    const std::function<bool()> &cancelled) noexcept
 {
     std::vector<AnnotCommentInfo> results;
 
@@ -2263,6 +2346,8 @@ Model::collect_annot_comments() noexcept
 
         // Page by page, so that rendering is not held up for long
         std::lock_guard<std::mutex> lock(m_doc_mutex);
+        if (!m_pdf_doc || (cancelled && cancelled()))
+            break;
         fz_try(ctx)
         {
             pdfPage = pdf_load_page(ctx, m_pdf_doc, pageno);
@@ -2296,7 +2381,8 @@ Model::collect_annot_comments() noexcept
 }
 
 std::vector<Model::HighlightText>
-Model::collectHighlightTexts(bool groupByLine) noexcept
+Model::collectHighlightTexts(
+    bool groupByLine, const std::function<bool()> &cancelled) noexcept
 {
     std::vector<HighlightText> results;
 
@@ -2317,6 +2403,8 @@ Model::collectHighlightTexts(bool groupByLine) noexcept
 
         // Page by page, so that rendering is not held up for long
         std::lock_guard<std::mutex> lock(m_doc_mutex);
+        if (!m_pdf_doc || (cancelled && cancelled()))
+            break;
         fz_try(ctx)
         {
             pdfPage = pdf_load_page(ctx, m_pdf_doc, pageno);
@@ -3071,42 +3159,4 @@ Model::detectUrlLinksForPage(const RenderJob &job) noexcept
 
     fz_drop_context(ctx);
     return result;
-}
-
-int
-Model::get_obj_num_at_rect(int pageno, fz_rect targetRect) noexcept
-{
-    pdf_page *page   = nullptr;
-    pdf_annot *annot = nullptr;
-    int foundObjNum  = -1;
-
-    fz_try(m_ctx)
-    {
-        page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
-
-        for (annot = pdf_first_annot(m_ctx, page); annot;
-             annot = pdf_next_annot(m_ctx, annot))
-        {
-            fz_rect currentRect = pdf_annot_rect(m_ctx, annot);
-            // Compare coordinates (with a tiny epsilon for float precision)
-            if (std::abs(currentRect.x0 - targetRect.x0) < 0.001f
-                && std::abs(currentRect.y0 - targetRect.y0) < 0.001f)
-            {
-                foundObjNum = pdf_to_num(m_ctx, pdf_annot_obj(m_ctx, annot));
-                break;
-            }
-        }
-    }
-    fz_always(m_ctx)
-    {
-        // No cleanup needed here since we drop the page inside the loop
-        pdf_drop_page(m_ctx, page);
-    }
-    fz_catch(m_ctx)
-    {
-        qWarning() << "get_obj_num_at_rect failed:" << fz_caught_message(m_ctx);
-        return -1;
-    }
-
-    return foundObjNum;
 }
