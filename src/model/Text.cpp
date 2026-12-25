@@ -884,7 +884,7 @@ Model::searchHelperRegex(int pageno, const QRegularExpression &re) noexcept
     {
         const char32_t r = text[i].rune;
         const QString ch
-            = (r == '\n') ? QStringLiteral("\n") : QString::fromUcs4(&r);
+            = (r == '\n') ? QStringLiteral("\n") : QString::fromUcs4(&r, 1);
         for (QChar qc : ch)
         {
             flat.append(qc);
@@ -900,7 +900,9 @@ Model::searchHelperRegex(int pageno, const QRegularExpression &re) noexcept
         const int strStart                  = match.capturedStart();
         const int strEnd                    = match.capturedEnd() - 1;
 
-        if (strStart < 0 || strEnd >= static_cast<int>(strToChar.size()))
+        // An empty match ("x*") has nothing to show, and ends before it starts
+        if (strStart < 0 || strEnd < strStart
+            || strEnd >= static_cast<int>(strToChar.size()))
             continue;
 
         const int charStart = strToChar[strStart];

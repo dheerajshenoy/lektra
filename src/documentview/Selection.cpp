@@ -874,7 +874,9 @@ DocumentView::NextHit() noexcept
 {
     if (m_config.search.absolute_jump)
     {
-        const int n    = static_cast<int>(m_search_hit_flat_refs.size());
+        const int n = static_cast<int>(m_search_hit_flat_refs.size());
+        if (n == 0)
+            return;
         m_search_index = (m_search_index + 1) % n;
         GotoHit(m_search_index);
     }
@@ -887,7 +889,9 @@ DocumentView::PrevHit() noexcept
 {
     if (m_config.search.absolute_jump)
     {
-        const int n    = static_cast<int>(m_search_hit_flat_refs.size());
+        const int n = static_cast<int>(m_search_hit_flat_refs.size());
+        if (n == 0)
+            return;
         m_search_index = (m_search_index - 1 + n) % n;
         GotoHit(m_search_index);
     }

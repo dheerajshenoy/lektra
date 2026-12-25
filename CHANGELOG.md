@@ -27,6 +27,8 @@
 - Fix a crash when searching, or changing a display setting, while URL detection, grep or a text selection is reading a page
 - Fix missing text and freezes when page text is copied or read from Lua while pages are being drawn
 - A damaged document no longer ends the program when its password is entered, its properties or outline are shown, or a word in it is selected
+- Regex search no longer misses most matches, or crashes on patterns that can match nothing such as `x*`
+- Fix a crash when going to the next or previous search hit with `search.absolute_jump` on and no hits
 - The comment picker no longer keeps showing the comments of the first document it was opened on, and lists new comments without pressing Refresh
 - Generating an outline no longer ends the program when a page is damaged; that page is skipped
 - Fix a crash when an annotation's colour or comment is changed while a page is being drawn
