@@ -1789,9 +1789,9 @@ DocumentView::createAndAddPlaceholderPageItem(int pageno) noexcept
     m_placeholder_pages.insert(pageno);
 }
 
-// Puts a page item where the current layout wants it.
-void
-DocumentView::positionPageItem(GraphicsImageItem *pageItem, int pageno) noexcept
+// Where the current layout puts a page.
+QPointF
+DocumentView::pageScenePos(int pageno) const noexcept
 {
     // Logical scene size of the rendered image.
     const QSizeF logicalSize = pageSceneSize(pageno);
@@ -1801,21 +1801,21 @@ DocumentView::positionPageItem(GraphicsImageItem *pageItem, int pageno) noexcept
                                                     : m_gview->sceneRect();
 
     if (m_layout_mode == LayoutMode::HORIZONTAL)
-    {
-        const double yPos = (m_max_page_cross_extent - pageH) / 2.0;
-        pageItem->setPos(pageOffset(pageno), yPos);
-    }
-    else if (m_layout_mode == LayoutMode::SINGLE)
-    {
-        pageItem->setPos(sr.x() + (sr.width() - pageW) / 2.0,
-                         sr.y() + (sr.height() - pageH) / 2.0);
-    }
-    else // TOP_TO_BOTTOM & BOOK
-    {
-        const qreal xPos = pageXOffset(pageno, pageW, sr.width());
-        const qreal yPos = pageOffset(pageno);
-        pageItem->setPos(xPos, yPos);
-    }
+        return {pageOffset(pageno), (m_max_page_cross_extent - pageH) / 2.0};
+
+    if (m_layout_mode == LayoutMode::SINGLE)
+        return {sr.x() + (sr.width() - pageW) / 2.0,
+                sr.y() + (sr.height() - pageH) / 2.0};
+
+    // TOP_TO_BOTTOM & BOOK
+    return {pageXOffset(pageno, pageW, sr.width()), pageOffset(pageno)};
+}
+
+// Puts a page item where the current layout wants it.
+void
+DocumentView::positionPageItem(GraphicsImageItem *pageItem, int pageno) noexcept
+{
+    pageItem->setPos(pageScenePos(pageno));
 }
 
 void

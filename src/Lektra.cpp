@@ -647,10 +647,14 @@ Lektra::SetDPR() noexcept
 void
 Lektra::modeColorChangeRequested(const GraphicsView::Mode mode) noexcept
 {
+    if (!m_doc)
+        return;
+
     ColorDialog colorDialog(m_config.misc.color_dialog_colors, QColor(), this);
     colorDialog.setWindowTitle(tr("Select Color"));
 
-    if (colorDialog.exec() == QDialog::Accepted)
+    // The document can be closed while the dialog is open
+    if (colorDialog.exec() == QDialog::Accepted && m_doc)
     {
         QColor color = colorDialog.selectedColor();
         auto model   = m_doc->model();

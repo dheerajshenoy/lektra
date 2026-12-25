@@ -570,6 +570,9 @@ public:
     bool EncryptDocument() noexcept;
     bool DecryptDocument() noexcept;
     void ReselectLastTextSelection() noexcept;
+    // Where the top left corner of a page is in the scene, also if the page
+    // is not loaded.
+    [[nodiscard]] QPointF pageScenePos(int pageno) const noexcept;
     void positionPageItem(GraphicsImageItem *pageItem, int pageno) noexcept;
     void createAndAddPageItem(int pageno, QImage image, QSize fullSize = {},
                               QRect region = {}) noexcept;

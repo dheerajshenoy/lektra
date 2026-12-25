@@ -1207,55 +1207,7 @@ DocumentView::YankSelection(bool formatted) noexcept
     if (!hasTextSelection())
         return;
 
-    QString fullText;
-
-    // Copy the state so we can normalize it safely
-    QPointF start = m_selection_start;
-    QPointF end   = m_selection_end;
-    int startP    = m_selection_start_page;
-    int endP      = m_selection_end_page;
-
-    for (int p = startP; p <= endP; ++p)
-    {
-        GraphicsImageItem *item = m_page_items_hash.value(p, nullptr);
-        assert(item && "Page is not yet in the hash map");
-
-        QString text;
-        if (p == startP && p == endP)
-        {
-            text = m_model->get_selected_text(p, item->mapFromScene(start),
-                                              item->mapFromScene(end),
-                                              formatted);
-        }
-        else if (p == startP)
-        {
-            // From start point to END of page
-            text = m_model->get_selected_text(
-                p, item->mapFromScene(start),
-                QPointF(item->boundingRect().bottomRight()), formatted);
-        }
-        else if (p == endP)
-        {
-            // From START of page to end point
-            text = m_model->get_selected_text(
-                p, QPointF(0, 0), item->mapFromScene(end), formatted);
-        }
-        else
-        {
-            // Full page
-            text = m_model->get_selected_text(
-                p, QPointF(0, 0), QPointF(item->boundingRect().bottomRight()),
-                formatted);
-        }
-
-        fullText += text;
-
-        // Add a newline between pages to prevent text merging
-        if (p < endP && !text.isEmpty())
-            fullText += "\n";
-    }
-
-    QGuiApplication::clipboard()->setText(fullText);
+    QGuiApplication::clipboard()->setText(selectionText(formatted));
 }
 
 void
@@ -1874,39 +1826,41 @@ DocumentView::selectionText(bool formatted,
 
     for (int p = startP; p <= endP; ++p)
     {
-        // A page of a long selection can be out of the loaded range (its
-        // item was dropped while scrolling); there is no geometry to map
-        // the selection through, so it contributes no text.
-        GraphicsImageItem *item = m_page_items_hash.value(p, nullptr);
-        if (!item)
-            continue;
+        // The item of a page is dropped when it is scrolled far away, so its
+        // place then comes from the layout.
+        const GraphicsImageItem *item = m_page_items_hash.value(p, nullptr);
+        const auto toPage             = [&](QPointF scenePos)
+        {
+            return item ? item->mapFromScene(scenePos)
+                        : scenePos - pageScenePos(p);
+        };
+        const QSizeF size
+            = item ? item->boundingRect().size() : pageSceneSize(p);
+        const QPointF pageEnd(size.width(), size.height());
 
         QString text;
         if (p == startP && p == endP)
         {
-            text = m_model->get_selected_text(p, item->mapFromScene(start),
-                                              item->mapFromScene(end),
+            text = m_model->get_selected_text(p, toPage(start), toPage(end),
                                               formatted);
         }
         else if (p == startP)
         {
             // From start point to END of page
-            text = m_model->get_selected_text(
-                p, item->mapFromScene(start),
-                QPointF(item->boundingRect().bottomRight()), formatted);
+            text = m_model->get_selected_text(p, toPage(start), pageEnd,
+                                              formatted);
         }
         else if (p == endP)
         {
             // From START of page to end point
-            text = m_model->get_selected_text(
-                p, QPointF(0, 0), item->mapFromScene(end), formatted);
+            text = m_model->get_selected_text(p, QPointF(0, 0), toPage(end),
+                                              formatted);
         }
         else
         {
             // Full page
-            text = m_model->get_selected_text(
-                p, QPointF(0, 0), QPointF(item->boundingRect().bottomRight()),
-                formatted);
+            text = m_model->get_selected_text(p, QPointF(0, 0), pageEnd,
+                                              formatted);
         }
 
         fullText += text;

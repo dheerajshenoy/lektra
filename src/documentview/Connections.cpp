@@ -630,15 +630,16 @@ DocumentView::handleSynctexJumpRequested(QPointF scenePos) noexcept
             return;
 
         // Map to page-local coordinates
-        const QPointF pagePos = pageItem->mapFromScene(scenePos);
-        fz_point pdfPos       = {float(pagePos.x()), float(pagePos.y())};
+        const fz_point pdfPos
+            = m_model->toPDFSpace(pageIndex, pageItem->mapFromScene(scenePos));
 
         if (synctex_edit_query(m_synctex_scanner, pageIndex + 1, pdfPos.x,
                                pdfPos.y)
             > 0)
         {
-            synctex_node_p node;
-            while ((node = synctex_scanner_next_result(m_synctex_scanner)))
+            // The results are sorted, best match first
+            if (synctex_node_p node
+                = synctex_scanner_next_result(m_synctex_scanner))
             {
                 const char *name = synctex_node_get_name(node);
                 const int line   = synctex_node_line(node);

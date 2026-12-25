@@ -29,6 +29,9 @@
 - A damaged document no longer ends the program when its password is entered, its properties or outline are shown, or a word in it is selected
 - Regex search no longer misses most matches, or crashes on patterns that can match nothing such as `x*`
 - Fix a crash when going to the next or previous search hit with `search.absolute_jump` on and no hits
+- A damaged file that cannot be opened now shows an error instead of a blank tab
+- SyncTeX: clicking in the PDF now opens the right source line at any zoom level and rotation, and opens the editor only once
+- Fix a crash when clicking the mode colour in the statusbar with no document open
 - The comment picker no longer keeps showing the comments of the first document it was opened on, and lists new comments without pressing Refresh
 - Generating an outline no longer ends the program when a page is damaged; that page is skipped
 - Fix a crash when an annotation's colour or comment is changed while a page is being drawn

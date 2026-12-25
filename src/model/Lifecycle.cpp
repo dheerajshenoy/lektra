@@ -1364,14 +1364,12 @@ Model::openAsync_mupdf(const QString &canonPath) noexcept
         // Whatever was opened is released by the guard unless handed on.
         g.doc = doc;
 
-        if (outcome == Outcome::NoDocument)
+        if (outcome != Outcome::Ok)
         {
             QMetaObject::invokeMethod(this, &Model::openFileFailed,
                                       Qt::QueuedConnection);
             return;
         }
-        if (outcome == Outcome::Error)
-            return;
 
         // --- encrypted? park and stop ---
         bool needs_password = false;
@@ -1385,6 +1383,8 @@ Model::openAsync_mupdf(const QString &canonPath) noexcept
             {
                 fz_warn(bg_ctx, "Failed to open document: %s",
                         fz_caught_message(bg_ctx));
+                QMetaObject::invokeMethod(this, &Model::openFileFailed,
+                                          Qt::QueuedConnection);
                 return;
             }
         }
