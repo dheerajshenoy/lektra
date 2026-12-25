@@ -626,7 +626,14 @@ Model::getOutline() noexcept
     if (!m_outline)
     {
         std::lock_guard<std::mutex> lock(m_doc_mutex);
-        m_outline = fz_load_outline(m_ctx, m_doc);
+        fz_try(m_ctx)
+        {
+            m_outline = fz_load_outline(m_ctx, m_doc);
+        }
+        fz_catch(m_ctx)
+        {
+            qWarning() << "getOutline failed:" << fz_caught_message(m_ctx);
+        }
     }
 
     return m_outline;

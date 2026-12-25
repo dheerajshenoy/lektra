@@ -1438,7 +1438,29 @@ Model::submitPassword(const QString &password) noexcept
     return QtConcurrent::run([this, password, ctx, doc]
     {
         const std::string passwordStr = password.toStdString();
-        if (!fz_authenticate_password(ctx, doc, passwordStr.c_str()))
+        bool accepted                 = false;
+        bool failed                   = false;
+        fz_var(accepted);
+        fz_try(ctx)
+        {
+            accepted
+                = fz_authenticate_password(ctx, doc, passwordStr.c_str()) != 0;
+        }
+        fz_catch(ctx)
+        {
+            qWarning() << "submitPassword failed:" << fz_caught_message(ctx);
+            failed = true;
+        }
+        if (failed)
+        {
+            // Not a wrong password: asking again would not help
+            fz_drop_document(ctx, doc);
+            fz_drop_context(ctx);
+            QMetaObject::invokeMethod(this, &Model::openFileFailed,
+                                      Qt::QueuedConnection);
+            return;
+        }
+        if (!accepted)
         {
             // Wrong password — put it back so the user can retry
             QMetaObject::invokeMethod(this, [this, ctx, doc]
