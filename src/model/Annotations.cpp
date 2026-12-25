@@ -945,6 +945,8 @@ Model::highlight_text_selection(int pageno, QPointF start, QPointF end,
     int count         = 0;
     const float scale = logicalScale();
 
+    fz_stext_page *stext_page = nullptr;
+    fz_var(stext_page);
     fz_try(m_ctx)
     {
         const fz_rect bounds = pageBoundsPts(m_ctx, pageno);
@@ -959,11 +961,15 @@ Model::highlight_text_selection(int pageno, QPointF start, QPointF end,
 
         a                         = fz_transform_point(a, dev_to_page);
         b                         = fz_transform_point(b, dev_to_page);
-        fz_stext_page *stext_page = get_or_build_stext_page(m_ctx, pageno);
+        stext_page                = get_or_build_stext_page(m_ctx, pageno);
         if (!stext_page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "failed to load stext page");
 
         count = highlight_selection(stext_page, a, b, hits, MAX_HITS);
+    }
+    fz_always(m_ctx)
+    {
+        fz_drop_stext_page(m_ctx, stext_page);
     }
     fz_catch(m_ctx)
     {
@@ -2828,9 +2834,11 @@ Model::getHighlightText(const int pageno, const int objNum) noexcept
     // Locked after get_or_build_stext_page(), which takes the lock itself
     std::unique_lock<std::mutex> lock(m_doc_mutex, std::defer_lock);
     fz_var(lock);
+    fz_stext_page *stext_page = nullptr;
+    fz_var(stext_page);
     fz_try(m_ctx)
     {
-        fz_stext_page *stext_page = get_or_build_stext_page(m_ctx, pageno);
+        stext_page = get_or_build_stext_page(m_ctx, pageno);
         if (!stext_page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to get stext page");
 
@@ -2859,6 +2867,7 @@ Model::getHighlightText(const int pageno, const int objNum) noexcept
     }
     fz_always(m_ctx)
     {
+        fz_drop_stext_page(m_ctx, stext_page);
         pdf_drop_page(m_ctx, page);
     }
     fz_catch(m_ctx)
@@ -2881,9 +2890,11 @@ Model::annotationInfos(int pageno) noexcept
     // Locked after get_or_build_stext_page(), which takes the lock itself
     std::unique_lock<std::mutex> lock(m_doc_mutex, std::defer_lock);
     fz_var(lock);
+    fz_stext_page *stext_page = nullptr;
+    fz_var(stext_page);
     fz_try(m_ctx)
     {
-        fz_stext_page *stext_page = get_or_build_stext_page(m_ctx, pageno);
+        stext_page = get_or_build_stext_page(m_ctx, pageno);
 
         lock.lock();
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -2948,6 +2959,7 @@ Model::annotationInfos(int pageno) noexcept
     }
     fz_always(m_ctx)
     {
+        fz_drop_stext_page(m_ctx, stext_page);
         pdf_drop_page(m_ctx, page);
     }
     fz_catch(m_ctx)
@@ -2985,6 +2997,8 @@ Model::detectUrlLinksForPage(
 
     fz_matrix transform = fz_identity;
 
+    fz_stext_page *stext_page = nullptr;
+    fz_var(stext_page);
     fz_try(ctx)
     {
         // Get bounds for proper transform
@@ -2993,7 +3007,7 @@ Model::detectUrlLinksForPage(
         transform = buildRenderTransform(bounds, job.zoom, job.rotation,
                                          job.flip_h, job.flip_v);
 
-        fz_stext_page *stext_page = get_or_build_stext_page(ctx, job.pageno);
+        stext_page = get_or_build_stext_page(ctx, job.pageno);
         if (!stext_page)
             fz_throw(ctx, FZ_ERROR_GENERIC, "Failed to load stext page");
 
@@ -3158,6 +3172,10 @@ Model::detectUrlLinksForPage(
                 }
             }
         }
+    }
+    fz_always(ctx)
+    {
+        fz_drop_stext_page(ctx, stext_page);
     }
     fz_catch(ctx) {}
 

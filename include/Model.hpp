@@ -1232,6 +1232,8 @@ private:
     void removeAnnotations(const int pageno,
                            const std::vector<int> &objNums) noexcept;
     void buildTextCacheForPages(const std::set<int> &pagenos) noexcept;
+    // The caller must release the page with fz_drop_stext_page() (in
+    // fz_always): the cache can drop it at any time, from another thread.
     [[nodiscard]] fz_stext_page *get_or_build_stext_page(fz_context *ctx,
                                                          int pageno) noexcept;
     void populatePDFProperties(Properties &props) noexcept;

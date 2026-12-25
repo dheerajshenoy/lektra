@@ -371,9 +371,11 @@ Model::computeTextSelectionQuad(int pageno, QPointF devStart,
     fz_rect page_bounds;
     fz_matrix page_to_dev;
 
+    fz_stext_page *stext_page = nullptr;
+    fz_var(stext_page);
     fz_try(m_ctx)
     {
-        fz_stext_page *stext_page = get_or_build_stext_page(m_ctx, pageno);
+        stext_page = get_or_build_stext_page(m_ctx, pageno);
         if (!stext_page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to build text page");
 
@@ -408,6 +410,7 @@ Model::computeTextSelectionQuad(int pageno, QPointF devStart,
     }
     fz_always(m_ctx)
     {
+        fz_drop_stext_page(m_ctx, stext_page);
         fz_drop_page(m_ctx, page);
     }
     fz_catch(m_ctx)
@@ -445,6 +448,8 @@ Model::get_selected_text(int pageno, QPointF start, QPointF end,
     char *selection_text = nullptr;
     const float scale    = logicalScale();
 
+    fz_stext_page *stext_page = nullptr;
+    fz_var(stext_page);
     fz_try(m_ctx)
     {
         const fz_rect bounds = pageBoundsPts(m_ctx, pageno);
@@ -459,7 +464,7 @@ Model::get_selected_text(int pageno, QPointF start, QPointF end,
         a          = fz_transform_point(a, dev_to_page);
         b          = fz_transform_point(b, dev_to_page);
 
-        fz_stext_page *stext_page = get_or_build_stext_page(m_ctx, pageno);
+        stext_page = get_or_build_stext_page(m_ctx, pageno);
         if (!stext_page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to build text page");
 
@@ -467,6 +472,7 @@ Model::get_selected_text(int pageno, QPointF start, QPointF end,
     }
     fz_always(m_ctx)
     {
+        fz_drop_stext_page(m_ctx, stext_page);
         if (selection_text)
         {
             result = std::string(selection_text);
@@ -519,14 +525,20 @@ Model::selectAtHelper(int pageno, fz_point pt, int snapMode) noexcept
     fz_point b = a;
 
     int count = 0;
+    fz_stext_page *stext_page = nullptr;
+    fz_var(stext_page);
     fz_try(m_ctx)
     {
-        fz_stext_page *stext_page = get_or_build_stext_page(m_ctx, pageno);
+        stext_page = get_or_build_stext_page(m_ctx, pageno);
         if (!stext_page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to load stext page");
 
         fz_snap_selection(m_ctx, stext_page, &a, &b, snapMode);
         count = highlight_selection(stext_page, a, b, hits.data(), MAX_HITS);
+    }
+    fz_always(m_ctx)
+    {
+        fz_drop_stext_page(m_ctx, stext_page);
     }
     fz_catch(m_ctx)
     {
@@ -578,6 +590,8 @@ Model::selectParagraphAt(int pageno, fz_point pt) noexcept
     const float scale = logicalScale();
     fz_rect bounds;
 
+    fz_stext_page *stext_page = nullptr;
+    fz_var(stext_page);
     fz_try(m_ctx)
     {
         auto [w, h] = getPageDimensions(pageno);
@@ -596,7 +610,7 @@ Model::selectParagraphAt(int pageno, fz_point pt) noexcept
                                                      m_flip_h, m_flip_v);
         const fz_matrix dev_to_page = fz_invert_matrix(page_to_dev);
         fz_point page_pt            = fz_transform_point(pt, dev_to_page);
-        fz_stext_page *stext_page   = get_or_build_stext_page(m_ctx, pageno);
+        stext_page                  = get_or_build_stext_page(m_ctx, pageno);
         if (!stext_page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "failed to load stext page");
 
@@ -635,6 +649,10 @@ Model::selectParagraphAt(int pageno, fz_point pt) noexcept
                 break;
             }
         }
+    }
+    fz_always(m_ctx)
+    {
+        fz_drop_stext_page(m_ctx, stext_page);
     }
     fz_catch(m_ctx)
     {
@@ -1038,12 +1056,17 @@ Model::buildTextCacheForPages(const std::set<int> &pagenos) noexcept
 
     for (int pageno : pagenos)
     {
-        if (m_text_cache.has(pageno))
-            continue;
+        {
+            std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
+            if (m_text_cache.has(pageno))
+                continue;
+        }
 
+        fz_stext_page *stext = nullptr;
+        fz_var(stext);
         fz_try(ctx)
         {
-            fz_stext_page *stext = get_or_build_stext_page(ctx, pageno);
+            stext = get_or_build_stext_page(ctx, pageno);
 
             CachedTextPage cache{};
             cache.chars.reserve(4096); // pre-reserve to reduce reallocations
@@ -1068,6 +1091,10 @@ Model::buildTextCacheForPages(const std::set<int> &pagenos) noexcept
 
             std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
             m_text_cache.put(pageno, std::move(cache));
+        }
+        fz_always(ctx)
+        {
+            fz_drop_stext_page(ctx, stext);
         }
         fz_catch(ctx) {}
     }
@@ -1194,7 +1221,7 @@ Model::get_or_build_stext_page(fz_context *ctx, int pageno) noexcept
     {
         std::lock_guard lock(m_page_cache_mutex);
         if (m_stext_page_cache.has(pageno))
-            return *m_stext_page_cache.get(pageno);
+            return fz_keep_stext_page(ctx, *m_stext_page_cache.get(pageno));
     }
 
     fz_page *page        = nullptr;
@@ -1226,9 +1253,10 @@ Model::get_or_build_stext_page(fz_context *ctx, int pageno) noexcept
         if (m_stext_page_cache.has(pageno)) // another thread beat us
         {
             fz_drop_stext_page(ctx, stext);
-            return *m_stext_page_cache.get(pageno);
+            return fz_keep_stext_page(ctx, *m_stext_page_cache.get(pageno));
         }
-        m_stext_page_cache.put(pageno, stext);
+        // One reference for the cache, one for the caller
+        m_stext_page_cache.put(pageno, fz_keep_stext_page(ctx, stext));
     }
     return stext;
 }
@@ -1241,9 +1269,11 @@ Model::get_text_lines(int pageno) noexcept
     if (!ctx)
         return lines;
 
+    fz_stext_page *stext = nullptr;
+    fz_var(stext);
     fz_try(ctx)
     {
-        fz_stext_page *stext = get_or_build_stext_page(ctx, pageno);
+        stext = get_or_build_stext_page(ctx, pageno);
         if (!stext)
             fz_throw(ctx, FZ_ERROR_GENERIC, "no stext page");
 
@@ -1264,6 +1294,10 @@ Model::get_text_lines(int pageno) noexcept
                 lines.push_back(info);
             }
         }
+    }
+    fz_always(ctx)
+    {
+        fz_drop_stext_page(ctx, stext);
     }
     fz_catch(ctx)
     {
@@ -1325,11 +1359,15 @@ Model::hasTextLayer() noexcept
 
     bool found  = false;
     bool failed = false;
+    fz_stext_page *stext = nullptr;
+    fz_var(stext);
     fz_try(ctx)
     {
         for (int p = 0; p < m_page_count && !found; ++p)
         {
-            const fz_stext_page *stext = get_or_build_stext_page(ctx, p);
+            fz_drop_stext_page(ctx, stext); // of the page before
+            stext = nullptr;
+            stext = get_or_build_stext_page(ctx, p);
             for (const fz_stext_block *b = stext->first_block; b && !found;
                  b                       = b->next)
             {
@@ -1345,6 +1383,10 @@ Model::hasTextLayer() noexcept
                         }
             }
         }
+    }
+    fz_always(ctx)
+    {
+        fz_drop_stext_page(ctx, stext);
     }
     fz_catch(ctx)
     {
