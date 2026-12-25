@@ -426,16 +426,26 @@ text_from_quads(fz_stext_page *stext_page, const std::vector<fz_quad> &quads)
 
 // --- Outline file I/O ---
 
+// Where an outline entry points: document-wide page (0-based) and position
+struct OutlineTarget
+{
+    int page;
+    float x, y;
+};
+
 // `doc` resolves each node's chapter-aware fz_location to a single global
 // page index for the JSON output — reading node->page.page directly would
 // give the wrong (chapter-local) number for any chaptered format (EPUB).
 // `doc` may be null (DjVu, which has no fz_document / chapter concept at
 // all); in that case node->page.page is already the correct global index,
 // so resolution is skipped rather than risking a null-doc MuPDF call.
-static QJsonArray
-outline_to_json(fz_context *ctx, fz_document *doc, fz_outline *node) noexcept
+//
+// Throws MuPDF errors for the caller to catch, and must be called with the
+// document locked. `out` belongs to the caller: an error skips destructors.
+static void
+outline_targets(fz_context *ctx, fz_document *doc, fz_outline *node,
+                std::vector<OutlineTarget> &out)
 {
-    QJsonArray arr;
     for (; node; node = node->next)
     {
         // EPUB's outline loader leaves node->page as the sentinel {-1,-1}
@@ -446,14 +456,28 @@ outline_to_json(fz_context *ctx, fz_document *doc, fz_outline *node) noexcept
         float x = node->x, y = node->y;
         if (loc.chapter < 0 && doc && node->uri)
             loc = fz_resolve_link(ctx, doc, node->uri, &x, &y);
-        const int pageno
-            = doc ? fz_page_number_from_location(ctx, doc, loc) : loc.page;
+        out.push_back(
+            {doc ? fz_page_number_from_location(ctx, doc, loc) : loc.page, x,
+             y});
+        outline_targets(ctx, doc, node->down, out);
+    }
+}
+
+// `next` is the target of `node`, and is moved on past its children.
+static QJsonArray
+outline_to_json(fz_outline *node,
+                std::vector<OutlineTarget>::const_iterator &next) noexcept
+{
+    QJsonArray arr;
+    for (; node; node = node->next)
+    {
+        const OutlineTarget target = *next++;
         QJsonObject obj;
         obj["title"] = node->title ? QString::fromUtf8(node->title) : QString();
-        obj["page"]  = pageno + 1; // store as 1-based
-        obj["x"]     = (double)x;
-        obj["y"]     = (double)y;
-        obj["children"] = outline_to_json(ctx, doc, node->down);
+        obj["page"]     = target.page + 1; // store as 1-based
+        obj["x"]        = (double)target.x;
+        obj["y"]        = (double)target.y;
+        obj["children"] = outline_to_json(node->down, next);
         arr.append(obj);
     }
     return arr;
@@ -463,6 +487,9 @@ outline_to_json(fz_context *ctx, fz_document *doc, fz_outline *node) noexcept
 // correct chapter-aware fz_location, so loaded entries behave identically
 // to real embedded-outline entries (both resolve correctly via
 // fz_page_number_from_location() at every consumption site).
+//
+// Must be called with the document locked. An entry whose page the document
+// does not have gets page -1.
 static fz_outline *
 json_to_outline(fz_context *ctx, fz_document *doc,
                 const QJsonArray &arr) noexcept
@@ -473,13 +500,41 @@ json_to_outline(fz_context *ctx, fz_document *doc,
     {
         if (!val.isObject())
             continue;
-        const QJsonObject obj = val.toObject();
-        fz_outline *node      = fz_new_outline(ctx);
-        const QString title   = obj["title"].toString();
-        node->title           = fz_strdup(ctx, title.toUtf8().constData());
-        const int storedPage  = obj["page"].toInt(1) - 1;
-        node->page    = doc ? fz_location_from_page_number(ctx, doc, storedPage)
-                            : fz_make_location(0, storedPage);
+        const QJsonObject obj  = val.toObject();
+        const QByteArray title = obj["title"].toString().toUtf8();
+        const int storedPage   = obj["page"].toInt(1) - 1;
+
+        fz_outline *node = nullptr;
+        bool ok          = true;
+        fz_var(node);
+        fz_try(ctx)
+        {
+            node        = fz_new_outline(ctx);
+            node->title = fz_strdup(ctx, title.constData());
+            node->page  = fz_make_location(doc ? -1 : 0, storedPage);
+        }
+        fz_catch(ctx)
+        {
+            ok = false;
+        }
+        if (!ok)
+        {
+            fz_drop_outline(ctx, node);
+            break;
+        }
+        if (doc)
+        {
+            fz_try(ctx)
+            {
+                node->page = fz_location_from_page_number(ctx, doc, storedPage);
+            }
+            fz_catch(ctx)
+            {
+                node->page = fz_make_location(0, -1);
+                qWarning() << "Outline entry without a page:"
+                           << fz_caught_message(ctx);
+            }
+        }
         node->x       = (float)obj["x"].toDouble();
         node->y       = (float)obj["y"].toDouble();
         node->is_open = 1;
@@ -759,6 +814,42 @@ Model::generateOutline(float min_ratio, int max_levels) noexcept
     return m_generated_outline;
 }
 
+int
+Model::resolveOutlineNode(fz_outline *node, float *x, float *y) const noexcept
+{
+    if (!m_ctx || !node)
+        return -1;
+
+    fz_location loc = node->page;
+    float lx = node->x, ly = node->y;
+    int pageno = loc.page;
+    if (m_doc)
+    {
+        fz_var(loc);
+        fz_var(lx);
+        fz_var(ly);
+        fz_var(pageno);
+        std::lock_guard<std::mutex> lock(m_doc_mutex);
+        fz_try(m_ctx)
+        {
+            if (loc.chapter < 0 && node->uri)
+                loc = fz_resolve_link(m_ctx, m_doc, node->uri, &lx, &ly);
+            pageno = fz_page_number_from_location(m_ctx, m_doc, loc);
+        }
+        fz_catch(m_ctx)
+        {
+            qWarning() << "resolveOutlineNode failed:"
+                       << fz_caught_message(m_ctx);
+            pageno = -1;
+        }
+    }
+    if (x)
+        *x = lx;
+    if (y)
+        *y = ly;
+    return pageno;
+}
+
 void
 Model::harvestOutline(fz_outline *node, int depth,
                       std::vector<OutlineEntry> &out) noexcept
@@ -909,10 +1000,29 @@ Model::exportOutlineToFile(const QString &path, fz_outline *outline) noexcept
     // chapter concept), so don't require m_doc here.
     if (!outline || !m_ctx)
         return false;
+    std::vector<OutlineTarget> targets;
+    bool failed = false;
+    {
+        std::lock_guard<std::mutex> lock(m_doc_mutex);
+        fz_try(m_ctx)
+        {
+            outline_targets(m_ctx, m_doc, outline, targets);
+        }
+        fz_catch(m_ctx)
+        {
+            qWarning() << "exportOutlineToFile failed:"
+                       << fz_caught_message(m_ctx);
+            failed = true;
+        }
+    }
+    if (failed)
+        return false;
+
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return false;
-    const QJsonDocument doc(outline_to_json(m_ctx, m_doc, outline));
+    auto next = targets.cbegin();
+    const QJsonDocument doc(outline_to_json(outline, next));
     file.write(doc.toJson(QJsonDocument::Indented));
     return true;
 }
@@ -929,7 +1039,11 @@ Model::loadOutlineFromFile(const QString &path) noexcept
     const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &err);
     if (err.error != QJsonParseError::NoError || !doc.isArray())
         return nullptr;
-    fz_outline *root = json_to_outline(m_ctx, m_doc, doc.array());
+    fz_outline *root = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(m_doc_mutex);
+        root = json_to_outline(m_ctx, m_doc, doc.array());
+    }
     fz_drop_outline(m_ctx, m_generated_outline);
     m_generated_outline = root;
     return m_generated_outline;

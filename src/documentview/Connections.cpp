@@ -1203,7 +1203,7 @@ DocumentView::DecryptDocument() noexcept
     if (!m_model->supports_decryption())
         return false;
 
-    if (fz_needs_password(m_model->m_ctx, m_model->m_doc))
+    if (m_model->needsPassword())
     {
         bool ok;
         QString password;
@@ -1216,8 +1216,7 @@ DocumentView::DecryptDocument() noexcept
             if (!ok)
                 return false;
 
-            if (fz_authenticate_password(m_model->m_ctx, m_model->m_doc,
-                                         password.toLatin1().constData()))
+            if (m_model->authenticate(password))
                 return m_model->decrypt();
         }
     }

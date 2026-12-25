@@ -1835,7 +1835,18 @@ Model::canPrint() const noexcept
 {
     if (!m_doc || !m_ctx)
         return true; // not a MuPDF document: nothing restricts it
-    return fz_has_permission(m_ctx, m_doc, FZ_PERMISSION_PRINT) != 0;
+    bool allowed = true;
+    fz_var(allowed);
+    std::lock_guard<std::mutex> lock(m_doc_mutex);
+    fz_try(m_ctx)
+    {
+        allowed = fz_has_permission(m_ctx, m_doc, FZ_PERMISSION_PRINT) != 0;
+    }
+    fz_catch(m_ctx)
+    {
+        qWarning() << "canPrint() failed:" << fz_caught_message(m_ctx);
+    }
+    return allowed;
 }
 
 Model::ImageHit

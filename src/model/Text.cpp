@@ -366,7 +366,6 @@ Model::computeTextSelectionQuad(int pageno, QPointF devStart,
     thread_local std::array<fz_quad, MAX_HITS> hits;
     const float scale = logicalScale();
 
-    fz_page *page = nullptr;
     int count     = 0;
     fz_rect page_bounds;
     fz_matrix page_to_dev;
@@ -379,17 +378,7 @@ Model::computeTextSelectionQuad(int pageno, QPointF devStart,
         if (!stext_page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to build text page");
 
-        const auto [w, h] = getPageDimensions(pageno);
-        if (w < 0 || h < 0)
-        {
-            page        = fz_load_page(m_ctx, m_doc, pageno);
-            page_bounds = fz_bound_page(m_ctx, page);
-        }
-        else
-        {
-            page_bounds = {0, 0, w, h};
-        }
-
+        page_bounds = pageBoundsPts(m_ctx, pageno);
         page_to_dev = buildPageToDevMatrix(page_bounds, scale, m_rotation,
                                            m_flip_h, m_flip_v);
 
@@ -411,7 +400,6 @@ Model::computeTextSelectionQuad(int pageno, QPointF devStart,
     fz_always(m_ctx)
     {
         fz_drop_stext_page(m_ctx, stext_page);
-        fz_drop_page(m_ctx, page);
     }
     fz_catch(m_ctx)
     {
@@ -503,32 +491,21 @@ Model::selectAtHelper(int pageno, fz_point pt, int snapMode) noexcept
     constexpr int MAX_HITS = 1024;
     thread_local std::array<fz_quad, MAX_HITS> hits;
     const float scale = logicalScale();
-    fz_rect bounds;
-
-    auto [w, h] = getPageDimensions(pageno);
-    if (w < 0 || h < 0)
-    {
-        fz_page *page = fz_load_page(m_ctx, m_doc, pageno);
-        bounds        = fz_bound_page(m_ctx, page);
-        fz_drop_page(m_ctx, page);
-    }
-    else
-    {
-        bounds = {0, 0, w, h};
-    }
-
-    fz_matrix page_to_dev
-        = buildPageToDevMatrix(bounds, scale, m_rotation, m_flip_h, m_flip_v);
-    const fz_matrix dev_to_page = fz_invert_matrix(page_to_dev);
-
-    fz_point a = fz_transform_point(pt, dev_to_page);
-    fz_point b = a;
+    fz_matrix page_to_dev = fz_identity;
+    fz_var(page_to_dev);
 
     int count = 0;
     fz_stext_page *stext_page = nullptr;
     fz_var(stext_page);
     fz_try(m_ctx)
     {
+        page_to_dev = buildPageToDevMatrix(pageBoundsPts(m_ctx, pageno), scale,
+                                           m_rotation, m_flip_h, m_flip_v);
+        const fz_matrix dev_to_page = fz_invert_matrix(page_to_dev);
+
+        fz_point a = fz_transform_point(pt, dev_to_page);
+        fz_point b = a;
+
         stext_page = get_or_build_stext_page(m_ctx, pageno);
         if (!stext_page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to load stext page");
@@ -588,24 +565,12 @@ Model::selectParagraphAt(int pageno, fz_point pt) noexcept
     constexpr int MAX_HITS = 1024;
     thread_local std::array<fz_quad, MAX_HITS> hits;
     const float scale = logicalScale();
-    fz_rect bounds;
 
     fz_stext_page *stext_page = nullptr;
     fz_var(stext_page);
     fz_try(m_ctx)
     {
-        auto [w, h] = getPageDimensions(pageno);
-        if (w < 0 || h < 0)
-        {
-            fz_page *page = fz_load_page(m_ctx, m_doc, pageno);
-            bounds        = fz_bound_page(m_ctx, page);
-            fz_drop_page(m_ctx, page);
-        }
-        else
-        {
-            bounds = {0, 0, w, h};
-        }
-
+        const fz_rect bounds  = pageBoundsPts(m_ctx, pageno);
         fz_matrix page_to_dev = buildPageToDevMatrix(bounds, scale, m_rotation,
                                                      m_flip_h, m_flip_v);
         const fz_matrix dev_to_page = fz_invert_matrix(page_to_dev);
@@ -1118,6 +1083,13 @@ Model::getTextInArea(const int pageno, QPointF start, QPointF end) noexcept
     fz_page *page             = nullptr;
     char *selection_text      = nullptr;
 
+    fz_var(stext_page);
+    fz_var(page);
+    fz_var(selection_text);
+
+    // Held across the try, so that an error thrown inside cannot skip the
+    // release.
+    std::lock_guard<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
         page = fz_load_page(m_ctx, m_doc, pageno);
@@ -1159,56 +1131,6 @@ Model::getTextInArea(const int pageno, QPointF start, QPointF end) noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "getTextInArea failed:" << fz_caught_message(m_ctx);
-    }
-
-    return result;
-}
-
-// Logic for Model.cpp to get the first character's position
-fz_point
-Model::getFirstCharPos(const int pageno) noexcept
-{
-    fz_stext_page *stext_page = nullptr;
-    fz_page *page             = nullptr;
-    fz_point result           = {0, 0};
-    bool found                = false;
-
-    fz_try(m_ctx)
-    {
-        page       = fz_load_page(m_ctx, m_doc, pageno);
-        stext_page = fz_new_stext_page_from_page(m_ctx, page, nullptr);
-        if (!stext_page)
-            fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to build text page");
-
-        for (fz_stext_block *block = stext_page->first_block; block && !found;
-             block                 = block->next)
-        {
-            if (block->type != FZ_STEXT_BLOCK_TEXT)
-                continue;
-            for (fz_stext_line *line = block->u.t.first_line; line && !found;
-                 line                = line->next)
-            {
-                for (fz_stext_char *span = line->first_char; span;
-                     span                = span->next)
-                {
-                    if (span->size > 0)
-                    {
-                        result = span->origin;
-                        found  = true;
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    fz_always(m_ctx)
-    {
-        fz_drop_page(m_ctx, page);
-        fz_drop_stext_page(m_ctx, stext_page);
-    }
-    fz_catch(m_ctx)
-    {
-        qWarning() << "getFirstCharPos failed:" << fz_caught_message(m_ctx);
     }
 
     return result;
@@ -1417,6 +1339,12 @@ Model::getTextInPage(const int pageno, bool formatted) noexcept
     fz_stext_page *stext_page = nullptr;
     fz_page *page             = nullptr;
 
+    fz_var(stext_page);
+    fz_var(page);
+
+    // Held across the try, so that an error thrown inside cannot skip the
+    // release.
+    std::lock_guard<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
         page       = fz_load_page(m_ctx, m_doc, pageno);

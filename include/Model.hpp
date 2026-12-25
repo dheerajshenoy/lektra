@@ -539,13 +539,6 @@ public:
                       qRound(m_highlight_color[3] * 255));
     }
 
-    [[nodiscard]] bool hasUnsavedChanges() const noexcept
-    {
-        if (m_filetype == FileType::DJVU)
-            return false;
-        return pdf_has_unsaved_changes(m_ctx, m_pdf_doc);
-    }
-
     // This is the "Logical" scale for the UI
     [[nodiscard]] float logicalScale() const noexcept
     {
@@ -723,46 +716,20 @@ public:
     bool exportOutlineToFile(const QString &path, fz_outline *outline) noexcept;
     fz_outline *loadOutlineFromFile(const QString &path) noexcept;
 
-    // Resolve an outline node's chapter-aware fz_location to a single
-    // global (0-based) page index. Every fz_outline consumer must go
-    // through this rather than reading loc.page directly — for chaptered
-    // formats (EPUB) loc.page is only the LOCAL page number within
-    // loc.chapter, not the document-wide index. Falls back to loc.page
-    // unresolved when m_doc is null (DjVu, which has no fz_document /
-    // chapter concept), matching how generated/loaded synthetic outline
-    // entries already encode a plain global index in that case.
-    [[nodiscard]] int pageNumberFromLocation(fz_location loc) const noexcept
-    {
-        if (!m_ctx || !m_doc)
-            return loc.page;
-        return fz_page_number_from_location(m_ctx, m_doc, loc);
-    }
-
     // Resolve an fz_outline node's actual target: document-wide (0-based)
     // page index, with the in-page x/y position written to *x/*y when
-    // given. For most formats (PDF, XPS, FB2, MOBI) MuPDF already
+    // given. Every fz_outline consumer must go through this rather than reading
+    // node->page.page: for chaptered formats (EPUB) that is only the page
+    // within the chapter. For most formats (PDF, XPS, FB2, MOBI) MuPDF already
     // resolves node->page/x/y while loading the outline. EPUB's loader
     // does NOT: it leaves node->page as the sentinel {-1, -1} and x/y
     // unset, expecting the caller to resolve the destination from
     // node->uri via fz_resolve_link() (this is how MuPDF's own reference
-    // viewers, e.g. platform/gl, do it). This method handles both cases
-    // uniformly so every consumer gets a correct global page index
-    // regardless of format.
+    // viewers, e.g. platform/gl, do it). Without a fz_document (DjVu, which has
+    // no chapters) node->page.page is already the global index. -1 if it cannot
+    // be resolved. Takes m_doc_mutex, so do not call it with that held.
     [[nodiscard]] int resolveOutlineNode(fz_outline *node, float *x = nullptr,
-                                         float *y = nullptr) const noexcept
-    {
-        if (!m_ctx || !node)
-            return -1;
-        fz_location loc = node->page;
-        float lx = node->x, ly = node->y;
-        if (loc.chapter < 0 && m_doc && node->uri)
-            loc = fz_resolve_link(m_ctx, m_doc, node->uri, &lx, &ly);
-        if (x)
-            *x = lx;
-        if (y)
-            *y = ly;
-        return pageNumberFromLocation(loc);
-    }
+                                         float *y = nullptr) const noexcept;
 
     // Re-paginate a reflowable document (EPUB/FB2/MOBI) to fit a page box
     // of the given size in points, e.g. following a viewport resize. No-op
@@ -1236,10 +1203,11 @@ private:
     // fz_always): the cache can drop it at any time, from another thread.
     [[nodiscard]] fz_stext_page *get_or_build_stext_page(fz_context *ctx,
                                                          int pageno) noexcept;
+    [[nodiscard]] bool needsPassword() const noexcept;
+    [[nodiscard]] bool authenticate(const QString &password) noexcept;
     void populatePDFProperties(Properties &props) noexcept;
     void populateCBZProperties(Properties &props) noexcept;
     void populateSignatureProperties(Properties &props) noexcept;
-    [[nodiscard]] fz_point getFirstCharPos(const int pageno) noexcept;
     [[nodiscard]] std::vector<Model::RenderLink>
     detectUrlLinksForPage(const RenderJob &job,
                           const std::function<bool()> &cancelled = {}) noexcept;
