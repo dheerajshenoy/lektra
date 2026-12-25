@@ -20,6 +20,14 @@
 ### Bug Fixes
 
 - Closing a tab, split or file with unsaved changes now asks to save them, however it is closed; it stays open if you cancel or the save fails (also when quitting)
+- Opening another file after closing one in the same view no longer inherits its undo history and unsaved state
+- Fix Lektra freezing after a page could not be read or a file could not be saved
+- Fix a crash when a document is closed or reloaded while the comment or highlight picker is still loading
+- The comment picker no longer keeps showing the comments of the first document it was opened on, and lists new comments without pressing Refresh
+- Generating an outline no longer ends the program when a page is damaged; that page is skipped
+- Fix a crash when an annotation's colour or comment is changed while a page is being drawn
+- Undoing the deletion of a rectangle, ellipse, polygon or note now restores its own colour and opacity, not the configured ones
+- Fix wrong colours, and a possible crash, with annotations whose colour is stored as gray or CMYK
 - Fit width, fit height and fit window no longer scroll the page; the view stays where you were
 - Windows: `--help`, `--version`, `--list-commands` and argument errors now print to the terminal
 - Fix blurry text appearing while scrolling quickly: pages are now rendered in full up to a much larger size, and the preview shown while a zoomed page sharpens is clearer
