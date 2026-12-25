@@ -2032,6 +2032,7 @@ Model::getAnnotComment(const int pageno, int objNum) noexcept
     objNum = resolveAnnot(objNum);
     QString comment;
     pdf_page *page = nullptr;
+    std::lock_guard<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -2068,6 +2069,7 @@ Model::addAnnotComment(const int pageno, int objNum,
     bool changed   = false;
     pdf_page *page = nullptr;
 
+    std::unique_lock<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -2097,6 +2099,7 @@ Model::addAnnotComment(const int pageno, int objNum,
         qWarning() << "addAnnotComment failed:" << fz_caught_message(m_ctx);
         return;
     }
+    lock.unlock();
 
     if (changed)
     {
@@ -2112,6 +2115,7 @@ Model::removeAnnotComment(const int pageno, int objNum) noexcept
     bool changed   = false;
     pdf_page *page = nullptr;
 
+    std::unique_lock<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -2140,6 +2144,7 @@ Model::removeAnnotComment(const int pageno, int objNum) noexcept
         qWarning() << "removeAnnotComment failed:" << fz_caught_message(m_ctx);
         return;
     }
+    lock.unlock();
 
     if (changed)
     {
@@ -2246,38 +2251,47 @@ Model::collect_annot_comments() noexcept
     if (!m_ctx || !m_doc || !m_pdf_doc)
         return results;
 
+    // Can run on a worker thread, and m_ctx belongs to the GUI thread
+    fz_context *ctx = cloneContext();
+    if (!ctx)
+        return results;
+
     for (int pageno = 0; pageno < m_page_count; ++pageno)
     {
         pdf_page *pdfPage = nullptr;
+        fz_var(pdfPage);
 
-        fz_try(m_ctx)
+        // Page by page, so that rendering is not held up for long
+        std::lock_guard<std::mutex> lock(m_doc_mutex);
+        fz_try(ctx)
         {
-            pdfPage = pdf_load_page(m_ctx, m_pdf_doc, pageno);
+            pdfPage = pdf_load_page(ctx, m_pdf_doc, pageno);
             if (!pdfPage)
-                fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to load page");
+                fz_throw(ctx, FZ_ERROR_GENERIC, "Failed to load page");
 
-            for (pdf_annot *annot = pdf_first_annot(m_ctx, pdfPage); annot;
-                 annot            = pdf_next_annot(m_ctx, annot))
+            for (pdf_annot *annot = pdf_first_annot(ctx, pdfPage); annot;
+                 annot            = pdf_next_annot(ctx, annot))
             {
-                if (auto *content = pdf_annot_contents(m_ctx, annot);
+                if (auto *content = pdf_annot_contents(ctx, annot);
                     content && content[0] != '\0')
                 {
                     results.push_back({pageno, QString(content),
-                                       pdf_bound_annot(m_ctx, annot)});
+                                       pdf_bound_annot(ctx, annot)});
                 }
             }
         }
-        fz_always(m_ctx)
+        fz_always(ctx)
         {
-            pdf_drop_page(m_ctx, pdfPage);
+            pdf_drop_page(ctx, pdfPage);
         }
-        fz_catch(m_ctx)
+        fz_catch(ctx)
         {
             qWarning() << "Failed to collect comments for annotations on page"
                        << pageno;
         }
     }
 
+    fz_drop_context(ctx);
     return results;
 }
 
@@ -2289,33 +2303,42 @@ Model::collectHighlightTexts(bool groupByLine) noexcept
     if (!m_ctx || !m_doc || !m_pdf_doc)
         return results;
 
+    // Can run on a worker thread, and m_ctx belongs to the GUI thread
+    fz_context *ctx = cloneContext();
+    if (!ctx)
+        return results;
+
     for (int pageno = 0; pageno < m_page_count; ++pageno)
     {
         pdf_page *pdfPage         = nullptr;
         fz_stext_page *stext_page = nullptr;
+        fz_var(pdfPage);
+        fz_var(stext_page);
 
-        fz_try(m_ctx)
+        // Page by page, so that rendering is not held up for long
+        std::lock_guard<std::mutex> lock(m_doc_mutex);
+        fz_try(ctx)
         {
-            pdfPage = pdf_load_page(m_ctx, m_pdf_doc, pageno);
+            pdfPage = pdf_load_page(ctx, m_pdf_doc, pageno);
             if (!pdfPage)
-                fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to load page");
+                fz_throw(ctx, FZ_ERROR_GENERIC, "Failed to load page");
 
-            stext_page = fz_new_stext_page_from_page(m_ctx, (fz_page *)pdfPage,
+            stext_page = fz_new_stext_page_from_page(ctx, (fz_page *)pdfPage,
                                                      nullptr);
             // No text on this page: the loop below is skipped. (No `continue`
             // here: fz_try is a do/while(0), so it would only leave the try.)
             for (pdf_annot *annot
-                 = stext_page ? pdf_first_annot(m_ctx, pdfPage) : nullptr;
-                 annot; annot = pdf_next_annot(m_ctx, annot))
+                 = stext_page ? pdf_first_annot(ctx, pdfPage) : nullptr;
+                 annot; annot = pdf_next_annot(ctx, annot))
             {
-                if (pdf_annot_type(m_ctx, annot) != PDF_ANNOT_HIGHLIGHT)
+                if (pdf_annot_type(ctx, annot) != PDF_ANNOT_HIGHLIGHT)
                     continue;
 
-                const int quad_count = pdf_annot_quad_point_count(m_ctx, annot);
+                const int quad_count = pdf_annot_quad_point_count(ctx, annot);
                 if (quad_count <= 0)
                     continue;
 
-                const char *contents = pdf_annot_contents(m_ctx, annot);
+                const char *contents = pdf_annot_contents(ctx, annot);
                 const QString comment
                     = contents ? QString::fromUtf8(contents).trimmed()
                                : QString{};
@@ -2323,7 +2346,7 @@ Model::collectHighlightTexts(bool groupByLine) noexcept
                 std::vector<fz_quad> quads;
                 quads.reserve(quad_count);
                 for (int i = 0; i < quad_count; ++i)
-                    quads.push_back(pdf_annot_quad_point(m_ctx, annot, i));
+                    quads.push_back(pdf_annot_quad_point(ctx, annot, i));
 
                 std::vector<fz_quad> line_quads;
                 if (groupByLine)
@@ -2343,12 +2366,12 @@ Model::collectHighlightTexts(bool groupByLine) noexcept
                     const fz_point a{rect.x0, rect.y0};
                     const fz_point b{rect.x1, rect.y1};
                     char *selection_text
-                        = fz_copy_selection(m_ctx, stext_page, a, b, 0);
+                        = fz_copy_selection(ctx, stext_page, a, b, 0);
                     if (!selection_text)
                         continue;
 
                     QString text = QString::fromUtf8(selection_text).trimmed();
-                    fz_free(m_ctx, selection_text);
+                    fz_free(ctx, selection_text);
 
                     if (text.isEmpty())
                         continue;
@@ -2363,17 +2386,18 @@ Model::collectHighlightTexts(bool groupByLine) noexcept
                         {pageno, parts.join(' '), comment, anchor_quad});
             }
         }
-        fz_always(m_ctx)
+        fz_always(ctx)
         {
-            pdf_drop_page(m_ctx, pdfPage);
-            fz_drop_stext_page(m_ctx, stext_page);
+            pdf_drop_page(ctx, pdfPage);
+            fz_drop_stext_page(ctx, stext_page);
         }
-        fz_catch(m_ctx)
+        fz_catch(ctx)
         {
             qWarning() << "Failed to collect highlight text on page" << pageno;
         }
     }
 
+    fz_drop_context(ctx);
     return results;
 }
 
@@ -2549,6 +2573,7 @@ Model::annotChangeColor(int pageno, int index, const QColor &color) noexcept
     bool changed   = false;
     pdf_page *page = nullptr;
 
+    std::unique_lock<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -2610,6 +2635,7 @@ Model::annotChangeColor(int pageno, int index, const QColor &color) noexcept
         qWarning() << "annotChangeColor failed:" << fz_caught_message(m_ctx);
         return;
     }
+    lock.unlock();
 
     if (changed)
     {
@@ -2625,6 +2651,7 @@ Model::getAnnotColor(const int pageno, int objNum) noexcept
     QColor color;
     pdf_page *page = nullptr;
 
+    std::lock_guard<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -2678,12 +2705,16 @@ Model::getHighlightText(const int pageno, const int objNum) noexcept
     QString result;
     pdf_page *page = nullptr;
 
+    // Locked after get_or_build_stext_page(), which takes the lock itself
+    std::unique_lock<std::mutex> lock(m_doc_mutex, std::defer_lock);
+    fz_var(lock);
     fz_try(m_ctx)
     {
         fz_stext_page *stext_page = get_or_build_stext_page(m_ctx, pageno);
         if (!stext_page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to get stext page");
 
+        lock.lock();
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
         if (!page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to load page");
@@ -2727,10 +2758,14 @@ Model::annotationInfos(int pageno) noexcept
 
     pdf_page *page = nullptr;
 
+    // Locked after get_or_build_stext_page(), which takes the lock itself
+    std::unique_lock<std::mutex> lock(m_doc_mutex, std::defer_lock);
+    fz_var(lock);
     fz_try(m_ctx)
     {
         fz_stext_page *stext_page = get_or_build_stext_page(m_ctx, pageno);
 
+        lock.lock();
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
         if (!page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to load page");

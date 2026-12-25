@@ -125,6 +125,7 @@ private:
 
         pdf_page *page = nullptr;
 
+        std::unique_lock<std::mutex> lock(m_model->m_doc_mutex);
         fz_try(ctx)
         {
             page = pdf_load_page(ctx, pdf, m_pageno);
@@ -204,6 +205,7 @@ private:
             qWarning() << "DeleteAnnotationsCommand: failed to capture:"
                        << fz_caught_message(ctx);
         }
+        lock.unlock(); // annotGeometry() takes it
 
         for (AnnotData &d : m_annotations)
         {
