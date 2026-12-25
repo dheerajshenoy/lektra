@@ -742,13 +742,14 @@ Model::requestPageRender(const RenderJob &job,
         if (supports_links() && m_detect_url_links)
         {
             const int pageno = job.pageno;
-            QFuture<void> _
-                = QtConcurrent::run(&m_aux_pool, [this, job, pageno]()
+            trackWork(QtConcurrent::run(
+                &m_aux_pool, [this, job, pageno](QPromise<void> &promise)
             {
-                auto urlLinks = detectUrlLinksForPage(job);
-                if (!urlLinks.empty())
+                auto urlLinks = detectUrlLinksForPage(
+                    job, [&promise] { return promise.isCanceled(); });
+                if (!urlLinks.empty() && !promise.isCanceled())
                     emit urlLinksReady(pageno, std::move(urlLinks));
-            });
+            }));
         }
     });
 

@@ -777,7 +777,7 @@ void
 Model::cleanup_mupdf() noexcept
 {
     m_outline_future.waitForFinished();
-    cancelCollects();
+    cancelBackgroundWork();
     fz_drop_outline(m_ctx, m_outline);
     m_outline = nullptr;
     fz_drop_outline(m_ctx, m_generated_outline);

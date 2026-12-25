@@ -38,6 +38,8 @@ HighlightSearchPicker::HighlightSearchPicker(
             &QFutureWatcher<std::vector<Model::HighlightText>>::finished, this,
             [this]()
     {
+        if (!m_watcher.future().isFinished())
+            return; // of a run that was replaced
         setLoading(false);
         if (m_watcher.future().resultCount() == 0)
         {

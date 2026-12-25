@@ -877,11 +877,15 @@ public:
                 int pageTo = -1) noexcept;
     void searchCancel() noexcept;
     // Lines of the document that match `pattern` (a regular expression), page
-    // by page. Safe to call from a worker thread; stops early once `cancel`
-    // is set.
+    // by page. Safe to call from a worker thread; `cancelled` is asked before
+    // each page, and what was found so far is returned.
     [[nodiscard]] std::vector<GrepHit>
     grep(const QString &pattern, bool caseSensitive,
-         const std::atomic_bool *cancel = nullptr) noexcept;
+         const std::function<bool()> &cancelled = {}) noexcept;
+    // On a worker thread. Closing the document cancels it and waits for it: the
+    // future then has no result.
+    [[nodiscard]] QFuture<std::vector<GrepHit>>
+    grepAsync(const QString &pattern, bool caseSensitive) noexcept;
     void searchInPage(const int pageno, const QString &term,
                       bool caseSensitive = false) noexcept;
     std::vector<Model::SearchHit> searchHelper(int pageno, const QString &term,
@@ -1235,14 +1239,16 @@ private:
     void populateSignatureProperties(Properties &props) noexcept;
     [[nodiscard]] fz_point getFirstCharPos(const int pageno) noexcept;
     [[nodiscard]] std::vector<Model::RenderLink>
-    detectUrlLinksForPage(const RenderJob &job) noexcept;
+    detectUrlLinksForPage(const RenderJob &job,
+                          const std::function<bool()> &cancelled = {}) noexcept;
     [[nodiscard]] static FileType getFileType(const QString &filepath) noexcept;
     [[nodiscard]] static FileType sniffMuPdfImage(const QString &path) noexcept;
     [[nodiscard]] bool reloadDocument() noexcept;
     void waitForPendingRenders() noexcept;
-    // Keeps a collect...Async() run, so that closing can wait for it
-    void trackCollect(const QFuture<void> &future) noexcept;
-    void cancelCollects() noexcept;
+    // Work on a worker thread that uses the document must be tracked: closing
+    // cancels it and waits for it, before the document is freed.
+    void trackWork(const QFuture<void> &future) noexcept;
+    void cancelBackgroundWork() noexcept;
     [[nodiscard]] FileSize computeFileSize() noexcept;
     [[nodiscard]] QString fileSizeToString() const noexcept;
     QUndoStack *m_undo_stack = nullptr;
@@ -1309,8 +1315,8 @@ private:
     bool m_outline_entries_valid      = false;
     int m_outline_generation          = 0; // bumped when the entries go stale
     QFuture<void> m_outline_future;
-    std::mutex m_collect_mutex; // guards m_collect_futures
-    std::vector<QFuture<void>> m_collect_futures;
+    std::mutex m_work_mutex; // guards m_work_futures
+    std::vector<QFuture<void>> m_work_futures;
     void invalidateOutlineEntries() noexcept
     {
         m_outline_entries.clear();

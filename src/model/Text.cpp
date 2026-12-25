@@ -775,14 +775,15 @@ Model::search(const QString &term, bool caseSensitive, int pageFrom,
         m_search_match_count = total;
         emit searchResultsReady(results);
     });
+    trackWork(m_search_future);
 }
 
 void
 Model::searchInPage(const int pageno, const QString &term,
                     bool caseSensitive) noexcept
 {
-    QFuture<void> result
-        = QtConcurrent::run([this, pageno, term, caseSensitive]()
+    trackWork(QtConcurrent::run(
+        [this, pageno, term, caseSensitive](QPromise<void> &promise)
     {
         QMap<int, std::vector<Model::SearchHit>> results;
         m_search_match_count = 0;
@@ -794,13 +795,15 @@ Model::searchInPage(const int pageno, const QString &term,
         }
 
         auto hits = searchHelper(pageno, term, caseSensitive);
+        if (promise.isCanceled())
+            return;
         if (!hits.empty())
         {
             m_search_match_count += hits.size();
             results[pageno] = std::move(hits);
         }
         emit searchResultsReady(results);
-    });
+    }));
 }
 
 std::vector<Model::SearchHit>
@@ -932,9 +935,22 @@ Model::searchHelperRegex(int pageno, const QRegularExpression &re) noexcept
     return results;
 }
 
+QFuture<std::vector<Model::GrepHit>>
+Model::grepAsync(const QString &pattern, bool caseSensitive) noexcept
+{
+    auto future = QtConcurrent::run(
+        [this, pattern, caseSensitive](QPromise<std::vector<GrepHit>> &promise)
+    {
+        promise.addResult(grep(pattern, caseSensitive, [&promise]
+        { return promise.isCanceled(); }));
+    });
+    trackWork(QFuture<void>(future));
+    return future;
+}
+
 std::vector<Model::GrepHit>
 Model::grep(const QString &pattern, bool caseSensitive,
-            const std::atomic_bool *cancel) noexcept
+            const std::function<bool()> &cancelled) noexcept
 {
     std::vector<GrepHit> hits;
     if (pattern.isEmpty() || !supports_text_search())
@@ -952,7 +968,7 @@ Model::grep(const QString &pattern, bool caseSensitive,
     const int pages = numPages();
     for (int pageno = 0; pageno < pages; ++pageno)
     {
-        if (cancel && cancel->load())
+        if (cancelled && cancelled())
             return hits;
 
         buildTextCacheForPages({pageno});

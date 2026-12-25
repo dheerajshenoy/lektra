@@ -3,7 +3,6 @@
 #include "WaitingSpinnerWidget.hpp"
 
 #include <QHBoxLayout>
-#include <QtConcurrent>
 
 GrepPicker::GrepPicker(const Config::Picker &config, QWidget *parent) noexcept
     : Picker(config, parent)
@@ -65,9 +64,19 @@ GrepPicker::GrepPicker(const Config::Picker &config, QWidget *parent) noexcept
     connect(&m_watcher, &QFutureWatcher<std::vector<Model::GrepHit>>::finished,
             this, [this]()
     {
-        // A run that was replaced or cancelled leaves an empty future behind
-        if (m_watcher.future().resultCount() == 0)
+        // Not the run going on, but one that was replaced or cancelled here
+        if (m_pattern.isEmpty() || !m_watcher.future().isFinished())
             return;
+        if (m_watcher.future().resultCount() == 0)
+        {
+            // Cancelled: the document was closed or reloaded meanwhile
+            const QString pattern = m_pattern;
+            cancel();
+            if (isVisible())
+                run(pattern);
+            return;
+        }
+        m_pattern.clear();
         m_hits = m_watcher.result();
         m_spinner->stop();
         m_spinner->hide();
@@ -103,9 +112,8 @@ void
 GrepPicker::cancel() noexcept
 {
     m_debounce.stop();
-    if (m_cancel)
-        m_cancel->store(true);
-    m_watcher.setFuture({}); // the result of a stale run is dropped
+    m_pattern.clear(); // the result of a stale run is dropped
+    m_watcher.cancel();
     m_spinner->stop();
     m_spinner->hide();
 }
@@ -119,18 +127,11 @@ GrepPicker::run(const QString &pattern) noexcept
 
     const bool caseSensitive
         = caseSensitivity(pattern) == Qt::CaseSensitive;
-    m_cancel = std::make_shared<std::atomic_bool>(false);
+    m_pattern = pattern;
 
     m_spinner->show();
     m_spinner->start();
-    QPointer<Model> model = m_model;
-    auto flag             = m_cancel;
-    m_watcher.setFuture(QtConcurrent::run([model, pattern, caseSensitive, flag]()
-    {
-        if (!model)
-            return std::vector<Model::GrepHit>{};
-        return model->grep(pattern, caseSensitive, flag.get());
-    }));
+    m_watcher.setFuture(m_model->grepAsync(pattern, caseSensitive));
 }
 
 QList<Picker::Item>

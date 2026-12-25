@@ -6,8 +6,6 @@
 #include <QLabel>
 #include <QPointer>
 #include <QTimer>
-#include <atomic>
-#include <memory>
 
 class WaitingSpinnerWidget;
 
@@ -50,7 +48,7 @@ private:
     QPointer<Model> m_model;
     QFutureWatcher<std::vector<Model::GrepHit>> m_watcher;
     std::vector<Model::GrepHit> m_hits;
-    std::shared_ptr<std::atomic_bool> m_cancel;
+    QString m_pattern; // of the run going on, empty if there is none
     QTimer m_debounce;
     bool m_accepted = false;
 

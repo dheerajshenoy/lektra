@@ -39,6 +39,8 @@ CommentSearchPicker::CommentSearchPicker(const Config::Picker &config,
             &QFutureWatcher<std::vector<Model::AnnotCommentInfo>>::finished,
             this, [this]()
     {
+        if (!m_watcher.future().isFinished())
+            return; // of a run that was replaced
         setLoading(false);
         if (m_watcher.future().resultCount() == 0)
         {

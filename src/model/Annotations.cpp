@@ -2277,22 +2277,23 @@ Model::removeAnnotations(int pageno, const std::vector<int> &objNums) noexcept
 }
 
 void
-Model::trackCollect(const QFuture<void> &future) noexcept
+Model::trackWork(const QFuture<void> &future) noexcept
 {
-    std::lock_guard<std::mutex> lock(m_collect_mutex);
-    std::erase_if(m_collect_futures,
+    std::lock_guard<std::mutex> lock(m_work_mutex);
+    std::erase_if(m_work_futures,
                   [](const QFuture<void> &f) { return f.isFinished(); });
-    m_collect_futures.push_back(future);
+    m_work_futures.push_back(future);
 }
 
 void
-Model::cancelCollects() noexcept
+Model::cancelBackgroundWork() noexcept
 {
     std::vector<QFuture<void>> futures;
     {
-        std::lock_guard<std::mutex> lock(m_collect_mutex);
-        futures.swap(m_collect_futures);
+        std::lock_guard<std::mutex> lock(m_work_mutex);
+        futures.swap(m_work_futures);
     }
+    m_search_cancelled.store(true); // search() looks at this one
     for (QFuture<void> &f : futures)
         f.cancel();
     for (QFuture<void> &f : futures)
@@ -2308,7 +2309,7 @@ Model::collectAnnotCommentsAsync() noexcept
         promise.addResult(collect_annot_comments([&promise]
         { return promise.isCanceled(); }));
     });
-    trackCollect(QFuture<void>(future));
+    trackWork(QFuture<void>(future));
     return future;
 }
 
@@ -2321,7 +2322,7 @@ Model::collectHighlightTextsAsync() noexcept
         promise.addResult(collectHighlightTexts(true, [&promise]
         { return promise.isCanceled(); }));
     });
-    trackCollect(QFuture<void>(future));
+    trackWork(QFuture<void>(future));
     return future;
 }
 
@@ -2960,7 +2961,8 @@ Model::annotationInfos(int pageno) noexcept
 // Detect URL-like text and return as links, excluding areas already covered
 // by PDF links
 std::vector<Model::RenderLink>
-Model::detectUrlLinksForPage(const RenderJob &job) noexcept
+Model::detectUrlLinksForPage(
+    const RenderJob &job, const std::function<bool()> &cancelled) noexcept
 {
     fz_context *ctx = cloneContext();
     if (!ctx)
@@ -3007,6 +3009,8 @@ Model::detectUrlLinksForPage(const RenderJob &job) noexcept
 
         for (fz_stext_block *b = stext_page->first_block; b; b = b->next)
         {
+            if (cancelled && cancelled())
+                break;
             if (b->type != FZ_STEXT_BLOCK_TEXT)
                 continue;
 

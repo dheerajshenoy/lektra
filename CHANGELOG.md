@@ -23,6 +23,7 @@
 - Opening another file after closing one in the same view no longer inherits its undo history and unsaved state
 - Fix Lektra freezing after a page could not be read or a file could not be saved
 - Fix a crash when a document is closed or reloaded while the comment or highlight picker is still loading
+- Fix crashes when a document is closed or reloaded while grep or URL detection is still running, and missing results when it is reloaded during a grep or search
 - The comment picker no longer keeps showing the comments of the first document it was opened on, and lists new comments without pressing Refresh
 - Generating an outline no longer ends the program when a page is damaged; that page is skipped
 - Fix a crash when an annotation's colour or comment is changed while a page is being drawn

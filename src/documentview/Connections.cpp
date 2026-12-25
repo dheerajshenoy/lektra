@@ -1012,6 +1012,7 @@ DocumentView::CloseFile() noexcept
     clearDocumentItems();
     resetConnections();
     m_model->close();
+    emit searchBarSpinnerShow(false); // a search going on was cancelled
     m_awaiting_first_render = false;
     m_save_redirected       = false;
 
@@ -1319,6 +1320,8 @@ DocumentView::tryReloadLater(int attempt) noexcept
 
     if (!m_model->reloadDocument())
         return;
+
+    emit searchBarSpinnerShow(false); // a search going on was cancelled
 
     if (m_model->isImage())
     {
