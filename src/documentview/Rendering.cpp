@@ -2055,7 +2055,11 @@ DocumentView::stopPendingRenders() noexcept
     cancelAllRenders();
 
     if (m_model)
+    {
         m_model->waitForPendingRenders();
+        // The document stays open: later renders must not count as cancelled
+        m_model->m_render_cancelled.store(false, std::memory_order_release);
+    }
 }
 
 // Helper: O(1) start position of page i in scene axis coordinates

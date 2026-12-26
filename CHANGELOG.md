@@ -36,6 +36,9 @@
 - Fix the view drifting when going through pages with next/previous page
 - Scrolling no longer renders preloaded pages again when nothing changed
 - Fix password-protected files staying blank after the password is entered, and edits to them not being saved
+- Fix edits made right after a save being lost
+- Fix pages and new annotations no longer being drawn after a save with `behavior.auto_reload = false`, after a failed save and after applying redactions
+- Fix the reload command doing nothing
 - Fix crashes when a document is closed or reloaded while grep or URL detection is still running, and missing results when it is reloaded during a grep or search
 - Fix a crash when searching, or changing a display setting, while URL detection, grep or a text selection is reading a page
 - Fix missing text and freezes when page text is copied or read from Lua while pages are being drawn

@@ -781,14 +781,11 @@ DocumentView::SaveFile() noexcept
         }
 
         m_model->undoStack()->setClean();
+        noteOwnSave();
 
         // The file was rewritten (redactions), so the open document is stale
         if (m_model->takeReloadAfterSave())
-        {
-            m_reload_pending            = true;
-            m_last_reload_observed_size = -1;
-            tryReloadLater(0);
-        }
+            reloadFile();
 
 #ifndef NDEBUG
         qDebug() << "DocumentView::SaveFile(): Save successful";
@@ -855,9 +852,8 @@ DocumentView::saveToNewFile() noexcept
     }
 
     // Read the saved file, which is what the view is now
-    m_reload_pending            = true;
-    m_last_reload_observed_size = -1;
-    tryReloadLater(0);
+    noteOwnSave();
+    reloadFile();
 
     emit fileNameChanged(fileName());
 #ifdef WITH_LUA
@@ -1002,6 +998,7 @@ DocumentView::CloseFile() noexcept
 
     // A reload still waiting for the old file must not hit the next one
     m_reload_pending = false;
+    m_own_save_size  = -1;
 
     // The undo steps belong to this file. Cleared while still connected, so
     // the view stops being modified too.
@@ -1262,8 +1259,40 @@ DocumentView::onFileReloadRequested(const QString &path) noexcept
         return;
 
     m_reload_pending            = true;
+    m_reload_automatic          = true;
     m_last_reload_observed_size = -1;
     tryReloadLater(0);
+}
+
+void
+DocumentView::reloadFile() noexcept
+{
+    const QString path = m_model->filePath();
+    if (path.isEmpty())
+        return;
+
+    // Nobody is expected to be writing the file, so its size counts as stable
+    m_reload_pending            = true;
+    m_reload_automatic          = false;
+    m_last_reload_observed_size = QFileInfo(path).size();
+    tryReloadLater(0);
+}
+
+// Remember the file as we just saved it
+void
+DocumentView::noteOwnSave() noexcept
+{
+    const QFileInfo file(m_model->filePath());
+    m_own_save_size     = file.size();
+    m_own_save_time     = file.lastModified();
+    m_own_save_reloaded = false;
+}
+
+bool
+DocumentView::isOwnSave(const QFileInfo &file) const noexcept
+{
+    return m_own_save_size >= 0 && file.size() == m_own_save_size
+           && file.lastModified() == m_own_save_time;
 }
 
 // Try to reload the document, if the file is not yet readable, wait and try
@@ -1318,8 +1347,25 @@ DocumentView::tryReloadLater(int attempt) noexcept
 
     m_reload_pending = false;
 
+    // The change was our own save. What is open has all of it, and reading the
+    // file again only makes the next save incremental: not worth losing an edit
+    // made since, or asking for a password.
+    const bool ownSave = isOwnSave(fi);
+    if (ownSave && m_reload_automatic)
+    {
+        const bool passwordMissing
+            = m_model->needsPassword()
+              && (!m_config.behavior.cache_password
+                  || m_model->m_cached_password.isEmpty());
+        if (m_own_save_reloaded || m_is_modified || passwordMissing)
+            return;
+    }
+
     if (!m_model->reloadDocument())
         return;
+
+    if (ownSave)
+        m_own_save_reloaded = true;
 
     emit searchBarSpinnerShow(false); // a search going on was cancelled
 

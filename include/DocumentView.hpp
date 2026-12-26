@@ -25,6 +25,7 @@ extern "C"
 
 #include "DispatchType.hpp"
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QGraphicsEllipseItem>
 #include <QVariantAnimation>
@@ -395,10 +396,8 @@ public:
         return m_thumbnail_mode;
     }
 
-    void reloadFile() noexcept
-    {
-        tryReloadLater(0);
-    }
+    // Reads the file again, right away
+    void reloadFile() noexcept;
 
     bool hasTextSelection() const noexcept
     {
@@ -907,6 +906,8 @@ private:
     QRectF narrowSceneRect() const noexcept;
     void onFileReloadRequested(const QString &path) noexcept;
     void tryReloadLater(int attempt) noexcept;
+    void noteOwnSave() noexcept;
+    bool isOwnSave(const QFileInfo &file) const noexcept;
 
     void initGui() noexcept;
     void setModified(bool state) noexcept;
@@ -1187,6 +1188,13 @@ private:
     // Saved into a new file (behavior.save_mode); saves go there from now on
     bool m_save_redirected = false;
     qint64 m_last_reload_observed_size        = -1;
+    // The reload going on was started by a change of the file, not asked for
+    bool m_reload_automatic = false;
+    // The file as our last save left it (size -1: not saved), to tell that
+    // save from a change made by another program
+    qint64 m_own_save_size = -1;
+    QDateTime m_own_save_time;
+    bool m_own_save_reloaded = false;
     DocumentContainer *m_container            = nullptr;
     // max cross-axis page size, cached by cachePageStride()
     double m_max_page_cross_extent            = 0.0;
