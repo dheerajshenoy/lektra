@@ -13,7 +13,6 @@
 - `behavior.mupdf_store_size` now defaults to 256 MB (was 64 MB) so image-heavy pages re-render faster
 - The link hover preview (`links.hover_preview.enabled`) is now on by default
 - DOIs (such as `10.1000/xyz` or `doi:10.1000/xyz`) are now detected as links to doi.org when `links.detect_urls` is on; URL detection is now on by default (`links.detect_urls = false` turns it off)
-
 - Add `rendering.antialiasing.adaptive` to draw slow pages without antialiasing while zooming or scrolling and sharpen them once the view settles (off by default)
 - Very large images now stay sharp at any zoom and no longer lag or run out of memory: only the visible part is rendered
 
@@ -30,6 +29,7 @@
 - A crash or full disk while saving no longer destroys the existing session or bookmarks file, and a failed save, export or import is now reported
 - A bookmarks file that cannot be read is kept as `bookmarks.json.bak` instead of being overwritten
 - Fix a crash at startup when an entry in the bookmarks file has an invalid location; such entries are skipped
+- Fix a freeze when searching on a single-core machine, or in many tabs at once
 - Fix crashes when a document is closed or reloaded while grep or URL detection is still running, and missing results when it is reloaded during a grep or search
 - Fix a crash when searching, or changing a display setting, while URL detection, grep or a text selection is reading a page
 - Fix missing text and freezes when page text is copied or read from Lua while pages are being drawn

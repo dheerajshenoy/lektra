@@ -13,6 +13,7 @@
 #include <QMovie>
 #include <QPainter>
 #include <QSvgRenderer>
+#include <QThreadPool>
 #include <QtConcurrent/QtConcurrent>
 #include <algorithm>
 #include <array>
@@ -714,16 +715,13 @@ Model::search(const QString &term, bool caseSensitive, int pageFrom,
                                  : searchHelper(pageno, term, caseSensitive);
             });
 
-            while (!future.isFinished())
-            {
-                if (m_search_cancelled.load())
-                {
-                    future.cancel();
-                    future.waitForFinished();
-                    return;
-                }
-                QThread::msleep(5);
-            }
+            // The pages are searched in the same pool that runs this task. Give
+            // up this thread's place while it sleeps, or they could never
+            // start when the pool is full. Cancelling makes them return early.
+            QThreadPool *pool = QThreadPool::globalInstance();
+            pool->releaseThread();
+            future.waitForFinished();
+            pool->reserveThread();
 
             if (m_search_cancelled.load())
                 return;
