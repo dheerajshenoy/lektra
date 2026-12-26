@@ -1343,9 +1343,6 @@ private:
     // global pool, and so URL-link detection can't delay a visible page.
     QThreadPool m_render_pool;
     QThreadPool m_aux_pool;
-    std::atomic<int> m_active_renders = 0;
-    std::mutex m_renders_mutex;
-    std::condition_variable m_renders_cv;
 
     std::atomic<bool> m_render_cancelled  = false;
     std::atomic<int> m_search_match_count = 0;

@@ -773,6 +773,7 @@ pdfStringValue(fz_context *ctx, pdf_obj *dict, pdf_obj *key) noexcept
 }
 } // namespace
 
+// GUI thread only: uses m_ctx
 void
 Model::cleanup_mupdf() noexcept
 {
@@ -784,8 +785,7 @@ Model::cleanup_mupdf() noexcept
     m_generated_outline = nullptr;
     invalidateOutlineEntries();
     {
-        // This can run on a worker thread, while the GUI thread starts to
-        // collect again
+        // Work on other threads reads m_doc under this lock
         std::lock_guard<std::mutex> lock(m_doc_mutex);
         fz_drop_document(m_ctx, m_doc);
         m_doc     = nullptr;
@@ -1319,8 +1319,9 @@ Model::openAsync_mupdf(const QString &canonPath) noexcept
             }
         } g{bg_ctx};
 
-        cleanup_djvu();
-        cleanup_mupdf();
+        // The old document is not cleaned up here: that needs m_ctx, which
+        // belongs to the GUI thread. It is closed there before an open starts,
+        // and again when _continueOpen() installs the new document.
 
         // Nothing with a destructor lives inside fz_try and it is never left
         // with a return: a MuPDF error jumps straight to fz_catch, skipping

@@ -759,18 +759,6 @@ Model::requestPageRender(const RenderJob &job,
         &m_render_pool, [this, job, cancel, requestedAt]() -> PageRenderResult
     {
         const double startedAt = rtrace::nowMs();
-        m_active_renders.fetch_add(1, std::memory_order_relaxed);
-
-        struct Guard
-        {
-            Model *m;
-            ~Guard()
-            {
-                if (m->m_active_renders.fetch_sub(1, std::memory_order_acq_rel)
-                    == 1)
-                    m->m_renders_cv.notify_all();
-            }
-        } guard{this};
 
         const auto aborted = [&]
         {
@@ -1809,20 +1797,7 @@ Model::renderPageForPrintAsync(int pageno, float dpi, bool grayscale,
     return QtConcurrent::run(&m_render_pool,
                              [this, pageno, dpi, grayscale, cancel]() -> QImage
     {
-        // Counted like a page render, so closing the document waits for it.
-        m_active_renders.fetch_add(1, std::memory_order_relaxed);
-
-        struct Guard
-        {
-            Model *m;
-            ~Guard()
-            {
-                if (m->m_active_renders.fetch_sub(1, std::memory_order_acq_rel)
-                    == 1)
-                    m->m_renders_cv.notify_all();
-            }
-        } guard{this};
-
+        // Runs in m_render_pool, so closing the document waits for it.
         if (m_render_cancelled.load(std::memory_order_acquire)
             || (cancel && cancel->cancelled()))
             return {};

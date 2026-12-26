@@ -451,9 +451,9 @@ void
 Model::waitForPendingRenders() noexcept
 {
     m_render_cancelled.store(true, std::memory_order_release);
-    std::unique_lock<std::mutex> lock(m_renders_mutex);
-    m_renders_cv.wait(lock, [this]
-    { return m_active_renders.load(std::memory_order_acquire) == 0; });
+    // Waits for queued renders too, not only the running ones. They return as
+    // soon as they see the flag.
+    m_render_pool.waitForDone();
 }
 
 QString

@@ -23,6 +23,8 @@
 - Opening another file after closing one in the same view no longer inherits its undo history and unsaved state
 - Fix Lektra freezing after a page could not be read or a file could not be saved
 - Fix a crash when a document is closed or reloaded while the comment or highlight picker is still loading
+- Fix a possible crash when opening another file while one is still loading
+- Fix a crash or freeze when a document is closed, reloaded or replaced just as a page starts rendering
 - Fix crashes when a document is closed or reloaded while grep or URL detection is still running, and missing results when it is reloaded during a grep or search
 - Fix a crash when searching, or changing a display setting, while URL detection, grep or a text selection is reading a page
 - Fix missing text and freezes when page text is copied or read from Lua while pages are being drawn
