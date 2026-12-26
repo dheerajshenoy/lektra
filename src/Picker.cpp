@@ -170,6 +170,7 @@ void
 Picker::launch() noexcept
 {
     m_searchBox->clear();
+    m_history_pos = m_history.size();
     // Re-launching while open must not remember the picker's own search box
     if (QWidget *fw = QApplication::focusWidget();
         fw && fw != this && !isAncestorOf(fw))
@@ -405,6 +406,20 @@ Picker::keyPressEvent(QKeyEvent *event)
     const QKeyCombination key = normalizedKey(event);
     const QModelIndex current = m_listView->currentIndex();
 
+    // These work without a matching row too
+    if (m_keys.historyPrev.contains(key))
+    {
+        historyPrev();
+        event->accept();
+        return;
+    }
+    if (m_keys.historyNext.contains(key))
+    {
+        historyNext();
+        event->accept();
+        return;
+    }
+
     if (!current.isValid())
     {
         QWidget::keyPressEvent(event);
@@ -516,18 +531,6 @@ Picker::keyPressEvent(QKeyEvent *event)
         event->accept();
     }
 
-    else if (m_keys.historyPrev.contains(key))
-    {
-        historyPrev();
-        event->accept();
-    }
-
-    else if (m_keys.historyNext.contains(key))
-    {
-        historyNext();
-        event->accept();
-    }
-
     else
     {
         QWidget::keyPressEvent(event);
@@ -560,6 +563,7 @@ void
 Picker::onItemActivated(const QModelIndex &index)
 {
     auto item = itemAtProxyIndex(index);
+    addToHistory(m_searchBox->text());
 
     const bool keepOpen = keepOpenOnAccept(item);
     if (!keepOpen)
@@ -723,38 +727,43 @@ Picker::setPrompt(const QString &prompt) noexcept
     }
 }
 
+// Remember an accepted search for historyPrev() and historyNext()
+void
+Picker::addToHistory(const QString &text) noexcept
+{
+    constexpr int MAX_HISTORY = 100;
+
+    if (!text.trimmed().isEmpty()
+        && (m_history.isEmpty() || m_history.last() != text))
+    {
+        m_history.append(text);
+        if (m_history.size() > MAX_HISTORY)
+            m_history.removeFirst();
+    }
+    m_history_pos = m_history.size();
+}
+
 void
 Picker::historyPrev() noexcept
 {
-    if (m_history.isEmpty())
+    if (m_history_pos <= 0)
         return;
 
-    const QString current = m_searchBox->text();
-    if (!current.isEmpty()
-        && (m_history.isEmpty() || m_history.last() != current))
-        m_history.append(current);
+    // Leaving what is being typed: historyNext() comes back to it
+    if (m_history_pos == m_history.size())
+        m_history_draft = m_searchBox->text();
 
-    if (m_history.size() > 1)
-    {
-        m_history.removeLast();
-        m_searchBox->setText(m_history.last());
-    }
+    m_searchBox->setText(m_history.at(--m_history_pos));
 }
 
 void
 Picker::historyNext() noexcept
 {
-    if (m_history.isEmpty())
+    if (m_history_pos >= m_history.size())
         return;
 
-    const QString current = m_searchBox->text();
-    if (!current.isEmpty()
-        && (m_history.isEmpty() || m_history.last() != current))
-        m_history.append(current);
-
-    if (m_history.size() > 1)
-    {
-        m_history.removeLast();
-        m_searchBox->setText(m_history.last());
-    }
+    ++m_history_pos;
+    m_searchBox->setText(m_history_pos == m_history.size()
+                             ? m_history_draft
+                             : m_history.at(m_history_pos));
 }

@@ -327,6 +327,7 @@ public:
     }
     virtual void launch() noexcept;
 
+    void addToHistory(const QString &text) noexcept;
     void historyPrev() noexcept;
     void historyNext() noexcept;
     void repopulate() noexcept;
@@ -376,7 +377,11 @@ private:
     Item itemAtProxyIndex(const QModelIndex &index) const;
 
 private:
+    // Accepted searches, oldest first
     QVector<QString> m_history;
+    // The entry shown; m_history.size() is the text being typed
+    qsizetype m_history_pos = 0;
+    QString m_history_draft;
     QPointer<QWidget> m_prev_focus;
     QLabel *m_filter_count_label = nullptr;
     int m_total_rows             = -1; // -1: count again
