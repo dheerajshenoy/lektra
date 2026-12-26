@@ -21,7 +21,9 @@ public:
         m_bookmarks = bookmarks;
     }
 
-    void saveBookmarks(const QString &file_path) const;
+    // Returns false if the file could not be written; an existing file is then
+    // left as it was.
+    [[nodiscard]] bool saveBookmarks(const QString &file_path) const;
 
 private:
     std::vector<Bookmark> m_bookmarks;

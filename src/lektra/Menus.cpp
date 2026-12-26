@@ -1025,16 +1025,33 @@ Lektra::populateBookmarks() noexcept
     if (!bookmarksFile.exists())
         return;
 
+    // Quitting writes the bookmarks file again, so one that cannot be read, or
+    // only in part, is kept as a .bak file first.
+    const auto keepBackup = [this]
+    {
+        const QString backup = m_bookmarks_file_path + ".bak";
+        QFile::remove(backup);
+        if (QFile::copy(m_bookmarks_file_path, backup)
+            || QFile::rename(m_bookmarks_file_path, backup))
+            showMessage(tr("Some or all bookmarks could not be read. The file "
+                           "was kept as %1")
+                            .arg(backup),
+                        5.0f, MessageLog::Level::Warning);
+    };
+
     // Read the bookmarks json file
     if (!bookmarksFile.open(QIODevice::ReadOnly))
     {
         qWarning() << tr("Failed to open bookmarks file:")
                    << m_bookmarks_file_path;
+        keepBackup();
         return;
     }
 
     QByteArray data = bookmarksFile.readAll();
     bookmarksFile.close();
+    if (data.trimmed().isEmpty())
+        return; // nothing to keep
 
     std::vector<Bookmark> bookmarks;
 
@@ -1045,31 +1062,52 @@ Lektra::populateBookmarks() noexcept
     {
         qWarning() << tr("Failed to parse bookmarks file:")
                    << parseError.errorString();
+        keepBackup();
         return;
     }
 
     if (!jsonDoc.isArray())
     {
         qWarning() << tr("Invalid bookmarks file format: expected an array");
+        keepBackup();
         return;
     }
 
+    int skipped          = 0;
     QJsonArray jsonArray = jsonDoc.array();
     for (const auto &value : jsonArray)
     {
         if (!value.isObject())
+        {
+            ++skipped;
             continue;
+        }
 
         QJsonObject obj = value.toObject();
 
         QString id       = obj["id"].toString();
         QString label    = obj["label"].toString();
         QString filePath = obj["file_path"].toString();
-        PageLocation loc = PageLocation::fromJson(obj["location"].toArray());
+        PageLocation loc;
+        try
+        {
+            loc = PageLocation::fromJson(obj["location"].toArray());
+        }
+        catch (const std::exception &)
+        {
+            ++skipped;
+            continue;
+        }
         QDateTime created
             = QDateTime::fromString(obj["added_on"].toString(), Qt::ISODate);
 
         bookmarks.emplace_back(filePath, loc, created, id);
+    }
+
+    if (skipped > 0)
+    {
+        qWarning() << "Skipped" << skipped << "invalid bookmark(s)";
+        keepBackup();
     }
 
     m_bookmark_manager.setBookmarks(bookmarks);

@@ -30,6 +30,7 @@
 #include <QMimeData>
 #include <QObject>
 #include <QProcess>
+#include <QSaveFile>
 #include <QSplitter>
 #include <QStyleHints>
 #include <QWheelEvent>
@@ -92,6 +93,18 @@ Lektra::deleteSession(const QString &name) noexcept
     return QFile::remove(m_session_dir.filePath(name + ".json"));
 }
 
+// Replaces the session file at once, so that a crash or a full disk never
+// leaves a truncated one.
+static bool
+writeSessionJson(const QString &path, const QJsonArray &tabs) noexcept
+{
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    file.write(QJsonDocument(tabs).toJson());
+    return file.commit(); // false if the write failed too
+}
+
 void
 Lektra::saveTabsAsSession(const QList<int> &indices,
                           const QString &name) noexcept
@@ -130,15 +143,10 @@ Lektra::saveTabsAsSession(const QList<int> &indices,
         sessionArray.append(tabEntry);
     }
 
-    QFile file(fileName);
-    if (!file.open(QIODevice::WriteOnly))
-    {
+    if (!writeSessionJson(fileName, sessionArray))
         QMessageBox::critical(
             this, tr("Save Session"),
             tr("Could not save session: %1").arg(sessionName));
-        return;
-    }
-    file.write(QJsonDocument(sessionArray).toJson());
 }
 
 // Insert file to store when tab is closed to track
@@ -337,16 +345,10 @@ Lektra::writeSessionToFile() noexcept
 
     const QString sessionFileName
         = m_session_dir.filePath(m_session_name + ".json");
-    QFile file(sessionFileName);
-    if (!file.open(QIODevice::WriteOnly))
-    {
+    if (!writeSessionJson(sessionFileName, sessionArray))
         QMessageBox::critical(
             this, tr("Save Session"),
             tr("Could not save session: %1").arg(m_session_name));
-        return;
-    }
-    file.write(QJsonDocument(sessionArray).toJson());
-    file.close();
 }
 
 // Saves the current session under new name
@@ -560,7 +562,12 @@ Lektra::BookmarkExport(const QString &file_path) noexcept
     // BookmarkManager::saveBookmarks handles the serialisation format —
     // same schema as ~/.local/share/lektra/bookmarks.json, so an export can
     // be moved to another machine and dropped in as bookmarks.json.
-    m_bookmark_manager.saveBookmarks(path);
+    if (!m_bookmark_manager.saveBookmarks(path))
+    {
+        QMessageBox::warning(this, tr("Export Bookmarks"),
+                             tr("Could not write %1").arg(path));
+        return;
+    }
 
     if (m_message_bar)
         m_message_bar->showMessage(
@@ -649,7 +656,15 @@ Lektra::BookmarkImport(const QString &file_path) noexcept
 
     m_bookmark_manager.setBookmarks(existing);
     // Write back to the live bookmarks file so the merge persists.
-    m_bookmark_manager.saveBookmarks(m_bookmarks_file_path);
+    if (!m_bookmark_manager.saveBookmarks(m_bookmarks_file_path))
+    {
+        QMessageBox::warning(
+            this, tr("Import Bookmarks"),
+            tr("Imported %1 bookmark(s), but they could not be saved to %2")
+                .arg(added)
+                .arg(m_bookmarks_file_path));
+        return;
+    }
 
     if (m_message_bar)
         m_message_bar->showMessage(

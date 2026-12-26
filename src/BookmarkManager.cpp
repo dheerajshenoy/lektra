@@ -1,9 +1,9 @@
 #include "BookmarkManager.hpp"
 
-#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
 
 void
 BookmarkManager::addBookmark(const Bookmark &bookmark)
@@ -34,7 +34,7 @@ BookmarkManager::getBookmark(const Bookmark::BookmarkId &id) const
     return QString();
 }
 
-void
+bool
 BookmarkManager::saveBookmarks(const QString &file_path) const
 {
     QJsonArray json_array;
@@ -49,10 +49,9 @@ BookmarkManager::saveBookmarks(const QString &file_path) const
     }
 
     QJsonDocument json_doc(json_array);
-    QFile file(file_path);
-    if (file.open(QIODevice::WriteOnly))
-    {
-        file.write(json_doc.toJson());
-        file.close();
-    }
+    QSaveFile file(file_path); // written to a temp file, then renamed
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    file.write(json_doc.toJson());
+    return file.commit(); // false if the write failed too
 }

@@ -389,7 +389,10 @@ Lektra::closeEvent(QCloseEvent *e)
         }
     }
 
-    m_bookmark_manager.saveBookmarks(m_bookmarks_file_path);
+    if (!m_bookmark_manager.saveBookmarks(m_bookmarks_file_path))
+        QMessageBox::warning(
+            this, tr("Bookmarks"),
+            tr("Could not save bookmarks to %1").arg(m_bookmarks_file_path));
 
     e->accept();
 

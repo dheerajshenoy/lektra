@@ -27,6 +27,9 @@
 - Fix a crash or freeze when a document is closed, reloaded or replaced just as a page starts rendering
 - Fix a possible crash when a tab is closed while a file is still opening or its password is being checked
 - Fix a use of freed memory every time a tab or split with a document is closed, which could crash
+- A crash or full disk while saving no longer destroys the existing session or bookmarks file, and a failed save, export or import is now reported
+- A bookmarks file that cannot be read is kept as `bookmarks.json.bak` instead of being overwritten
+- Fix a crash at startup when an entry in the bookmarks file has an invalid location; such entries are skipped
 - Fix crashes when a document is closed or reloaded while grep or URL detection is still running, and missing results when it is reloaded during a grep or search
 - Fix a crash when searching, or changing a display setting, while URL detection, grep or a text selection is reading a page
 - Fix missing text and freezes when page text is copied or read from Lua while pages are being drawn
