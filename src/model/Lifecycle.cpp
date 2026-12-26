@@ -15,6 +15,7 @@
 #include <QLibrary>
 #include <QMovie>
 #include <QPainter>
+#include <QSaveFile>
 #include <QSvgRenderer>
 #include <QtConcurrent/QtConcurrent>
 #include <algorithm>
@@ -791,6 +792,7 @@ Model::cleanup_mupdf() noexcept
         m_doc     = nullptr;
         m_pdf_doc = nullptr;
     }
+    m_saved_since_load = false;
 
     // m_layout_w/h/em are per-document layout state tracked purely to
     // skip a redundant fz_layout_document call in relayoutForViewport();
@@ -1819,6 +1821,47 @@ Model::reloadDocument() noexcept
     return true;
 }
 
+// Writes the whole document to `file` and puts it in place of the old one,
+// which stays as it was if anything fails. Throws a MuPDF error then.
+static void
+write_whole_document(fz_context *ctx, pdf_document *doc, QSaveFile &file,
+                     const pdf_write_options &opts)
+{
+    if (!file.open(QIODevice::WriteOnly))
+        fz_throw(ctx, FZ_ERROR_SYSTEM, "Could not create the new file");
+
+    fz_output *out = nullptr;
+    fz_var(out);
+    fz_try(ctx)
+    {
+        out = fz_new_output(
+            ctx, 1 << 16, &file,
+            [](fz_context *ctx, void *state, const void *data, size_t n)
+        {
+            const auto size = static_cast<qint64>(n);
+            if (static_cast<QSaveFile *>(state)->write(
+                    static_cast<const char *>(data), size)
+                != size)
+                fz_throw(ctx, FZ_ERROR_SYSTEM, "Could not write the file");
+        }, nullptr, nullptr);
+        out->tell = [](fz_context *, void *state) -> int64_t
+        { return static_cast<QSaveFile *>(state)->pos(); };
+        pdf_write_document(ctx, doc, out, &opts);
+        fz_close_output(ctx, out);
+    }
+    fz_always(ctx)
+    {
+        fz_drop_output(ctx, out);
+    }
+    fz_catch(ctx)
+    {
+        fz_rethrow(ctx);
+    }
+
+    if (!file.commit())
+        fz_throw(ctx, FZ_ERROR_SYSTEM, "Could not replace the file");
+}
+
 bool
 Model::SaveChanges() noexcept
 {
@@ -1832,36 +1875,36 @@ Model::SaveChanges() noexcept
     // Taken outside fz_try, which is never left with a return: a MuPDF error
     // (a file that cannot be written) skips the guard's destructor, and the
     // document would stay locked.
+    QSaveFile newFile(m_filepath); // only used to write the whole file
     std::unique_lock<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
         pdf_write_options opts = m_pdf_write_options;
 
-        if (m_redacted)
+        // MuPDF cannot save a repaired file incrementally. An incremental save
+        // is also only right if the file is still what was loaded: after an
+        // earlier save without a reload it would damage the file.
+        if (m_redacted || m_saved_since_load
+            || !pdf_can_be_saved_incrementally(m_ctx, m_pdf_doc))
         {
-            // Rewrite the whole file, without the objects that are no longer
-            // used, into a temporary file next to it, then put that in place.
-            const QString tmpPath     = m_filepath + ".lektra-redact.tmp";
-            const QByteArray tmpBytes = tmpPath.toUtf8();
-            opts.do_incremental       = 0;
-            opts.do_garbage           = std::max(opts.do_garbage, 2);
-            pdf_save_document(m_ctx, m_pdf_doc, tmpBytes.constData(), &opts);
-
-            if (!QFile::remove(m_filepath)
-                || !QFile::rename(tmpPath, m_filepath))
+            // Without garbage collection the objects keep their numbers, which
+            // the undo steps refer to.
+            opts.do_incremental = 0;
+            if (m_redacted) // leave out the objects that are no longer used
+                opts.do_garbage = std::max(opts.do_garbage, 2);
+            write_whole_document(m_ctx, m_pdf_doc, newFile, opts);
+            if (m_redacted)
             {
-                QFile::remove(tmpPath);
-                fz_throw(m_ctx, FZ_ERROR_GENERIC,
-                         "Could not replace the file with the redacted one");
+                m_redacted          = false;
+                m_reload_after_save = true;
             }
-            m_redacted          = false;
-            m_reload_after_save = true;
         }
         else
         {
             opts.do_incremental = 1;
             pdf_save_document(m_ctx, m_pdf_doc, pathBytes.constData(), &opts);
         }
+        m_saved_since_load = true;
         saved = true;
     }
     fz_catch(m_ctx)

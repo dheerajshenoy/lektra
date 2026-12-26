@@ -467,6 +467,7 @@ public:
     void setFilePath(const QString &path) noexcept
     {
         m_filepath = path;
+        m_saved_since_load = true; // m_doc was read from another file
     }
     // Redactions were applied and not saved yet
     [[nodiscard]] bool isRedacted() const noexcept
@@ -1256,6 +1257,8 @@ private:
     // incremental save keeps the removed content in the earlier revision)
     bool m_redacted                       = false;
     bool m_reload_after_save              = false;
+    // The file is no longer the one m_doc was read from (see SaveChanges)
+    bool m_saved_since_load = false;
     bool m_link_show_boundary             = false;
     bool m_detect_url_links               = false;
     FileType m_filetype                   = FileType::NONE;

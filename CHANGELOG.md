@@ -30,6 +30,9 @@
 - A bookmarks file that cannot be read is kept as `bookmarks.json.bak` instead of being overwritten
 - Fix a crash at startup when an entry in the bookmarks file has an invalid location; such entries are skipped
 - Fix a freeze when searching on a single-core machine, or in many tabs at once
+- PDFs that are damaged and had to be repaired when opened can now be saved
+- Fix saving a PDF twice damaging the file and losing annotations when it was not reloaded in between (`behavior.auto_reload = false`, or a password-protected file)
+- A crash while saving a redacted file can no longer leave you without the file, and its permissions are kept
 - Fix crashes when a document is closed or reloaded while grep or URL detection is still running, and missing results when it is reloaded during a grep or search
 - Fix a crash when searching, or changing a display setting, while URL detection, grep or a text selection is reading a page
 - Fix missing text and freezes when page text is copied or read from Lua while pages are being drawn
