@@ -889,19 +889,22 @@ DocumentView::gotoPageKeepingView(int pageno) noexcept
         return;
     }
 
-    // Move the center of the view by the distance between the two pages, so
-    // the same part of the new page is in view. The other axis is untouched.
-    const QPointF center = m_gview->mapToScene(m_gview->viewport()->rect())
-                               .boundingRect()
-                               .center();
-    const bool single = m_layout_mode == LayoutMode::SINGLE;
-    const double d    = single ? 0.0 : pageOffset(pageno) - pageOffset(m_pageno);
+    // Scroll by the distance between the two pages, so the same part of the new
+    // page is in view. The other axis is untouched. The scroll position is in
+    // whole pixels but the page offsets are not: round each offset on its own,
+    // or the lost fractions add up and the view drifts with every page turn.
+    const bool horizontal = m_layout_mode == LayoutMode::HORIZONTAL;
+    QScrollBar *along     = horizontal ? m_hscroll : m_vscroll;
+    QScrollBar *across    = horizontal ? m_vscroll : m_hscroll;
+    const int acrossValue = across->value();
+    int target            = along->value();
+    if (m_layout_mode != LayoutMode::SINGLE)
+        target += qRound(pageOffset(pageno)) - qRound(pageOffset(m_pageno));
 
     GotoPage(pageno);
 
-    m_gview->centerOn(m_layout_mode == LayoutMode::HORIZONTAL
-                          ? QPointF(center.x() + d, center.y())
-                          : QPointF(center.x(), center.y() + d));
+    along->setValue(target);
+    across->setValue(acrossValue);
 }
 
 void
