@@ -494,7 +494,7 @@ DocumentView::initConnections() noexcept
         // Zooming only rescales the page that is already there; the sharp
         // render follows once the zoom settles.
         connect(m_scroll_page_update_timer, &QTimer::timeout, this,
-                &DocumentView::renderPage, Qt::UniqueConnection);
+                &DocumentView::refreshVisiblePages, Qt::UniqueConnection);
 
         // A deeply zoomed page is only rendered around the visible part, so
         // scrolling can leave that part and needs a fresh render.

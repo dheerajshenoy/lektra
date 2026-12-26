@@ -578,11 +578,12 @@ public:
                               QRect region = {}) noexcept;
     void renderImage() noexcept;
     void renderPages() noexcept;
-    // Scroll-driven refresh: like renderPages(), but leaves alone visible
-    // pages that are already rendered with identical render settings.
+    // Refresh once scrolling or zooming settles: like renderPages(), but leaves
+    // alone the pages that are already rendered with identical settings.
     void refreshVisiblePages() noexcept;
     void renderPagesImpl(bool skipCurrent) noexcept;
     void renderPage() noexcept;
+    void renderPageImpl(bool skipCurrent) noexcept;
     void handleTextHighlightRequested() noexcept;
     void handleTextUnderlineRequested() noexcept;
     void handleTextSquigglyRequested() noexcept;
@@ -929,6 +930,8 @@ private:
     void updatePageBackdrop(int pageno) noexcept;
     // True when a partially rendered page no longer covers what is visible.
     bool regionNeedsRefresh(int pageno) const noexcept;
+    bool preloadRegionNeedsRefresh(int pageno) const noexcept;
+    void keepCurrentPage(int pageno) noexcept;
     void renderLinks(int pageno, const std::vector<Model::RenderLink> &links,
                      bool append = false) noexcept;
     void renderAnnotations(
@@ -1321,7 +1324,13 @@ private:
         bool operator==(const PageRenderKey &) const = default;
     };
     PageRenderKey currentPageRenderKey() const noexcept;
+    bool pageRenderIsCurrent(int pageno,
+                             const PageRenderKey &key) const noexcept;
     QHash<int, PageRenderKey> m_page_render_keys;
+    // Pages that must be rendered again even with unchanged settings: a render
+    // was asked for and has not been applied yet (it may have been cancelled),
+    // or repositionPages() removed their links and annotations.
+    QSet<int> m_needs_render;
     // Adaptive antialiasing (rendering.antialiasing.adaptive): how long the
     // last full-quality render of each page took, the pages currently drawn
     // without antialiasing, and the ones about to be redrawn at full quality.

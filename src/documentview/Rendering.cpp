@@ -433,6 +433,56 @@ DocumentView::regionNeedsRefresh(int pageno) const noexcept
     return !item->imageRect().adjusted(-1, -1, 1, 1).contains(vis);
 }
 
+// A partly rendered preload page: is a part missing that is about to scroll into
+// view? Looks half a window ahead; setRenderClip() renders a full window ahead,
+// so small scrolls do not need a new render.
+bool
+DocumentView::preloadRegionNeedsRefresh(int pageno) const noexcept
+{
+    const GraphicsImageItem *item = m_page_items_hash.value(pageno, nullptr);
+    if (!item || !item->isPartial())
+        return false;
+
+    QRectF ahead
+        = m_gview->mapToScene(m_gview->viewport()->rect()).boundingRect();
+    const double dx = ahead.width() / 2.0;
+    const double dy = ahead.height() / 2.0;
+    ahead.adjust(-dx, -dy, dx, dy);
+
+    const QRectF local
+        = item->mapRectFromScene(ahead).intersected(item->boundingRect());
+    return !local.isEmpty()
+           && !item->imageRect().adjusted(-1, -1, 1, 1).contains(local);
+}
+
+// Would rendering the page again give what is already there?
+bool
+DocumentView::pageRenderIsCurrent(int pageno,
+                                  const PageRenderKey &key) const noexcept
+{
+    const auto it = m_page_render_keys.constFind(pageno);
+    return it != m_page_render_keys.cend() && it.value() == key
+           && !m_pending_renders.contains(pageno)
+           && !m_placeholder_pages.contains(pageno)
+           && !m_needs_render.contains(pageno)
+           && m_page_items_hash.value(pageno, nullptr)
+           && !regionNeedsRefresh(pageno);
+}
+
+// What a page that is not rendered again still needs
+void
+DocumentView::keepCurrentPage(int pageno) noexcept
+{
+    // Search results can arrive after the page was rendered
+    if (!m_thumbnail_mode && m_search_hits.contains(pageno)
+        && !m_search_items.contains(pageno))
+        renderSearchHitsForPage(pageno);
+
+    // Drawn without antialiasing while it was off screen
+    if (m_fast_aa_pages.contains(pageno))
+        m_aa_refine_timer->start();
+}
+
 void
 DocumentView::renderPagesImpl(bool skipCurrent) noexcept
 {
@@ -442,7 +492,7 @@ DocumentView::renderPagesImpl(bool skipCurrent) noexcept
     // Guard
     if (m_layout_mode == LayoutMode::SINGLE)
     {
-        renderPage();
+        renderPageImpl(skipCurrent);
         return;
     }
 
@@ -492,21 +542,25 @@ DocumentView::renderPagesImpl(bool skipCurrent) noexcept
         const PageRenderKey key = currentPageRenderKey();
         for (int pageno : visiblePages)
         {
-            if (skipCurrent && m_page_render_keys.contains(pageno)
-                && m_page_render_keys.value(pageno) == key
-                && !m_pending_renders.contains(pageno)
-                && !m_placeholder_pages.contains(pageno)
-                && m_page_items_hash.value(pageno, nullptr)
-                && !regionNeedsRefresh(pageno))
-                continue;
-            requestPageRender(pageno);
+            if (skipCurrent && pageRenderIsCurrent(pageno, key))
+                keepCurrentPage(pageno);
+            else
+                requestPageRender(pageno);
         }
 
         // Preload pages, but not while scrolling fast: they would only get in
         // the way of the pages that are on screen.
-        if (!isScrollingFast())
-            for (int pageno : preloadPages)
+        const bool scrollingFast = isScrollingFast();
+        for (int pageno : preloadPages)
+        {
+            if (skipCurrent && pageRenderIsCurrent(pageno, key)
+                && !preloadRegionNeedsRefresh(pageno))
+                continue;
+            if (scrollingFast)
+                m_needs_render.insert(pageno);
+            else
                 requestPageRender(pageno, false, false);
+        }
 
         updateSceneRect();
     }
@@ -575,6 +629,12 @@ DocumentView::renderImage() noexcept
 void
 DocumentView::renderPage() noexcept
 {
+    renderPageImpl(false);
+}
+
+void
+DocumentView::renderPageImpl(bool skipCurrent) noexcept
+{
     if (m_minimap_dragging)
         return;
 
@@ -618,7 +678,11 @@ DocumentView::renderPage() noexcept
             }
         }
 
-        requestPageRender(m_pageno);
+        if (skipCurrent
+            && pageRenderIsCurrent(m_pageno, currentPageRenderKey()))
+            keepCurrentPage(m_pageno);
+        else
+            requestPageRender(m_pageno);
         updateSceneRect();
     }
     m_gscene->blockSignals(false);
@@ -690,6 +754,8 @@ DocumentView::startNextRenderJob() noexcept
             fastAa      = true;
             m_fast_aa_pages.insert(pageno);
         }
+        else
+            m_fast_aa_pages.remove(pageno);
 
         // Capture zoom at dispatch time so stale callbacks from a previous
         // zoom level can be detected and dropped in the lambda below.
@@ -897,7 +963,12 @@ DocumentView::refineFastAaPages() noexcept
     for (const int pageno : pages)
     {
         if (pageno != m_pageno && !visible.contains(pageno))
+        {
+            // Preloaded: sharpened when it comes into view
+            if (m_page_items_hash.contains(pageno))
+                m_fast_aa_pages.insert(pageno);
             continue;
+        }
         m_full_aa_pages.insert(pageno);
         requestPageRender(pageno, true, true);
     }
@@ -1527,6 +1598,8 @@ DocumentView::clearDocumentItems() noexcept
 {
     invalidateVisiblePagesCache();
     m_page_render_keys.clear();
+    m_needs_render.clear();
+    m_fast_aa_pages.clear();
 
     // Reset narrow state when document is cleared
     m_is_narrow   = false;
@@ -1619,6 +1692,7 @@ DocumentView::requestPageRender(int pageno, bool force, bool visible) noexcept
                     visible ? 1 : 0, force ? 1 : 0);
     }
 
+    m_needs_render.insert(pageno);
     m_pending_renders.insert(pageno);
     if (visible)
         m_visible_render_queue.enqueue(pageno);
@@ -1668,6 +1742,7 @@ DocumentView::renderPageFromImage(int pageno, QImage image, QSize fullSize,
     }
 
     updatePageBackdrop(pageno);
+    m_needs_render.remove(pageno);
 
     // The item's pixels changed — force one recompute.
     m_cached_hit_page_item = nullptr;
@@ -1962,6 +2037,7 @@ DocumentView::repositionPages()
         clearLinksForPage(i);
         clearAnnotationsForPage(i);
         clearSearchItemsForPage(i);
+        m_needs_render.insert(i);
     }
 
     renderSearchHitsInScrollbar();
