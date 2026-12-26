@@ -1219,6 +1219,9 @@ private:
     // cancels it and waits for it, before the document is freed.
     void trackWork(const QFuture<void> &future) noexcept;
     void cancelBackgroundWork() noexcept;
+    // Unlike trackWork(), only ~Model() waits for these: closing a document
+    // must not block on a slow open.
+    void trackOpen(const QFuture<void> &future) noexcept;
     [[nodiscard]] FileSize computeFileSize() noexcept;
     [[nodiscard]] QString fileSizeToString() const noexcept;
     QUndoStack *m_undo_stack = nullptr;
@@ -1260,8 +1263,9 @@ private:
 
     mutable std::mutex m_doc_mutex;
     QFuture<void> m_search_future;
-    // The running open task. It captures `this`, so ~Model() must wait for it.
-    QFuture<void> m_open_future;
+    // The running open and password tasks; several when opens overlap. They
+    // capture `this`, so ~Model() must wait for them. GUI thread only.
+    std::vector<QFuture<void>> m_open_futures;
     QRegularExpression m_url_link_re;
     PendingOpen m_pending;
 
@@ -1274,6 +1278,11 @@ private:
     // through the m_fz_locks mutexes. m_render_pool does page renders and
     // m_aux_pool (one thread) does URL link detection.
     fz_locks_context m_fz_locks;
+    //
+    // m_base_ctx is the context the others are cloned from. MuPDF frees it too
+    // early unless it is dropped last, so it is never used directly, and
+    // whatever may outlive the Model with a clone shares ownership of it.
+    std::shared_ptr<fz_context> m_base_ctx;
     fz_context *m_ctx               = nullptr;
     fz_document *m_doc              = nullptr;
     pdf_document *m_pdf_doc         = nullptr;

@@ -293,9 +293,10 @@ Model::~Model() noexcept
 #ifndef NDEBUG
     PPRINT("Model destructor called");
 #endif
-    // The open task holds a raw `this` and posts back to it; it must be done
-    // before any member goes away.
-    m_open_future.waitForFinished();
+    // Open and password tasks hold a raw `this` and post back to it; they must
+    // all be done before any member goes away.
+    for (QFuture<void> &f : m_open_futures)
+        f.waitForFinished();
     m_outline_future.waitForFinished();
     cancelBackgroundWork();
 

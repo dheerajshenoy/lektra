@@ -918,15 +918,24 @@ Model::openAsync(const QString &filePath) noexcept
         return QtConcurrent::run([] {});
     }
 
-    // Kept so ~Model() can wait for it: the task captures `this`.
+    QFuture<void> future;
     if (m_filetype == FileType::DJVU)
-        m_open_future = openAsync_djvu(canonPath);
+        future = openAsync_djvu(canonPath);
     else if (m_is_image)
-        m_open_future = openAsync_image(canonPath);
+        future = openAsync_image(canonPath);
     else
-        m_open_future = openAsync_mupdf(canonPath);
+        future = openAsync_mupdf(canonPath);
 
-    return m_open_future;
+    trackOpen(future);
+    return future;
+}
+
+void
+Model::trackOpen(const QFuture<void> &future) noexcept
+{
+    std::erase_if(m_open_futures,
+                  [](const QFuture<void> &f) { return f.isFinished(); });
+    m_open_futures.push_back(future);
 }
 
 QFuture<void>
@@ -1270,11 +1279,16 @@ namespace
 // takes ownership with `taken` once it runs.
 struct OpenedDoc
 {
+    // Released after ctx, which is a clone of it (see Model::m_base_ctx)
+    std::shared_ptr<fz_context> base;
     fz_context *ctx;
     fz_document *doc;
     bool taken = false;
 
-    OpenedDoc(fz_context *c, fz_document *d) : ctx(c), doc(d) {}
+    OpenedDoc(std::shared_ptr<fz_context> b, fz_context *c, fz_document *d)
+        : base(std::move(b)), ctx(c), doc(d)
+    {
+    }
     OpenedDoc(const OpenedDoc &)            = delete;
     OpenedDoc &operator=(const OpenedDoc &) = delete;
 
@@ -1393,7 +1407,7 @@ Model::openAsync_mupdf(const QString &canonPath) noexcept
         if (needs_password)
         {
             g.committed = true;
-            auto owned  = std::make_shared<OpenedDoc>(bg_ctx, doc);
+            auto owned = std::make_shared<OpenedDoc>(m_base_ctx, bg_ctx, doc);
             QMetaObject::invokeMethod(this, [this, owned]
             {
                 owned->taken = true;
@@ -1436,7 +1450,7 @@ Model::submitPassword(const QString &password) noexcept
     if (!ctx || !doc)
         return QtConcurrent::run([] {});
 
-    return QtConcurrent::run([this, password, ctx, doc]
+    QFuture<void> future = QtConcurrent::run([this, password, ctx, doc]
     {
         const std::string passwordStr = password.toStdString();
         bool accepted                 = false;
@@ -1464,10 +1478,12 @@ Model::submitPassword(const QString &password) noexcept
         if (!accepted)
         {
             // Wrong password — put it back so the user can retry
-            QMetaObject::invokeMethod(this, [this, ctx, doc]
+            auto owned = std::make_shared<OpenedDoc>(m_base_ctx, ctx, doc);
+            QMetaObject::invokeMethod(this, [this, owned]
             {
+                owned->taken = true;
                 clearPending();
-                m_pending = {ctx, doc};
+                m_pending = {owned->ctx, owned->doc};
                 emit wrongPassword();
             }, Qt::QueuedConnection);
             return;
@@ -1482,6 +1498,9 @@ Model::submitPassword(const QString &password) noexcept
 
         _continueOpen(ctx, doc);
     });
+
+    trackOpen(future);
+    return future;
 }
 
 void
@@ -1523,7 +1542,7 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc) noexcept
         return;
     }
 
-    auto owned = std::make_shared<OpenedDoc>(ctx, doc);
+    auto owned = std::make_shared<OpenedDoc>(m_base_ctx, ctx, doc);
     QMetaObject::invokeMethod(this, [this, owned, page_count, w, h]
     {
         owned->taken     = true;

@@ -349,7 +349,9 @@ Model::initMuPDF() noexcept
     m_fz_locks.unlock = mupdf_unlock_mutex;
     const size_t storeBytes
         = static_cast<size_t>(m_config.behavior.mupdf_store_size) << 20;
-    m_ctx = fz_new_context(nullptr, &m_fz_locks, storeBytes);
+    m_base_ctx.reset(fz_new_context(nullptr, &m_fz_locks, storeBytes),
+                     [](fz_context *ctx) { fz_drop_context(ctx); });
+    m_ctx = fz_clone_context(m_base_ctx.get());
     fz_register_document_handlers(m_ctx);
     fz_install_load_system_font_funcs(m_ctx, load_system_font, nullptr,
                                       nullptr);

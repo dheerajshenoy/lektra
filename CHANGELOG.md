@@ -25,6 +25,8 @@
 - Fix a crash when a document is closed or reloaded while the comment or highlight picker is still loading
 - Fix a possible crash when opening another file while one is still loading
 - Fix a crash or freeze when a document is closed, reloaded or replaced just as a page starts rendering
+- Fix a possible crash when a tab is closed while a file is still opening or its password is being checked
+- Fix a use of freed memory every time a tab or split with a document is closed, which could crash
 - Fix crashes when a document is closed or reloaded while grep or URL detection is still running, and missing results when it is reloaded during a grep or search
 - Fix a crash when searching, or changing a display setting, while URL detection, grep or a text selection is reading a page
 - Fix missing text and freezes when page text is copied or read from Lua while pages are being drawn
