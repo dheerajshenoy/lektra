@@ -145,6 +145,7 @@ DocumentView::openAsync(const QString &filePath) noexcept
 void
 DocumentView::handleOpenFileFailed() noexcept
 {
+    m_pending_page = -1;
     m_spinner->stop();
     m_spinner->hide();
     m_gview->forceHideScrollbars();
@@ -1348,6 +1349,12 @@ DocumentView::tryReloadLater(int attempt) noexcept
 void
 DocumentView::handle_password_required() noexcept
 {
+    // The first open attempt ended without a document, which is not a failure:
+    // the open goes on in submitPassword().
+    m_open_future_watcher.disconnect(this);
+    m_spinner->stop();
+    m_spinner->hide();
+
     bool ok                = false;
     const QString password = QInputDialog::getText(
         this, tr("Password Required"), tr("Enter password:"),
@@ -1356,12 +1363,19 @@ DocumentView::handle_password_required() noexcept
     if (!ok)
     {
         // user cancelled → abort open cleanly
+        m_pending_page = -1;
         m_model->cancelOpen();
         CloseFile();
         return;
     }
 
     // fire-and-forget; result comes via signals
+    connect(m_model, &Model::openFileFinished, this,
+            &DocumentView::handleOpenFileFinished,
+            static_cast<Qt::ConnectionType>(Qt::UniqueConnection
+                                            | Qt::SingleShotConnection));
+    m_spinner->start();
+    m_spinner->show();
     m_model->submitPassword(password);
 }
 
