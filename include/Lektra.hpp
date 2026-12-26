@@ -557,6 +557,7 @@ private:
     void searchFromHere(const QString &term = {},
                         bool use_regex      = false) noexcept;
     void searchCancel() noexcept;
+    QJsonArray sessionToJson() const noexcept;
     void writeSessionToFile() noexcept;
 
     // private helpers

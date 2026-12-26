@@ -295,40 +295,32 @@ Lektra::SaveSession() noexcept
             return;
         }
 
-        if (m_session_name != sessionName)
+        // Ask before replacing another session; saving the current one again
+        // needs no question
+        if (sessionName != m_session_name
+            && existingSessions.contains(sessionName))
         {
-            // Ask for overwrite if session with same name exists
-            if (existingSessions.contains(sessionName))
-            {
-                auto choice = QMessageBox::warning(
-                    this, tr("Overwrite Session"),
-                    tr("Session named \"%1\" already exists. Do you "
-                       "want to "
-                       "overwrite it?")
-                        .arg(sessionName),
-                    QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+            const auto choice = QMessageBox::warning(
+                this, tr("Overwrite Session"),
+                tr("Session named \"%1\" already exists. Do you "
+                   "want to "
+                   "overwrite it?")
+                    .arg(sessionName),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
 
-                if (choice == QMessageBox::No)
-                    continue;
-                if (choice == QMessageBox::Yes)
-                {
-                    setSessionName(sessionName);
-                    break;
-                }
-            }
-            else
-            {
-                setSessionName(sessionName);
-                break;
-            }
+            if (choice != QMessageBox::Yes)
+                continue;
         }
+
+        setSessionName(sessionName);
+        break;
     }
     // Save the session now
     writeSessionToFile();
 }
 
-void
-Lektra::writeSessionToFile() noexcept
+QJsonArray
+Lektra::sessionToJson() const noexcept
 {
     QJsonArray sessionArray;
 
@@ -343,15 +335,22 @@ Lektra::writeSessionToFile() noexcept
         sessionArray.append(tabEntry);
     }
 
+    return sessionArray;
+}
+
+void
+Lektra::writeSessionToFile() noexcept
+{
     const QString sessionFileName
         = m_session_dir.filePath(m_session_name + ".json");
-    if (!writeSessionJson(sessionFileName, sessionArray))
+    if (!writeSessionJson(sessionFileName, sessionToJson()))
         QMessageBox::critical(
             this, tr("Save Session"),
             tr("Could not save session: %1").arg(m_session_name));
 }
 
-// Saves the current session under new name
+// Saves the open tabs as a session under a new name. The current session stays
+// the current one.
 void
 Lektra::SaveAsSession(const QString &sessionPath) noexcept
 {
@@ -364,33 +363,33 @@ Lektra::SaveAsSession(const QString &sessionPath) noexcept
         return;
     }
 
-    QStringList existingSessions = getSessionFiles();
-
+    // The dialog asks before an existing file is replaced
     QString selectedPath = QFileDialog::getSaveFileName(
         this, tr("Save As Session"), m_session_dir.absolutePath(),
-        tr("Lektra session files") + " " + "(*.json);" + tr("All Files") + " "
+        tr("Lektra session files") + " " + "(*.json);;" + tr("All Files") + " "
             + "(*.*)");
 
     if (selectedPath.isEmpty())
         return;
 
-    if (QFile::exists(selectedPath))
+    // Only *.json files are listed as sessions
+    if (QFileInfo(selectedPath).suffix().isEmpty())
     {
-        auto choice = QMessageBox::warning(
-            this, tr("Overwrite Session"),
-            tr("Session named \"%1\" already exists. Do you want to "
-               "overwrite it?")
-                .arg(QFileInfo(selectedPath).fileName()),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        selectedPath += ".json";
 
-        if (choice != QMessageBox::Yes)
+        // Not the name the dialog asked about
+        if (QFile::exists(selectedPath)
+            && QMessageBox::warning(
+                   this, tr("Overwrite Session"),
+                   tr("Session named \"%1\" already exists. Do you want to "
+                      "overwrite it?")
+                       .arg(QFileInfo(selectedPath).fileName()),
+                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+                   != QMessageBox::Yes)
             return;
     }
 
-    // Save the session
-    QString currentSessionPath
-        = m_session_dir.filePath(m_session_name + ".json");
-    if (!QFile::copy(currentSessionPath, selectedPath))
+    if (!writeSessionJson(selectedPath, sessionToJson()))
     {
         QMessageBox::critical(this, tr("Save As Session"),
                               tr("Failed to save session."));

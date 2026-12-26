@@ -39,6 +39,8 @@
 - Fix edits made right after a save being lost
 - Fix pages and new annotations no longer being drawn after a save with `behavior.auto_reload = false`, after a failed save and after applying redactions
 - Fix the reload command doing nothing
+- Fix "Save As Session" failing when an existing file is replaced. It now saves the tabs that are open instead of the last saved ones, and adds `.json` to the name when it is missing
+- Fix the save session dialog opening again and again when the current session is saved under its own name
 - Fix crashes when a document is closed or reloaded while grep or URL detection is still running, and missing results when it is reloaded during a grep or search
 - Fix a crash when searching, or changing a display setting, while URL detection, grep or a text selection is reading a page
 - Fix missing text and freezes when page text is copied or read from Lua while pages are being drawn
