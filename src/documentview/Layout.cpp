@@ -486,8 +486,17 @@ DocumentView::setZoomAnchored(double factor, QPointF anchorScenePos) noexcept
              << "anchored at" << anchorScenePos;
 #endif
 
+    // The wheel and pinch gestures pass whatever they arrive at.
+    const double requested = factor;
+    factor = std::clamp(factor, MIN_ZOOM_FACTOR, MAX_ZOOM_FACTOR);
+
     if (m_model->isImage())
     {
+        // Already at the limit. An unchanged zoom within the limits still goes
+        // on: after a resize the image has to be positioned again.
+        if (factor != requested && qFuzzyCompare(factor, m_current_zoom))
+            return;
+
         GraphicsImageItem *imageItem = m_page_items_hash.value(0, nullptr);
         if (!imageItem)
             return;
@@ -547,8 +556,6 @@ DocumentView::setZoomAnchored(double factor, QPointF anchorScenePos) noexcept
 #endif
         return;
     }
-
-    factor = std::clamp(factor, MIN_ZOOM_FACTOR, MAX_ZOOM_FACTOR);
 
     if (qFuzzyCompare(factor, m_current_zoom))
         return;
