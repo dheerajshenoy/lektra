@@ -1630,6 +1630,9 @@ DocumentView::clearDocumentItems() noexcept
     m_search_items.clear();
     cancelAllRenders();
     cancelBackdrops();
+    cancelMinimapPicture();
+    m_minimap_whole = {};
+    m_minimap_whole_key.clear();
     m_page_revisions.clear();
     m_placeholder_pages.clear();
     m_preload_pages.clear();
@@ -2168,6 +2171,7 @@ DocumentView::stopPendingRenders() noexcept
 {
     cancelAllRenders();
     cancelBackdrops();
+    cancelMinimapPicture();
 
     if (m_model)
     {

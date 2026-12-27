@@ -1470,29 +1470,24 @@ DocumentView::updateMinimap() noexcept
     QImage whole;
     if (!m_model->isImage() && m_config.minimap.render_page)
     {
-        const qreal dpr  = m_gview->devicePixelRatioF();
-        const QSizeF pts = m_model->pageSizePts(pageIndex);
+        const qreal dpr = m_gview->devicePixelRatioF();
         const QString key
-            = QStringLiteral("%1|%2|%3|%4|%5|%6|%7")
-                  .arg(pageIndex)
-                  .arg(m_model->rotation())
-                  .arg(m_model->invertColor())
-                  .arg(m_config.minimap.size)
-                  .arg(dpr)
-                  .arg(pts.width())
-                  .arg(pts.height());
+            = backdropKey(pageIndex)
+              + QStringLiteral("|%1|%2").arg(m_config.minimap.size).arg(dpr);
         if (key != m_minimap_whole_key)
         {
+            cancelMinimapPicture();
+            // A picture of older content does until the new one is there, but
+            // not one of another page or turned or coloured differently.
+            if (!m_minimap_whole_key.startsWith(backdropLook(pageIndex) + u'|'))
+                m_minimap_whole = {};
             m_minimap_whole_key = key;
-            m_minimap_whole     = {};
+
+            const QSizeF pts = m_model->pageSizePts(pageIndex);
             if (pts.width() > 0 && pts.height() > 0)
-            {
-                const double dpi
-                    = 72.0 * qMax(32, m_config.minimap.size) * dpr * 2
-                      / qMax(pts.width(), pts.height());
-                m_minimap_whole = m_model->renderPtsRegion(
-                    pageIndex, QRectF(QPointF(0, 0), pts), float(dpi));
-            }
+                requestMinimapPicture(
+                    pageIndex, 72.0 * qMax(32, m_config.minimap.size) * dpr * 2
+                                   / qMax(pts.width(), pts.height()));
         }
         whole = m_minimap_whole;
     }
@@ -1511,6 +1506,39 @@ DocumentView::updateMinimap() noexcept
     m_minimap->reposition();
     m_minimap->show();
     m_minimap->raise();
+}
+
+// Draws the minimap's picture of a page in the background and shows it.
+void
+DocumentView::requestMinimapPicture(int pageno, double dpi) noexcept
+{
+    const auto cancel = std::make_shared<RenderCancel>();
+    m_minimap_cancel  = cancel;
+
+    auto *watcher = new QFutureWatcher<QImage>(this);
+    connect(watcher, &QFutureWatcher<QImage>::finished, this,
+            [this, watcher, cancel]()
+    {
+        watcher->deleteLater();
+        if (cancel->cancelled())
+            return;
+        m_minimap_cancel.reset();
+        m_minimap_whole = watcher->result();
+        updateMinimap();
+    });
+    watcher->setFuture(m_model->renderPtsRegionAsync(
+        pageno, QRectF(QPointF(0, 0), m_model->pageSizePts(pageno)),
+        float(dpi), cancel));
+}
+
+void
+DocumentView::cancelMinimapPicture() noexcept
+{
+    if (!m_minimap_cancel)
+        return;
+    m_minimap_cancel->cancel();
+    m_minimap_cancel.reset();
+    m_minimap_whole_key.clear(); // ask again when it is needed
 }
 
 // Returns the current location in the document that the user is viewing

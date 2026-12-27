@@ -1127,8 +1127,12 @@ private:
     bool m_minimap_dragging = false;
     // The whole page, rendered small, for when the page item only holds the
     // part near the view; `m_minimap_whole_key` says what it was rendered for.
+    // It is drawn in the background: m_minimap_cancel is set meanwhile.
     QImage m_minimap_whole;
     QString m_minimap_whole_key;
+    std::shared_ptr<RenderCancel> m_minimap_cancel;
+    void requestMinimapPicture(int pageno, double dpi) noexcept;
+    void cancelMinimapPicture() noexcept;
     FitMode m_fit_mode           = FitMode::COUNT;
     int m_pageno                 = -1;
     int m_spacing                = 10;
