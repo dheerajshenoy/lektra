@@ -1053,7 +1053,9 @@ private:
         fz_display_list *display_list = nullptr;
         fz_rect bounds;
 
-        QImage cached_image; // for DJVU
+        QImage cached_image;    // for DJVU, drawn for the two values below
+        double image_dpi   = 0; // RenderJob::zoom
+        int image_rotation = 0;
         PageDimension dimension;
         // Shared and immutable once built, so a render takes them under the
         // cache lock by copying a pointer, not the vectors. Null when the page
@@ -1132,7 +1134,7 @@ private:
     [[nodiscard]] std::pair<fz_matrix, fz_matrix>
     buildPageTransforms(int pageno) const noexcept;
     void buildPageCache(int pageno, fz_cookie *cookie = nullptr) noexcept;
-    void buildPageCache_djvu(int pageno) noexcept;
+    QImage djvuPageImage(const RenderJob &job) noexcept;
     [[nodiscard]] int addRectAnnotation(const int pageno, const fz_rect &rect,
                                         const QString &content = {}) noexcept;
     // A mark for the area to redact; nothing is removed until applyRedactions

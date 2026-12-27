@@ -404,19 +404,42 @@ Model::ensurePageCached(int pageno, fz_cookie *cookie) noexcept
     buildPageCache(pageno, cookie);
 }
 
-void
-Model::buildPageCache_djvu(int pageno) noexcept
+// The page as drawn for `job`, from the cache or drawn and added to it. Takes
+// the scale and rotation from the job: the view may have changed since.
+QImage
+Model::djvuPageImage(const RenderJob &job) noexcept
 {
+    const int pageno     = job.pageno;
+    const int rotation   = ((job.rotation % 360) + 360) % 360;
+    const auto findImage = [&]() -> QImage
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
+        const PageCacheEntry *entry = m_page_lru_cache.get(pageno);
+        // The cache may hold a picture of another zoom or rotation, stored by
+        // a render that was still running when the view changed.
+        if (entry && entry->image_dpi == job.zoom
+            && entry->image_rotation == rotation)
+            return entry->cached_image;
+        return {};
+    };
+
+    if (QImage image = findImage(); !image.isNull())
+        return image;
+
     auto &djvu = DjVuLib::get();
     if (!djvu.ok || !m_ddjvu_doc || m_ddjvu_ctx == nullptr)
-        return;
+        return {};
 
     // DjVuLibre is NOT thread-safe for the same context — serialize
     std::lock_guard<std::mutex> lock(m_doc_mutex);
 
+    // Another render may have drawn it while this one waited
+    if (QImage image = findImage(); !image.isNull())
+        return image;
+
     void *page = djvu.page_create(m_ddjvu_doc, pageno);
     if (!page)
-        return;
+        return {};
 
     // Pump until page is ready (DDJVU_JOB_OK = 2)
     DjVuMsg *msg;
@@ -426,7 +449,7 @@ Model::buildPageCache_djvu(int pageno) noexcept
         if (!msg || msg->m_any.tag == DJVU_MSG_ERROR)
         {
             djvu.job_release(page);
-            return;
+            return {};
         }
         djvu.msg_pop(m_ddjvu_ctx);
     }
@@ -434,12 +457,12 @@ Model::buildPageCache_djvu(int pageno) noexcept
     if (djvu.job_status(djvu.page_job(page)) != DJVU_JOB_OK)
     {
         djvu.job_release(page);
-        return;
+        return {};
     }
 
     const int djvu_rot = [&]() -> int
     {
-        switch (((static_cast<int>(m_rotation) % 360) + 360) % 360)
+        switch (rotation)
         {
             case 90:
                 return DJVU_ROTATE_90;
@@ -461,7 +484,7 @@ Model::buildPageCache_djvu(int pageno) noexcept
     if (native_dpi <= 0 || orig_pw_px <= 0 || orig_ph_px <= 0)
     {
         djvu.job_release(page);
-        return;
+        return {};
     }
 
     const float w_pts = static_cast<float>(orig_pw_px) / native_dpi * 72.0f;
@@ -481,11 +504,11 @@ Model::buildPageCache_djvu(int pageno) noexcept
     if (pw_px <= 0 || ph_px <= 0)
     {
         djvu.job_release(page);
-        return;
+        return {};
     }
 
-    // Render at m_zoom * m_dpi — same scale logic as the MuPDF path
-    const float render_dpi = m_zoom * m_dpi * m_dpr;
+    // job.zoom is zoom * dpi * dpr — same scale logic as the MuPDF path
+    const float render_dpi = static_cast<float>(job.zoom);
     const float scale      = render_dpi / native_dpi;
 
     // Clamp pixel dimensions to keep the render buffer bounded. 32k×32k×4B
@@ -499,7 +522,7 @@ Model::buildPageCache_djvu(int pageno) noexcept
         || rh_raw > MAX_RENDER_PX)
     {
         djvu.job_release(page);
-        return;
+        return {};
     }
     const int rw = rw_raw;
     const int rh = rh_raw;
@@ -516,7 +539,7 @@ Model::buildPageCache_djvu(int pageno) noexcept
         || buf_bytes64 > static_cast<qint64>(std::numeric_limits<int>::max()))
     {
         djvu.job_release(page);
-        return;
+        return {};
     }
     QByteArray buf(static_cast<int>(buf_bytes64), 0);
 
@@ -534,7 +557,7 @@ Model::buildPageCache_djvu(int pageno) noexcept
     djvu.job_release(page);
 
     if (!render_ok)
-        return;
+        return {};
 
     QImage image(reinterpret_cast<const uchar *>(buf.constData()), rw, rh,
                  stride, QImage::Format_RGB32);
@@ -559,23 +582,24 @@ Model::buildPageCache_djvu(int pageno) noexcept
 
     image.setDotsPerMeterX(static_cast<int>(render_dpi * 1000.0 / 25.4));
     image.setDotsPerMeterY(static_cast<int>(render_dpi * 1000.0 / 25.4));
-    image.setDevicePixelRatio(m_dpr);
+    image.setDevicePixelRatio(job.dpr);
 
     // DjVu has no PDF links or annotations — build a minimal cache entry
     // with the pre-rendered image stored as a display-list substitute.
-    // We abuse PageCacheEntry by storing the image directly and handling
-    // it in renderPageWithExtrasAsync.
+    // We abuse PageCacheEntry by storing the image directly.
     PageCacheEntry entry;
-    entry.pageno       = pageno;
-    entry.bounds       = {0, 0, w_pts, h_pts};
-    entry.display_list = nullptr;
-    entry.cached_image = std::move(image);
+    entry.pageno         = pageno;
+    entry.bounds         = {0, 0, w_pts, h_pts};
+    entry.display_list   = nullptr;
+    entry.cached_image   = image;
+    entry.image_dpi      = job.zoom;
+    entry.image_rotation = rotation;
 
     {
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
-        if (!m_page_lru_cache.has(pageno))
-            m_page_lru_cache.put(pageno, std::move(entry));
+        m_page_lru_cache.put(pageno, std::move(entry)); // replaces an old one
     }
+    return image;
 }
 
 void
@@ -585,10 +609,7 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
         return;
 
     if (m_filetype == FileType::DJVU)
-    {
-        buildPageCache_djvu(pageno);
-        return;
-    }
+        return; // drawn for a render job, see djvuPageImage()
 
     PageCacheEntry entry;
     std::vector<CachedLink> links;

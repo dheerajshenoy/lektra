@@ -768,7 +768,10 @@ Model::requestPageRender(const RenderJob &job,
         if (aborted())
             return {};
 
-        ensurePageCached(job.pageno, cancel ? &cancel->cookie : nullptr);
+        if (m_filetype == FileType::DJVU)
+            djvuPageImage(job); // draws the page into the cache
+        else
+            ensurePageCached(job.pageno, cancel ? &cancel->cookie : nullptr);
         const double cachedAt = rtrace::nowMs();
         if (aborted())
             return {};
@@ -816,15 +819,12 @@ Model::renderPageWithExtrasAsync(
 
     if (m_filetype == FileType::DJVU)
     {
-        std::lock_guard<std::recursive_mutex> cache_lock(m_page_cache_mutex);
-        const PageCacheEntry *entry = m_page_lru_cache.get(job.pageno);
-        if (!entry || entry->cached_image.isNull())
+        QImage image = djvuPageImage(job);
+        if (image.isNull())
         {
-            qWarning() << "DjVu page not cached:" << job.pageno;
+            qWarning() << "DjVu page could not be drawn:" << job.pageno;
             return result;
         }
-
-        QImage image = entry->cached_image;
 
         if (job.invert_color)
             image.invertPixels();
