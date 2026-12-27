@@ -62,6 +62,7 @@
 - Fix blank pages with `behavior.cache_pages = 0`; at least one page is now kept
 - Lua: `view:extract_text()` and `view:page_text()` no longer treat `formatted` the wrong way round. Without it they now return plain text on one line, as documented; scripts that need the line breaks have to pass `true`
 - "Copy Unformatted Text" now joins words split by a hyphen at the end of a line
+- Fix pages staying turned or mirrored the wrong way when they are rotated or flipped while being drawn
 - DjVu: fix pages staying at the wrong size, and blurry, after zooming while they are being drawn
 - Fix wrong characters in the document properties and signature details of PDFs that store accented text in PDF's own encoding
 - Plain search now finds characters such as emoji and mathematical letters (`𝐀`); before, only regex search did

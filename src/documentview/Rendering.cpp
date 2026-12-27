@@ -806,12 +806,16 @@ DocumentView::startNextRenderJob() noexcept
             else
                 view->m_aa_refine_timer->start();
 
-            // Discard renders from a previous zoom level. The page was still
-            // marked pending while this ran, so a re-request made meanwhile
-            // was skipped: ask again.
-            if (!qFuzzyCompare(dispatchZoom, view->m_current_zoom))
+            // Discard renders from a previous zoom level, rotation or flip.
+            // The page was still marked pending while this ran, so a
+            // re-request made meanwhile was skipped: ask again.
+            const Model *model = view->m_model;
+            if (!qFuzzyCompare(dispatchZoom, view->m_current_zoom)
+                || dispatchKey.rotation != model->rotation()
+                || dispatchKey.flip_h != model->isFlippedH()
+                || dispatchKey.flip_v != model->isFlippedV())
             {
-                view->traceRenderResult(pageno, "stale_zoom", cbStart, result);
+                view->traceRenderResult(pageno, "stale_view", cbStart, result);
                 view->m_scroll_page_update_timer->start();
                 view->startNextRenderJob();
                 return;
