@@ -752,25 +752,13 @@ open_document_any(fz_context *ctx, const char *path)
 namespace
 {
 
-// Reads dict[key] as a PDF text string, decoding the UTF-16BE-with-BOM form
-// PDF text strings may use (same handling as the Info dict values above).
+// Reads dict[key] as a PDF text string (PDFDocEncoding, UTF-16 or UTF-8).
 // Returns an empty string for a missing/non-string value.
 QString
 pdfStringValue(fz_context *ctx, pdf_obj *dict, pdf_obj *key) noexcept
 {
-    pdf_obj *val = pdf_dict_get(ctx, dict, key);
-    if (!val || !pdf_is_string(ctx, val))
-        return {};
-
-    const char *s  = pdf_to_str_buf(ctx, val);
-    const int slen = pdf_to_str_len(ctx, val);
-
-    if (slen >= 2 && (quint8)s[0] == 0xFE && (quint8)s[1] == 0xFF)
-    {
-        QStringDecoder decoder(QStringDecoder::Utf16BE);
-        return decoder(QByteArray(s + 2, slen - 2));
-    }
-    return QString::fromUtf8(s, slen);
+    return QString::fromUtf8(
+        pdf_to_text_string(ctx, pdf_dict_get(ctx, dict, key)));
 }
 } // namespace
 
@@ -2119,21 +2107,7 @@ Model::populatePDFProperties(
                 QString val;
 
                 if (pdf_is_string(m_ctx, valObj))
-                {
-                    const char *s = pdf_to_str_buf(m_ctx, valObj);
-                    int slen      = pdf_to_str_len(m_ctx, valObj);
-
-                    if (slen >= 2 && (quint8)s[0] == 0xFE
-                        && (quint8)s[1] == 0xFF)
-                    {
-                        QStringDecoder decoder(QStringDecoder::Utf16BE);
-                        val = decoder(QByteArray(s + 2, slen - 2));
-                    }
-                    else
-                    {
-                        val = QString::fromUtf8(s, slen);
-                    }
-                }
+                    val = pdfStringValue(m_ctx, info, keyObj);
                 else if (pdf_is_int(m_ctx, valObj))
                     val = QString::number(pdf_to_int(m_ctx, valObj));
                 else if (pdf_is_bool(m_ctx, valObj))
