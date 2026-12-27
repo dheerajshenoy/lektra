@@ -81,7 +81,7 @@ needed to follow it, so it can be stored and passed to `view:follow_link()`, `vi
 | `view:file_path()` | `string` | Path of the open document. |
 | `view:file_type()` | `string` | File type string (`"pdf"`, `"epub"`, …). |
 | `view:open(path)` | — | Open a file in this view. |
-| `view:close()` | — | Close the document in this view. |
+| `view:close()` | — | Close the document in this view (asks about unsaved changes). The empty view stays. |
 | `view:reload()` | — | Reload the file from disk. |
 | `view:save()` | — | Save the document. |
 | `view:save_as()` | — | *(Not yet implemented — raises an error.)* |

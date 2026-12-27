@@ -480,8 +480,11 @@ optString(lua_State *L, int opts, const char *key)
 static const luaL_Reg DocumentViewMethods[] = {
     VIEW_METHOD("close",
                 {
-                    if (*view)
-                        (*view)->close();
+                    auto *lektra
+                        = *view ? qobject_cast<Lektra *>((*view)->window())
+                                : nullptr;
+                    if (lektra)
+                        lektra->CloseFile((*view)->id());
                     return 0;
                 }),
 

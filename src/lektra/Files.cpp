@@ -886,6 +886,25 @@ void
 Lektra::CloseFile(DocumentView::Id doc_id) noexcept
 {
     DocumentView *view = doc_id == -1 ? m_doc : get_view_by_id(doc_id);
-    if (view && confirmClose({view}, false))
-        view->CloseFile();
+    if (!view || !confirmClose({view}, false))
+        return;
+
+    view->CloseFile();
+
+    // The view stays, without a document
+    DocumentContainer *container = view->container();
+    if (container && container->view() == view)
+    {
+        const int tabIndex = m_tab_widget->indexOf(container);
+        if (tabIndex != -1)
+            m_tab_widget->tabBar()->setTabText(tabIndex, tr("No file"));
+    }
+    if (m_doc == view)
+    {
+        if (m_outline_picker)
+            m_outline_picker->clearOutline();
+        updateUiEnabledState();
+        updatePageNavigationActions();
+        updateStatusbar();
+    }
 }

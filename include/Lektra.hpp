@@ -241,6 +241,7 @@ public:
     void SaveFile(const QString &filename = {}) noexcept;
     void SaveAsFile(const QString &filename = {}) noexcept;
     void CloseFile(const QString &filename = {}) noexcept;
+    // Closes the document (asking about unsaved changes) but keeps its view.
     void CloseFile(DocumentView::Id doc_id) noexcept;
     void Fit_width() noexcept;
     void Fit_height() noexcept;

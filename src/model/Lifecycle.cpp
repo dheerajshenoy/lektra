@@ -1573,6 +1573,7 @@ Model::close() noexcept
     // on the same Model isn't stuck in cancelled state.
     waitForPendingRenders();
     m_render_cancelled.store(false, std::memory_order_release);
+    m_page_count = 0;
 
     if (m_filetype == FileType::DJVU)
     {

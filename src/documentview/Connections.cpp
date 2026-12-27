@@ -995,6 +995,8 @@ DocumentView::CloseFile() noexcept
     // Disconnect watcher before cancelling to prevent handleOpenFileFinished
     // firing for the old future
     m_open_future_watcher.cancel();
+    m_spinner->stop(); // it may still have been loading
+    m_spinner->hide();
 
     // A reload still waiting for the old file must not hit the next one
     m_reload_pending = false;

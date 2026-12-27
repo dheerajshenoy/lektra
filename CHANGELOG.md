@@ -71,6 +71,7 @@
 - Fix files and commands sent to a running instance sometimes getting lost, mostly with long file lists; if they cannot be sent, Lektra now prints an error and exits with status 1
 - Windows: `--help`, `--version`, `--list-commands` and argument errors now print to the terminal
 - Lua: `view:set_rotation()` now turns the pages at once instead of at the next redraw, and raises an error for angles that are not a multiple of 90
+- Lua: `view:close()` now closes the document, asking about unsaved changes first; before, it only hid the view
 - Fix stutter when scrolling to a slow page while zoomed in: the preview shown around the sharp part is now drawn in the background
 - Fix the preview of a zoomed page still showing the page as it was before an annotation was added, changed or removed
 - Fix blurry text appearing while scrolling quickly: pages are now rendered in full up to a much larger size, and the preview shown while a zoomed page sharpens is clearer

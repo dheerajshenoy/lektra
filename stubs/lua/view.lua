@@ -97,7 +97,7 @@ function View:pageno() end
 ---@param opts? OpenFileOptions Optional parameters for opening the document (e.g., { fit = "width", zoom = 1.5 }).
 function View:open(file, opts) end
 
----Close the document.
+---Closes the document, after asking about unsaved changes. The view itself stays, empty; use `Container:close_view()` or `Tab:close()` to remove it.
 function View:close() end
 
 ---Goes to the specified page number.
