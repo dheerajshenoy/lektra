@@ -57,6 +57,8 @@
 - Undoing the deletion of a rectangle, ellipse, polygon or note now restores its own colour and opacity, not the configured ones
 - Fix wrong colours, and a possible crash, with annotations whose colour is stored as gray or CMYK
 - Fit width, fit height and fit window no longer scroll the page; the view stays where you were
+- Search no longer misses hits when `behavior.text_cache_size` is small, or when pages are drawn during the search
+- Plain search now finds characters such as emoji and mathematical letters (`𝐀`); before, only regex search did
 - Fix the view drifting to one side with every zoom step; the point under the cursor now stays in place
 - Zooming an image with the mouse wheel or a pinch now stops at the zoom limits (1% to 10,000%), as it does for other documents
 - Fix files and commands sent to a running instance sometimes getting lost, mostly with long file lists; if they cannot be sent, Lektra now prints an error and exits with status 1

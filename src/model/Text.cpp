@@ -695,24 +695,27 @@ Model::search(const QString &term, bool caseSensitive, int pageFrom,
         {
             const int batch_end = std::min(batch_start + BATCH, stop_at);
 
-            std::set<int> batchPages;
+            // Hand the text to the workers instead of letting them look it up
+            // in the text cache, where it may be gone again by then.
+            QList<PageText> batchList;
+            batchList.reserve(batch_end - batch_start);
             for (int p = batch_start; p < batch_end; ++p)
-                batchPages.insert(p);
+            {
+                if (m_search_cancelled.load())
+                    return;
+                batchList.push_back({p, textCharsForPage(p)});
+            }
 
-            buildTextCacheForPages(batchPages);
-
-            if (m_search_cancelled.load())
-                return;
-
-            QList<int> batchList(batchPages.begin(), batchPages.end());
             auto future
                 = QtConcurrent::mapped(batchList, [this, use_regex, re, term,
-                                                   caseSensitive](int pageno)
+                                                   caseSensitive](
+                                                      const PageText &page)
             {
                 if (m_search_cancelled.load())
                     return std::vector<SearchHit>{};
-                return use_regex ? searchHelperRegex(pageno, re)
-                                 : searchHelper(pageno, term, caseSensitive);
+                return use_regex ? searchHelperRegex(page.pageno, page.chars, re)
+                                 : searchHelper(page.pageno, page.chars, term,
+                                                caseSensitive);
             });
 
             // The pages are searched in the same pool that runs this task. Give
@@ -733,7 +736,7 @@ Model::search(const QString &term, bool caseSensitive, int pageFrom,
                 if (!hits.empty())
                 {
                     total += static_cast<int>(hits.size());
-                    batchResults[batchList[i]] = std::move(hits);
+                    batchResults[batchList[i].pageno] = std::move(hits);
                 }
             }
 
@@ -775,7 +778,8 @@ Model::searchInPage(const int pageno, const QString &term,
             return;
         }
 
-        auto hits = searchHelper(pageno, term, caseSensitive);
+        auto hits = searchHelper(pageno, textCharsForPage(pageno), term,
+                                 caseSensitive);
         if (promise.isCanceled())
             return;
         if (!hits.empty())
@@ -788,36 +792,21 @@ Model::searchInPage(const int pageno, const QString &term,
 }
 
 std::vector<Model::SearchHit>
-Model::searchHelper(int pageno, const QString &term,
-                    bool caseSensitive) noexcept
+Model::searchHelper(int pageno, const std::vector<CachedTextChar> &text,
+                    const QString &term, bool caseSensitive) noexcept
 {
     std::vector<SearchHit> results;
     if (term.isEmpty())
         return results;
 
-    std::vector<CachedTextChar> text;
+    // The page has whole characters, not UTF-16 halves
+    const QList<uint> pattern = term.toUcs4();
 
-    {
-        std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
-
-        auto chars = m_text_cache.find(pageno);
-        if (!chars)
-            return results;
-
-        text = chars->chars;
-    }
-
-    const int n = text.size();
-    const int m = term.size();
+    const int n = static_cast<int>(text.size());
+    const int m = static_cast<int>(pattern.size());
 
     if (n < m)
         return results;
-
-    // Convert search term once
-    std::vector<uint32_t> pattern;
-    pattern.reserve(m);
-    for (QChar c : term)
-        pattern.push_back(c.unicode());
 
     for (int i = 0; i <= n - m; ++i)
     {
@@ -855,20 +844,10 @@ Model::searchHelper(int pageno, const QString &term,
 }
 
 std::vector<Model::SearchHit>
-Model::searchHelperRegex(int pageno, const QRegularExpression &re) noexcept
+Model::searchHelperRegex(int pageno, const std::vector<CachedTextChar> &text,
+                         const QRegularExpression &re) noexcept
 {
     std::vector<SearchHit> results;
-
-    std::vector<CachedTextChar> text;
-
-    {
-        std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
-        auto chars = m_text_cache.find(pageno);
-        if (!chars)
-            return results;
-
-        text = chars->chars;
-    }
 
     const int n = static_cast<int>(text.size());
 
@@ -954,17 +933,7 @@ Model::grep(const QString &pattern, bool caseSensitive,
         if (cancelled && cancelled())
             return hits;
 
-        buildTextCacheForPages({pageno});
-
-        std::vector<CachedTextChar> text;
-
-        {
-            std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
-            const auto *chars = m_text_cache.find(pageno);
-            if (!chars)
-                continue;
-            text = chars->chars;
-        }
+        const std::vector<CachedTextChar> text = textCharsForPage(pageno);
 
         // The cache puts a '\n' after every line of the page
         QString line;
@@ -1005,66 +974,6 @@ Model::grep(const QString &pattern, bool caseSensitive,
         }
     }
     return hits;
-}
-
-void
-Model::buildTextCacheForPages(const std::set<int> &pagenos) noexcept
-{
-    if (pagenos.empty())
-        return;
-
-    // TODO: Support text selection for DJVU
-
-    fz_context *ctx = cloneContext();
-    if (!ctx)
-        return;
-
-    for (int pageno : pagenos)
-    {
-        {
-            std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
-            if (m_text_cache.has(pageno))
-                continue;
-        }
-
-        fz_stext_page *stext = nullptr;
-        fz_var(stext);
-        fz_try(ctx)
-        {
-            stext = get_or_build_stext_page(ctx, pageno);
-
-            CachedTextPage cache{};
-            cache.chars.reserve(4096); // pre-reserve to reduce reallocations
-
-            for (fz_stext_block *b = stext->first_block; b; b = b->next)
-            {
-                if (b->type != FZ_STEXT_BLOCK_TEXT)
-                    continue;
-
-                for (fz_stext_line *l = b->u.t.first_line; l; l = l->next)
-                {
-                    for (fz_stext_char *c = l->first_char; c; c = c->next)
-                    {
-                        cache.chars.push_back(
-                            {static_cast<uint32_t>(c->c), c->quad});
-                    }
-
-                    // logical line break (prevents cross-line matches)
-                    cache.chars.push_back({'\n', {}});
-                }
-            }
-
-            std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
-            m_text_cache.put(pageno, std::move(cache));
-        }
-        fz_always(ctx)
-        {
-            fz_drop_stext_page(ctx, stext);
-        }
-        fz_catch(ctx) {}
-    }
-
-    fz_drop_context(ctx);
 }
 
 std::string
@@ -1324,11 +1233,59 @@ Model::hasTextLayer() noexcept
 std::vector<Model::CachedTextChar>
 Model::textCharsForPage(int pageno) noexcept
 {
-    buildTextCacheForPages({pageno});
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
+        if (const CachedTextPage *cached = m_text_cache.get(pageno))
+            return cached->chars;
+    }
 
-    std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
-    const CachedTextPage *cache = m_text_cache.find(pageno);
-    return cache ? cache->chars : std::vector<CachedTextChar>{};
+    // TODO: Support text selection for DJVU
+    fz_context *ctx = cloneContext();
+    if (!ctx)
+        return {};
+
+    CachedTextPage page;
+    bool failed          = false;
+    fz_stext_page *stext = nullptr;
+    fz_var(stext);
+    fz_try(ctx)
+    {
+        stext = get_or_build_stext_page(ctx, pageno);
+    }
+    fz_catch(ctx)
+    {
+        failed = true;
+    }
+
+    if (!failed && stext)
+    {
+        page.chars.reserve(4096); // pre-reserve to reduce reallocations
+
+        for (fz_stext_block *b = stext->first_block; b; b = b->next)
+        {
+            if (b->type != FZ_STEXT_BLOCK_TEXT)
+                continue;
+
+            for (fz_stext_line *l = b->u.t.first_line; l; l = l->next)
+            {
+                for (fz_stext_char *c = l->first_char; c; c = c->next)
+                    page.chars.push_back(
+                        {static_cast<uint32_t>(c->c), c->quad});
+
+                // logical line break (prevents cross-line matches)
+                page.chars.push_back({'\n', {}});
+            }
+        }
+
+        // Return this copy whatever happens to the cached one: it may be
+        // evicted at any time, by other text or along with the page.
+        std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
+        m_text_cache.put(pageno, page);
+    }
+
+    fz_drop_stext_page(ctx, stext);
+    fz_drop_context(ctx);
+    return std::move(page.chars);
 }
 
 std::string

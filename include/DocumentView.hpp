@@ -1026,7 +1026,7 @@ private:
 
     // Caret mode internals. A "caret index" i is the gap before
     // m_caret_chars[i] (i in [0, m_caret_chars.size()]); the synthetic '\n'
-    // entries buildTextCacheForPages() inserts at each line break are
+    // entries textCharsForPage() inserts at each line break are
     // skipped over automatically by the move helpers so every stop is a
     // real, visually distinct position.
     void ensureCaretCharsLoaded() noexcept;

@@ -856,10 +856,6 @@ public:
     grepAsync(const QString &pattern, bool caseSensitive) noexcept;
     void searchInPage(const int pageno, const QString &term,
                       bool caseSensitive = false) noexcept;
-    std::vector<Model::SearchHit> searchHelper(int pageno, const QString &term,
-                                               bool caseSensitive) noexcept;
-    std::vector<Model::SearchHit>
-    searchHelperRegex(int pageno, const QRegularExpression &re) noexcept;
 
     // `cancelled` is asked before each page; what was found so far is returned.
     std::vector<HighlightText> collectHighlightTexts(
@@ -1072,6 +1068,13 @@ private:
         std::vector<CachedTextChar> chars;
     };
 
+    // The text of one page, as handed to a search worker
+    struct PageText
+    {
+        int pageno;
+        std::vector<CachedTextChar> chars;
+    };
+
     // Used for hit-testing images on a page
     struct ImageHitTestDevice
     {
@@ -1199,7 +1202,12 @@ private:
                                         const QString &text) noexcept;
     void removeAnnotations(const int pageno,
                            const std::vector<int> &objNums) noexcept;
-    void buildTextCacheForPages(const std::set<int> &pagenos) noexcept;
+    static std::vector<SearchHit>
+    searchHelper(int pageno, const std::vector<CachedTextChar> &text,
+                 const QString &term, bool caseSensitive) noexcept;
+    static std::vector<SearchHit>
+    searchHelperRegex(int pageno, const std::vector<CachedTextChar> &text,
+                      const QRegularExpression &re) noexcept;
     // The caller must release the page with fz_drop_stext_page() (in
     // fz_always): the cache can drop it at any time, from another thread.
     [[nodiscard]] fz_stext_page *get_or_build_stext_page(fz_context *ctx,
@@ -1335,9 +1343,10 @@ private:
                              const std::vector<VisualLineInfo> &lines) noexcept;
 
     // Flat per-page character list (rune + quad, in page-point space), with
-    // a synthetic '\n' entry (empty quad) marking each line break — the same
-    // cache buildTextCacheForPages() maintains for search/mouse selection.
-    // Used for caret mode's character-level keyboard navigation.
+    // a synthetic '\n' entry (empty quad) marking each line break. Taken from
+    // the text cache, or extracted and added to it. Used for search, grep and
+    // caret mode's character-level keyboard navigation. Empty if the page has
+    // no text or cannot be read.
     [[nodiscard]] std::vector<CachedTextChar>
     textCharsForPage(int pageno) noexcept;
 
