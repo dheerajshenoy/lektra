@@ -87,7 +87,7 @@ needed to follow it, so it can be stored and passed to `view:follow_link()`, `vi
 | `view:save_as()` | — | *(Not yet implemented — raises an error.)* |
 | `view:undo()` | — | Undo the last action. |
 | `view:redo()` | — | Redo the last undone action. |
-| `view:extract_text(formatted)` | `string` | Extract text from the current page. |
+| `view:extract_text(formatted)` | `string` | Text of the current page: plain text on one line, or with its line breaks if `formatted` is true. |
 | `view:export_pages(names, pages?, opts?)` | `string[]?, string?` | Save pages to files: pictures (png, jpg, webp, bmp, tif; one per page, `%d` in the name is the page number), or pdf, svg, txt, html, cbz, docx, odt. `pages`: a number, a list, or text like `"1-5,8"`, `"all"`, `"odd"` (default: current page). `opts`: `dpi` (default 150), `overwrite` (default `false`), `split` (make one file per page instead of one file, for pdf, txt, html, ...). Returns the files written, or `nil` and a reason. |
 | `view:detach_to_window()` | `boolean` | Move this split into a window of its own, at the page it shows (zoom and position are not kept) and close it here. `false` if it is the only split of its tab. |
 | `view:detach_to_tab()` | `boolean` | Move this split into a tab of its own, at the page it shows. `false` if it is the only split of its tab. |
@@ -106,7 +106,7 @@ needed to follow it, so it can be stored and passed to `view:follow_link()`, `vi
 | `view:set_annotation(page, id, opts)` | `boolean` | Change `comment` and/or `color` of an annotation. `false` if there is no such annotation. Cannot be undone. |
 | `view:remove_annotation(page, id)` | `boolean` | Remove an annotation. `false` if there is no such annotation. Can be undone. |
 | `view:has_selection()` | `boolean` | Whether text is selected. |
-| `view:selection_text(formatted)` | `string` | Selected text. |
+| `view:selection_text(formatted)` | `string` | Selected text; `formatted` as in `extract_text`. |
 | `view:clear_selection()` | — | Clear the current selection. |
 | `view:search(query, regex?)` | — | Search the document. |
 | `view:search_below(query, regex?)` | — | Search from the current page forward (inclusive). Narrow region still takes precedence. |

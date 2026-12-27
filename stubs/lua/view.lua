@@ -165,7 +165,7 @@ function View:set_layout(layout) end
 function View:has_selection() end
 
 ---Returns the text of the current selection in the document.
----@param formatted? boolean Whether to return the selection text with formatting (e.g., newlines, tabs) or as plain text. Default is false (plain text).
+---@param formatted? boolean Keep the line breaks instead of returning plain text. Default false. Plain text is one line: line breaks become spaces, and words split by a hyphen at the end of a line are joined.
 ---@param page_separator? string An optional string to use as a separator between pages in the selection text when formatted is true. Default is "\n--- Page Break ---\n".
 ---@return string selection_text
 function View:selection_text(formatted, page_separator) end
@@ -246,7 +246,7 @@ function View:save() end
 function View:save_as(file_path) end
 
 ---Returns the text of the current page. This may return an empty string for certain file types (e.g., images) or if the page does not contain extractable text. Use `View:page_text()` for another page.
----@param formatted boolean Whether to return the text content with formatting (e.g., newlines, tabs) or as plain text. Default is false (plain text).
+---@param formatted? boolean Keep the line breaks instead of returning plain text. Default false. Plain text is one line: line breaks become spaces, and words split by a hyphen at the end of a line are joined.
 ---@return string text_content
 function View:extract_text(formatted) end
 
@@ -262,7 +262,7 @@ function View:export_pages(names, pages, opts) end
 
 ---Returns the text of a page, "" if it has none (e.g. a scanned page or an image).
 ---@param pageno? integer Page number, 1-based (default: the current page).
----@param formatted? boolean Keep the layout (newlines, tabs) instead of plain text. Default false.
+---@param formatted? boolean Keep the line breaks instead of returning plain text. Default false. Plain text is one line: line breaks become spaces, and words split by a hyphen at the end of a line are joined.
 ---@return string? text nil if the page does not exist.
 function View:page_text(pageno, formatted) end
 

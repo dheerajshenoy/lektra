@@ -3,8 +3,8 @@
 void
 clean_pdf_text(std::string &s)
 {
+    s = clean_join_pdf_text(s); // first: it looks at soft hyphens
     remove_utf8_junk(s);
-    clean_join_pdf_text(s);
     normalize_whitespace(s);
     collapse_spaces(s);
 }
@@ -363,7 +363,6 @@ void
 remove_utf8_junk(std::string &s)
 {
     static const std::vector<std::string> junk = {
-        "\xC2\xA0",    // NBSP
         "\xC2\xAD",    // soft hyphen
         "\xE2\x80\x8B" // zero-width space
     };
@@ -374,57 +373,59 @@ remove_utf8_junk(std::string &s)
         while ((pos = s.find(j)) != std::string::npos)
             s.erase(pos, j.size());
     }
+
+    // NBSP separates words like any other space
+    size_t pos = 0;
+    while ((pos = s.find("\xC2\xA0", pos)) != std::string::npos)
+        s.replace(pos, 2, " ");
 }
 
 std::string
 clean_join_pdf_text(const std::string &input)
 {
     /*
-    1. If A ends with a hyphen and B starts with a letter → remove hyphen, no
-    space
-    2. Else if A ends with an alphanumeric and B starts with an alphanumeric →
-    insert one space
-    3. Else → just concatenate
+    1. If A ends with a word and a hyphen and B starts with a letter → remove
+    the hyphen, no space
+    2. Else → insert one space
     */
+    static const std::string softHyphen = "\xC2\xAD";
+
     std::string out;
     out.reserve(input.size());
 
-    auto is_alnum = [](char c)
+    // ASCII letters, and the first byte of a two-byte UTF-8 character (accented
+    // Latin, Greek, Cyrillic, ...)
+    auto is_letter = [](char c)
     {
-        return std::isalnum(static_cast<unsigned char>(c));
+        const auto u = static_cast<unsigned char>(c);
+        return u < 0x80 ? std::isalpha(u) != 0 : u >= 0xC3 && u <= 0xDF;
     };
 
     for (size_t i = 0; i < input.size(); ++i)
     {
-        char c = input[i];
-
-        if (c == '\n' || c == '\r')
+        const char c = input[i];
+        if (c != '\n' && c != '\r')
         {
-            // skip repeated newlines
-            while (i + 1 < input.size()
-                   && (input[i + 1] == '\n' || input[i + 1] == '\r'))
-                ++i;
-
-            if (!out.empty() && i + 1 < input.size())
-            {
-                char prev = out.back();
-                char next = input[i + 1];
-
-                // Case 1: hyphenated word break
-                if (prev == '-' && is_alnum(next))
-                {
-                    out.pop_back(); // remove '-'
-                }
-                // Case 2: word boundary → add space
-                else if (is_alnum(prev) && is_alnum(next))
-                {
-                    out.push_back(' ');
-                }
-            }
+            out.push_back(c);
             continue;
         }
 
-        out.push_back(c);
+        // skip repeated newlines
+        while (i + 1 < input.size()
+               && (input[i + 1] == '\n' || input[i + 1] == '\r'))
+            ++i;
+
+        if (out.empty() || i + 1 == input.size())
+            continue;
+
+        const bool letterNext = is_letter(input[i + 1]);
+        if (letterNext && out.ends_with(softHyphen))
+            out.resize(out.size() - softHyphen.size());
+        else if (letterNext && out.size() > 1 && out.back() == '-'
+                 && out[out.size() - 2] != ' ')
+            out.pop_back();
+        else
+            out.push_back(' ');
     }
 
     return out;

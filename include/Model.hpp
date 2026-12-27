@@ -475,10 +475,10 @@ public:
         return m_redacted;
     }
 
-    // Plain text of one page (for scanning it, e.g. for a DOI)
+    // Text of one page with its line breaks (for scanning it, e.g. for a DOI)
     [[nodiscard]] QString pageText(int pageno) noexcept
     {
-        return QString::fromStdString(getTextInPage(pageno, false));
+        return QString::fromStdString(getTextInPage(pageno, true));
     }
 
     [[nodiscard]] int numPages() const noexcept

@@ -1327,7 +1327,7 @@ Model::getTextInPage(const int pageno, bool formatted) noexcept
         qWarning() << "getTextInPage failed:" << fz_caught_message(m_ctx);
     }
 
-    if (formatted)
+    if (!formatted)
         clean_pdf_text(result);
 
     return result;

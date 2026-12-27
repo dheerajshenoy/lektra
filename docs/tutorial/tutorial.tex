@@ -579,7 +579,7 @@ end)
 \begin{minted}{lua}
 lektra.cmd.register("copy_page_text", function()
     local v = lektra.view.current()
-    lektra.clipboard.set(v:page_text(v:pageno()))
+    lektra.clipboard.set(v:page_text(v:pageno(), true))
     lektra.ui.message("Copied the text of page " .. v:pageno())
 end, "Copy the text of the current page")
 
