@@ -149,7 +149,7 @@ function View:set_fit(mode) end
 function View:rotation() end
 
 ---Sets the rotation of the document.
----@param rotation integer The desired rotation in degrees (e.g., 0, 90, 180, 270).
+---@param rotation integer The desired rotation in degrees: a multiple of 90 (e.g., 0, 90, 180, 270 or -90).
 function View:set_rotation(rotation) end
 
 ---Returns the layout mode of the document.

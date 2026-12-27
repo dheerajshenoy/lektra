@@ -70,6 +70,7 @@
 - Zooming an image with the mouse wheel or a pinch now stops at the zoom limits (1% to 10,000%), as it does for other documents
 - Fix files and commands sent to a running instance sometimes getting lost, mostly with long file lists; if they cannot be sent, Lektra now prints an error and exits with status 1
 - Windows: `--help`, `--version`, `--list-commands` and argument errors now print to the terminal
+- Lua: `view:set_rotation()` now turns the pages at once instead of at the next redraw, and raises an error for angles that are not a multiple of 90
 - Fix stutter when scrolling to a slow page while zoomed in: the preview shown around the sharp part is now drawn in the background
 - Fix the preview of a zoomed page still showing the page as it was before an annotation was added, changed or removed
 - Fix blurry text appearing while scrolling quickly: pages are now rendered in full up to a much larger size, and the preview shown while a zoomed page sharpens is clearer

@@ -51,7 +51,7 @@ needed to follow it, so it can be stored and passed to `view:follow_link()`, `vi
 | `view:fit()` | `integer` | Current fit mode (see `lektra.opt.FitMode`). |
 | `view:set_fit(mode)` | — | Set fit mode integer. |
 | `view:rotation()` | `number` | Rotation in degrees. |
-| `view:set_rotation(r)` | — | Set rotation in degrees. |
+| `view:set_rotation(r)` | — | Set rotation in degrees (a multiple of 90). |
 | `view:region_select(callback)` | — | Enter rubber-band selection mode. When the user draws a rectangle the callback fires with `{ x, y, w, h }` (scene coordinates) and the view returns to normal. Bypasses the default context menu. |
 | `view:narrow_to_region()` | — | Enter rubber-band selection mode and narrow the view to the drawn rectangle. If the view is already narrowed, widens it instead (toggle). |
 | `view:narrow_to_pages(start, end)` | — | Narrow the view to an inclusive 1-indexed page range (e.g. `5, 10`). Scrolling, rendering focus, and search are all limited to pages in the range. |

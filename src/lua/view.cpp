@@ -18,6 +18,7 @@
 #include <QEventLoop>
 #include <QMenu>
 #include <QUrl>
+#include <cmath>
 #include <cstring>
 #include <limits>
 
@@ -782,9 +783,12 @@ static const luaL_Reg DocumentViewMethods[] = {
                 {
                     if (*view)
                     {
-                        auto rotation
-                            = static_cast<double>(luaL_checknumber(L, 2));
-                        (*view)->model()->setRotation(rotation);
+                        const double rotation = luaL_checknumber(L, 2);
+                        if (std::fmod(rotation, 90.0) != 0.0)
+                            return luaL_argerror(L, 2,
+                                                 "multiple of 90 expected");
+                        (*view)->setRotation(
+                            static_cast<int>(std::fmod(rotation, 360.0)));
                     }
                     return 0;
                 }),

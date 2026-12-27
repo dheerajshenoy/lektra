@@ -660,6 +660,8 @@ public:
                          const PageLocation &to) noexcept;
     void ScrollUp_HalfPage() noexcept;
     void RotateClock() noexcept;
+    // Turns the pages to `degrees`, a multiple of 90 (e.g. 0, 270 or -90).
+    void setRotation(int degrees) noexcept;
     void RotateAnticlock() noexcept;
     void FlipH() noexcept;
     void FlipV() noexcept;

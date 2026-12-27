@@ -135,6 +135,23 @@ DocumentView::RotateAnticlock() noexcept
 }
 
 void
+DocumentView::setRotation(int degrees) noexcept
+{
+    const int target  = ((degrees % 360) + 360) % 360;
+    const int current = static_cast<int>(m_model->rotation());
+    const int turns   = ((target - current + 360) % 360) / 90;
+    if (turns == 0)
+        return;
+
+    for (int i = 0; i < turns; ++i)
+    {
+        remapNarrowForRotation(true);
+        m_model->rotateClock();
+    }
+    rotateHelper();
+}
+
+void
 DocumentView::rotateHelper() noexcept
 {
     // told on every way out, including the early returns
