@@ -57,6 +57,7 @@
 - Undoing the deletion of a rectangle, ellipse, polygon or note now restores its own colour and opacity, not the configured ones
 - Fix wrong colours, and a possible crash, with annotations whose colour is stored as gray or CMYK
 - Fit width, fit height and fit window no longer scroll the page; the view stays where you were
+- Fix files and commands sent to a running instance sometimes getting lost, mostly with long file lists; if they cannot be sent, Lektra now prints an error and exits with status 1
 - Windows: `--help`, `--version`, `--list-commands` and argument errors now print to the terminal
 - Fix blurry text appearing while scrolling quickly: pages are now rendered in full up to a much larger size, and the preview shown while a zoomed page sharpens is clearer
 - URLs that wrap across lines are now detected as a single link, and URL detection no longer misplaces links after non-BMP characters

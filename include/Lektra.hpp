@@ -428,7 +428,7 @@ protected:
 
 private slots:
     void onNewIPCConnection();
-    void onIPCDataReady();
+    void handleIPCMessage(const QByteArray &data);
 
 private:
     void setLaserPointerCursor(bool state) noexcept;

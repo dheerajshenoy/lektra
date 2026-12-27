@@ -36,6 +36,7 @@
 #include <QStyleHints>
 #include <QWheelEvent>
 #include <QWindow>
+#include <memory>
 #include <variant>
 
 const char *HOME_DIR = getenv("HOME");
@@ -77,6 +78,11 @@ Lektra::Lektra(const QString &sessionName,
 
 Lektra::~Lektra() noexcept
 {
+    // Child sockets are closed after this destructor has run, and closing one
+    // would hand its unfinished message to this half-destroyed object.
+    for (QLocalSocket *socket : findChildren<QLocalSocket *>())
+        socket->disconnect(this);
+
     if (m_command_manager && m_config.command_palette.persist_frequency)
         m_command_manager->saveUsageCounts(
             m_app_data_dir.filePath("command_usage.json"));
@@ -790,25 +796,70 @@ Lektra::onNewIPCConnection()
     QLocalSocket *clientSocket = server->nextPendingConnection();
     if (!clientSocket)
         return;
-    connect(clientSocket, &QLocalSocket::readyRead, this,
-            &Lektra::onIPCDataReady);
-    connect(clientSocket, &QLocalSocket::disconnected, clientSocket,
-            &QLocalSocket::deleteLater);
+
+    // A message can arrive in several pieces: collect them until the newline
+    // that ends it.
+    auto buffer = std::make_shared<QByteArray>();
+
+    const auto readMessages = [this, clientSocket, buffer]()
+    {
+        constexpr qsizetype MAX_MESSAGE_SIZE = 16 * 1024 * 1024;
+
+        buffer->append(clientSocket->readAll());
+
+        // Handling a message can run an event loop, in which more data may
+        // arrive or the socket may go away: take the messages out first, and
+        // do not touch the socket afterwards.
+        QList<QByteArray> messages;
+        qsizetype start = 0;
+        for (qsizetype end; (end = buffer->indexOf('\n', start)) >= 0;
+             start          = end + 1)
+            messages.append(buffer->mid(start, end - start));
+        buffer->remove(0, start);
+
+        if (buffer->size() > MAX_MESSAGE_SIZE)
+        {
+            qWarning() << "IPC: message too long, closing the connection";
+            buffer->clear();
+            clientSocket->abort();
+        }
+
+        for (const QByteArray &message : std::as_const(messages))
+            handleIPCMessage(message);
+    };
+
+    connect(clientSocket, &QLocalSocket::readyRead, this, readMessages);
+    connect(clientSocket, &QLocalSocket::disconnected, this,
+            [this, clientSocket, buffer]()
+    {
+        clientSocket->deleteLater();
+        // Older versions do not end their message with a newline.
+        buffer->append(clientSocket->readAll());
+        const QList<QByteArray> messages = buffer->split('\n');
+        buffer->clear();
+        for (const QByteArray &message : messages)
+            handleIPCMessage(message);
+    });
 }
 
+// Handles one message (a JSON object) sent by another instance.
 void
-Lektra::onIPCDataReady()
+Lektra::handleIPCMessage(const QByteArray &data)
 {
-    QLocalSocket *socket = qobject_cast<QLocalSocket *>(sender());
-    if (!socket)
+    if (data.trimmed().isEmpty())
         return;
 
-    const QByteArray data = socket->readAll();
     QJsonParseError err;
     const QJsonDocument doc = QJsonDocument::fromJson(data, &err);
 
     if (err.error != QJsonParseError::NoError || !doc.isObject())
+    {
+        qWarning() << "IPC: ignoring an invalid message:"
+                   << (err.error != QJsonParseError::NoError
+                           ? err.errorString()
+                           : QStringLiteral("not a JSON object"));
         return;
+    }
 
     const QJsonObject msg  = doc.object();
     const QJsonArray files = msg["files"].toArray();

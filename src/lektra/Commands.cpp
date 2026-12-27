@@ -188,9 +188,21 @@ Lektra::Read_args_parser(const argparse::ArgumentParser &argparser) noexcept
             }
 #endif
 
-            probe.write(QJsonDocument(msg).toJson(QJsonDocument::Compact));
-            probe.flush();
-            probe.waitForBytesWritten(1000);
+            // The newline ends the message; compact JSON never contains one.
+            const QByteArray data
+                = QJsonDocument(msg).toJson(QJsonDocument::Compact) + '\n';
+            bool sent = probe.write(data) == data.size();
+            // One wait may write only a part of a long message.
+            while (sent && probe.bytesToWrite() > 0)
+                sent = probe.waitForBytesWritten(1000);
+            if (!sent)
+            {
+                QTextStream(stderr)
+                    << "lektra: could not send the request to the running "
+                       "instance: "
+                    << probe.errorString() << Qt::endl;
+                std::exit(1);
+            }
             probe.disconnectFromServer();
             std::exit(0);
         }
