@@ -920,15 +920,25 @@ private:
     void clearVisibleAnnotations() noexcept;
     void clearVisiblePages() noexcept;
     void clearVisibleLinks() noexcept;
+    // `keepOldPicture`: the page's current picture shows the same thing at
+    // another zoom, so it can stand in for the backdrop until that is drawn.
     void renderPageFromImage(int pageno, QImage image, QSize fullSize = {},
-                             QRect region = {}) noexcept;
+                             QRect region = {},
+                             bool keepOldPicture = false) noexcept;
     // Tells the render job which part of the page is on screen, so a page that
     // is too big to render whole is only rendered where it is looked at.
     void setRenderClip(Model::RenderJob &job) const noexcept;
     // Keeps a small picture of the whole page under a partially rendered page
     // (see GraphicsImageItem::setBackdrop), so the part that is not rendered
     // yet shows a blurry page instead of a blank one while the view moves.
+    // The picture is drawn in the background, one page at a time.
     void updatePageBackdrop(int pageno) noexcept;
+    void startNextBackdrop() noexcept;
+    void cancelBackdrops() noexcept;
+    // What a backdrop of the page depends on: how the page is shown, and (key
+    // only) which revision of its content.
+    [[nodiscard]] QString backdropLook(int pageno) const noexcept;
+    [[nodiscard]] QString backdropKey(int pageno) const noexcept;
     // True when a partially rendered page no longer covers what is visible.
     bool regionNeedsRefresh(int pageno) const noexcept;
     bool preloadRegionNeedsRefresh(int pageno) const noexcept;
@@ -1290,6 +1300,14 @@ private:
     QQueue<int> m_render_queue;
     // Renders currently running on the model's pool, with their cancel token.
     QHash<int, std::shared_ptr<RenderCancel>> m_inflight_renders;
+    // Backdrops still to be drawn, and the one being drawn. m_backdrop_cancel
+    // is set until that one has returned, even if it was cancelled.
+    QSet<int> m_backdrop_queue;
+    int m_backdrop_pageno = -1;
+    QString m_backdrop_key;
+    std::shared_ptr<RenderCancel> m_backdrop_cancel;
+    // How often a page's content has changed (e.g. its annotations).
+    QHash<int, int> m_page_revisions;
     // Pool slots held by running tasks (cancelled ones included, until they
     // actually return).
     int m_render_slots_used = 0;

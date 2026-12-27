@@ -1644,6 +1644,7 @@ DocumentView::handleReloadRequested(int pageno) noexcept
     qDebug() << "DocumentView::handleReloadRequested(): Reload requested for "
              << "page:" << pageno;
 #endif
+    ++m_page_revisions[pageno]; // its backdrop is out of date
     requestPageRender(pageno, true);
 }
 

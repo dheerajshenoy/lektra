@@ -1279,8 +1279,11 @@ Model::renderRegionAtDPI(int pageno, QRectF logicalRect,
 }
 
 QImage
-Model::renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI) noexcept
+Model::renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
+                       const std::shared_ptr<RenderCancel> &cancel) noexcept
 {
+    fz_cookie *const cookie = cancel ? &cancel->cookie : nullptr;
+
     const fz_rect page_rect_pts
         = {float(ptsRect.left()), float(ptsRect.top()), float(ptsRect.right()),
            float(ptsRect.bottom())};
@@ -1291,7 +1294,9 @@ Model::renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI) noexcept
         return {};
 
     // The page may never have been shown (e.g. the target of a link).
-    ensurePageCached(pageno);
+    ensurePageCached(pageno, cookie);
+    if (cancel && cancel->cancelled())
+        return {};
 
     auto [w, h] = getPageDimensions(pageno);
     if (w <= 0 || h <= 0)
@@ -1341,7 +1346,7 @@ Model::renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI) noexcept
 
         dev = fz_new_draw_device(ctx, fz_identity, pix);
         fz_run_display_list(ctx, dlist, dev, target_ctm,
-                            fz_rect_from_irect(target_bbox), nullptr);
+                            fz_rect_from_irect(target_bbox), cookie);
         fz_close_device(ctx, dev);
         fz_drop_device(ctx, dev);
         dev = nullptr;
@@ -1395,7 +1400,29 @@ Model::renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI) noexcept
     }
 
     fz_drop_context(ctx);
+
+    // Stopped while drawing: the picture is incomplete
+    if (cancel && cancel->cancelled())
+        return {};
     return result;
+}
+
+QFuture<QImage>
+Model::renderPtsRegionAsync(int pageno, QRectF ptsRect, float targetDPI,
+                            std::shared_ptr<RenderCancel> cancel) noexcept
+{
+    return QtConcurrent::task([this, pageno, ptsRect, targetDPI,
+                               cancel]() -> QImage
+    {
+        // Runs in m_render_pool, so closing the document waits for it.
+        if (m_render_cancelled.load(std::memory_order_acquire)
+            || (cancel && cancel->cancelled()))
+            return {};
+        return renderPtsRegion(pageno, ptsRect, targetDPI, cancel);
+    })
+        .onThreadPool(m_render_pool)
+        .withPriority(-1) // page renders have 0
+        .spawn();
 }
 
 // How far below a link destination its target may start, in points. LaTeX

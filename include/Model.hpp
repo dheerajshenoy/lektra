@@ -652,9 +652,17 @@ public:
     // Renders a rectangle of a page, given in page-space points, at the given
     // DPI (with the document's current rotation, flips and colours). Loads the
     // page if needed and uses its own MuPDF context, so it may run off the
-    // GUI thread. Null for image/DjVu documents.
-    [[nodiscard]] QImage renderPtsRegion(int pageno, QRectF ptsRect,
-                                         float targetDPI) noexcept;
+    // GUI thread. Null for image/DjVu documents, and when it is stopped with
+    // `cancel` (optional), which also ends a render that is already drawing.
+    [[nodiscard]] QImage
+    renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
+                    const std::shared_ptr<RenderCancel> &cancel
+                    = nullptr) noexcept;
+    // renderPtsRegion on the render pool, after any page renders that are
+    // waiting there. The model waits for it when it closes.
+    [[nodiscard]] QFuture<QImage>
+    renderPtsRegionAsync(int pageno, QRectF ptsRect, float targetDPI,
+                         std::shared_ptr<RenderCancel> cancel) noexcept;
     // What a link destination at `pt` (page-space points; x may be NaN) most
     // likely points at. All rects are in page-space points and null if there
     // is no text there. Uses its own MuPDF context, so it may run off the GUI

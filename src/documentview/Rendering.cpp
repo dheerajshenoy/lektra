@@ -481,6 +481,11 @@ DocumentView::keepCurrentPage(int pageno) noexcept
     // Drawn without antialiasing while it was off screen
     if (m_fast_aa_pages.contains(pageno))
         m_aa_refine_timer->start();
+
+    // Its backdrop may have been cancelled, e.g. by a save
+    const GraphicsImageItem *item = m_page_items_hash.value(pageno, nullptr);
+    if (item && item->isPartial())
+        updatePageBackdrop(pageno);
 }
 
 void
@@ -834,6 +839,9 @@ DocumentView::startNextRenderJob() noexcept
 
             if (!image.isNull())
             {
+                PageRenderKey oldKey = view->m_page_render_keys.value(pageno);
+                oldKey.zoom          = dispatchKey.zoom;
+                const bool sameLook  = oldKey == dispatchKey;
                 view->m_page_render_keys[pageno] = dispatchKey;
 
                 if (view->m_awaiting_first_render)
@@ -853,7 +861,7 @@ DocumentView::startNextRenderJob() noexcept
                     {
                         view->renderPageFromImage(pageno, std::move(image),
                                                   result.full_size,
-                                                  result.region);
+                                                  result.region, sameLook);
                         // Mark as preload and hide it for instant display later
                         if (view->m_page_items_hash.contains(pageno))
                         {
@@ -875,7 +883,8 @@ DocumentView::startNextRenderJob() noexcept
                 view->setUpdatesEnabled(false);
                 {
                     view->renderPageFromImage(pageno, std::move(image),
-                                              result.full_size, result.region);
+                                              result.full_size, result.region,
+                                              sameLook);
                     if (!view->m_thumbnail_mode)
                     {
                         view->renderLinks(pageno, result.links);
@@ -996,6 +1005,11 @@ DocumentView::prunePendingRenders(const PageList &visiblePages) noexcept
         it.value()->cancel();
         it = m_inflight_renders.erase(it);
     }
+
+    m_backdrop_queue.removeIf([&](int pageno)
+    { return !inPageList(visiblePages, pageno); });
+    if (m_backdrop_cancel && !inPageList(visiblePages, m_backdrop_pageno))
+        m_backdrop_cancel->cancel();
 
     auto filterQueue = [&](QQueue<int> &q)
     {
@@ -1615,6 +1629,8 @@ DocumentView::clearDocumentItems() noexcept
     m_page_items_hash.clear();
     m_search_items.clear();
     cancelAllRenders();
+    cancelBackdrops();
+    m_page_revisions.clear();
     m_placeholder_pages.clear();
     m_preload_pages.clear();
 
@@ -1708,7 +1724,7 @@ DocumentView::requestPageRender(int pageno, bool force, bool visible) noexcept
 
 void
 DocumentView::renderPageFromImage(int pageno, QImage image, QSize fullSize,
-                                  QRect region) noexcept
+                                  QRect region, bool keepOldPicture) noexcept
 {
     // Remove old item (placeholder OR real page) BEFORE adding the new
     // item, since createAndAddPageItem overwrites the hash entry.  Without
@@ -1729,7 +1745,19 @@ DocumentView::renderPageFromImage(int pageno, QImage image, QSize fullSize,
         existing->setTransform(QTransform());
         existing->setScale(1.0);
         if (fullSize.isValid() && !region.isEmpty())
+        {
+            // Zoomed in until only a part is drawn: what was there stays
+            // underneath until the backdrop is ready.
+            const QImage old
+                = keepOldPicture && !existing->isPartial()
+                          && !m_placeholder_pages.contains(pageno)
+                      ? existing->image()
+                      : QImage();
             existing->setPartialImage(std::move(image), fullSize, region);
+            if (!old.isNull())
+                existing->setBackdrop(old, backdropLook(pageno)
+                                               + QStringLiteral("|old"));
+        }
         else
             existing->setImage(std::move(image));
         positionPageItem(existing, pageno);
@@ -1779,6 +1807,29 @@ DocumentView::renderPageFromImage(int pageno, QImage image, QSize fullSize,
     }
 }
 
+QString
+DocumentView::backdropLook(int pageno) const noexcept
+{
+    const QSizeF pts = m_model->pageSizePts(pageno);
+    return QStringLiteral("%1|%2|%3|%4|%5|%6|%7|%8|%9")
+        .arg(pageno)
+        .arg(m_model->rotation())
+        .arg(m_model->invertColor())
+        .arg(m_model->foregroundColor())
+        .arg(m_model->backgroundColor())
+        .arg(m_model->isFlippedH())
+        .arg(m_model->isFlippedV())
+        .arg(pts.width())
+        .arg(pts.height());
+}
+
+QString
+DocumentView::backdropKey(int pageno) const noexcept
+{
+    return backdropLook(pageno) + QStringLiteral("|r%1").arg(
+               m_page_revisions.value(pageno, 0));
+}
+
 void
 DocumentView::updatePageBackdrop(int pageno) noexcept
 {
@@ -1790,33 +1841,92 @@ DocumentView::updatePageBackdrop(int pageno) noexcept
     if (!item->isPartial() || m_model->isImage())
     {
         item->setBackdrop({});
+        m_backdrop_queue.remove(pageno);
+        if (m_backdrop_cancel && m_backdrop_pageno == pageno)
+            m_backdrop_cancel->cancel();
         return;
     }
 
-    const QSizeF pts = m_model->pageSizePts(pageno);
-    if (pts.width() <= 0 || pts.height() <= 0)
-        return;
-
-    const QString key = QStringLiteral("%1|%2|%3|%4|%5|%6|%7|%8|%9")
-                            .arg(pageno)
-                            .arg(m_model->rotation())
-                            .arg(m_model->invertColor())
-                            .arg(m_model->foregroundColor())
-                            .arg(m_model->backgroundColor())
-                            .arg(m_model->isFlippedH())
-                            .arg(m_model->isFlippedV())
-                            .arg(pts.width())
-                            .arg(pts.height());
+    const QString key = backdropKey(pageno);
     if (item->backdropKey() == key)
         return;
 
-    // About 1024 pixels along the longest side: readable text for a preview,
-    // cheap to draw.
-    constexpr double kBackdropPx = 1024.0;
-    const double dpi = 72.0 * kBackdropPx / qMax(pts.width(), pts.height());
-    const QImage backdrop
-        = m_model->renderPtsRegion(pageno, QRectF(QPointF(0, 0), pts), dpi);
-    item->setBackdrop(backdrop, backdrop.isNull() ? QString() : key);
+    // Until the new one is drawn, a picture of older content is better than
+    // none, but not one that is turned or coloured differently.
+    if (!item->backdropKey().startsWith(backdropLook(pageno) + u'|'))
+        item->setBackdrop({});
+
+    if (m_backdrop_cancel && m_backdrop_pageno == pageno
+        && !m_backdrop_cancel->cancelled())
+    {
+        if (m_backdrop_key == key)
+            return; // being drawn
+        m_backdrop_cancel->cancel();
+    }
+
+    m_backdrop_queue.insert(pageno);
+    startNextBackdrop();
+}
+
+void
+DocumentView::startNextBackdrop() noexcept
+{
+    while (!m_backdrop_cancel && !m_backdrop_queue.isEmpty())
+    {
+        // The page nearest the current one first
+        const int pageno = *std::min_element(
+            m_backdrop_queue.cbegin(), m_backdrop_queue.cend(),
+            [this](int a, int b)
+        { return std::abs(a - m_pageno) < std::abs(b - m_pageno); });
+        m_backdrop_queue.remove(pageno);
+
+        const GraphicsImageItem *item
+            = m_page_items_hash.value(pageno, nullptr);
+        const QSizeF pts = m_model->pageSizePts(pageno);
+        if (!item || !item->isPartial() || pts.width() <= 0
+            || pts.height() <= 0)
+            continue;
+
+        // About 1024 pixels along the longest side: readable text for a
+        // preview, cheap to draw.
+        constexpr double kBackdropPx = 1024.0;
+        const double dpi
+            = 72.0 * kBackdropPx / qMax(pts.width(), pts.height());
+
+        const auto cancel = std::make_shared<RenderCancel>();
+        m_backdrop_pageno = pageno;
+        m_backdrop_key    = backdropKey(pageno);
+        m_backdrop_cancel = cancel;
+
+        auto *watcher = new QFutureWatcher<QImage>(this);
+        connect(watcher, &QFutureWatcher<QImage>::finished, this,
+                [this, watcher, cancel, pageno, key = m_backdrop_key]()
+        {
+            watcher->deleteLater();
+            m_backdrop_cancel.reset();
+
+            // If the page changed meanwhile, its next render asks again.
+            GraphicsImageItem *page = m_page_items_hash.value(pageno, nullptr);
+            if (!cancel->cancelled() && page && page->isPartial()
+                && backdropKey(pageno) == key)
+            {
+                // A failed one (null) keeps the key too, so that it is not
+                // tried over and over.
+                page->setBackdrop(watcher->result(), key);
+            }
+            startNextBackdrop();
+        });
+        watcher->setFuture(m_model->renderPtsRegionAsync(
+            pageno, QRectF(QPointF(0, 0), pts), float(dpi), cancel));
+    }
+}
+
+void
+DocumentView::cancelBackdrops() noexcept
+{
+    m_backdrop_queue.clear();
+    if (m_backdrop_cancel)
+        m_backdrop_cancel->cancel();
 }
 
 void
@@ -2057,6 +2167,7 @@ void
 DocumentView::stopPendingRenders() noexcept
 {
     cancelAllRenders();
+    cancelBackdrops();
 
     if (m_model)
     {

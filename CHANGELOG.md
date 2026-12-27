@@ -70,6 +70,8 @@
 - Zooming an image with the mouse wheel or a pinch now stops at the zoom limits (1% to 10,000%), as it does for other documents
 - Fix files and commands sent to a running instance sometimes getting lost, mostly with long file lists; if they cannot be sent, Lektra now prints an error and exits with status 1
 - Windows: `--help`, `--version`, `--list-commands` and argument errors now print to the terminal
+- Fix stutter when scrolling to a slow page while zoomed in: the preview shown around the sharp part is now drawn in the background
+- Fix the preview of a zoomed page still showing the page as it was before an annotation was added, changed or removed
 - Fix blurry text appearing while scrolling quickly: pages are now rendered in full up to a much larger size, and the preview shown while a zoomed page sharpens is clearer
 - URLs that wrap across lines are now detected as a single link, and URL detection no longer misplaces links after non-BMP characters
 - Prevent fit mode from scrolling the page
