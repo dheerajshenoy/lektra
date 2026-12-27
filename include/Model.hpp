@@ -569,18 +569,23 @@ public:
         return m_page_lru_cache.size();
     }
 
-    void setCacheCapacity(const size_t n) noexcept
+    // The caches keep at least one page: a page that is not cached cannot be
+    // drawn. Lowering a capacity frees the pages that no longer fit.
+    void setCacheCapacity(const int n) noexcept
     {
-        m_page_lru_cache.setCapacity(n);
+        std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
+        m_page_lru_cache.setCapacity(static_cast<size_t>(qMax(1, n)));
     }
 
     void setTextCacheCapacity(const int n) noexcept
     {
+        std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
         m_text_cache.setCapacity(static_cast<size_t>(qMax(1, n)));
     }
 
     void setStextPageCacheCapacity(const int n) noexcept
     {
+        std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
         m_stext_page_cache.setCapacity(static_cast<size_t>(qMax(1, n)));
     }
 

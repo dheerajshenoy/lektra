@@ -1845,7 +1845,7 @@ struct Config
         // @added 0.3.1
         int undo_limit = 25;
 
-        // @desc Number of pages to cache page
+        // @desc Number of rendered pages to keep in the page cache (at least 1)
         // @type int
         // @default 5
         // @added 0.5.3

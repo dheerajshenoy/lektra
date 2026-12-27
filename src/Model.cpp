@@ -261,7 +261,7 @@ Model::Model(const Config &config, QObject *parent) noexcept
 
     // Eviction for LRU Cache
     setTextCacheCapacity(m_config.behavior.text_cache_size);
-    m_page_lru_cache.setCapacity(m_config.behavior.cache_pages);
+    setCacheCapacity(m_config.behavior.cache_pages);
     m_page_lru_cache.setCallback([this](PageCacheEntry &entry)
     {
         const int pageno = entry.pageno;

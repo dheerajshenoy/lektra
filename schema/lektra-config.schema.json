@@ -3250,7 +3250,7 @@
         "cache_pages": {
           "type": "integer",
           "default": 5,
-          "description": "Number of pages to cache page (since 0.5.3)"
+          "description": "Number of rendered pages to keep in the page cache (at least 1) (since 0.5.3)"
         },
         "text_cache_size": {
           "type": "integer",
@@ -4433,7 +4433,7 @@
               "cache_pages": {
                 "type": "integer",
                 "default": 5,
-                "description": "Number of pages to cache page (since 0.5.3)"
+                "description": "Number of rendered pages to keep in the page cache (at least 1) (since 0.5.3)"
               },
               "text_cache_size": {
                 "type": "integer",

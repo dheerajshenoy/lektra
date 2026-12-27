@@ -1256,7 +1256,6 @@ Model::openAsync_djvu(const QString &canonPath) noexcept
             m_filetype   = FileType::DJVU;
             m_page_count = page_count;
             m_success    = true;
-            m_text_cache.setCapacity(std::min(page_count, 1024));
 
             {
                 std::lock_guard<std::mutex> lk(m_page_dim_mutex);
@@ -1562,7 +1561,6 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc) noexcept
         m_pdf_doc    = pdf_specifics(m_ctx, m_doc);
         m_page_count = page_count;
         m_success    = true;
-        m_text_cache.setCapacity(std::min(page_count, 1024));
 
         {
             std::lock_guard<std::mutex> lk(m_page_dim_mutex);
@@ -1807,7 +1805,6 @@ Model::reloadDocument() noexcept
     m_pdf_doc    = pdf_specifics(m_ctx, m_doc);
     m_page_count = page_count;
     m_success    = true;
-    m_text_cache.setCapacity(std::min(page_count, 1024));
 
     {
         std::lock_guard<std::mutex> lk(m_page_dim_mutex);

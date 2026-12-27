@@ -12,9 +12,12 @@ public:
 
     LRUCache() {}
 
+    // Evicts the least recently used entries that no longer fit.
     void setCapacity(const size_t capacity)
     {
         m_capacity = capacity;
+        while (m_map.size() > m_capacity)
+            evict();
     }
 
     void setCallback(EvictCallback onEvict)

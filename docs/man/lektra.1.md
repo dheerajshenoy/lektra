@@ -178,6 +178,14 @@ each screen reports, which keeps text sharp on HiDPI screens.
 `behavior.mupdf_store_size` is the size, in megabytes, of MuPDF's cache of
 decoded images, fonts and glyphs (default `256`). Lower it to save memory.
 
+Each document also keeps recently used pages in memory. `behavior.cache_pages`
+is the number of pages kept ready for drawing (default `5`),
+`behavior.text_cache_size` the number of pages whose text is kept for search
+and text selection (default `512`), and `behavior.stext_page_cache_size` the
+number of structured text pages kept for text selection and the caret (default
+`10`). At least one page is kept in each. Lowering a value while a document is
+open frees the pages that no longer fit.
+
 ## LINK HOVER PREVIEW
 
 With `links.hover_preview.enabled` (default `true`), hovering over an internal
