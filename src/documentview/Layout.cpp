@@ -694,8 +694,12 @@ DocumentView::restoreZoomAnchor(int anchorPage, double relX, double relY,
                               relY * newPageSize.height());
     const QPointF newScenePos = pageItem->mapToScene(newLocalPos);
 
+    // centerOn() goes by the exact middle of the viewport. rect().center() is a
+    // whole pixel up to one short of it, which added up with every zoom step.
     const QPointF currentCenter
-        = m_gview->mapToScene(m_gview->viewport()->rect().center());
+        = m_gview->viewportTransform().inverted().map(
+            QPointF(m_gview->viewport()->width() / 2.0,
+                    m_gview->viewport()->height() / 2.0));
     const QPointF desiredAnchorViewport(
         viewportRatio.x() * m_gview->viewport()->width(),
         viewportRatio.y() * m_gview->viewport()->height());
