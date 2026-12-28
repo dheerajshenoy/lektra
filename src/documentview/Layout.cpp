@@ -1971,6 +1971,10 @@ DocumentView::zoomHelper(const PageLocation &loc) noexcept
         else
             // Fallback if we were out of bounds
             GotoPage(anchorPage);
+
+        // repositionPages() removed the links and annotations. If the zoom is
+        // the one it was, no scroll follows that would have them drawn again.
+        m_scroll_page_update_timer->start();
     }
 
     emit zoomChanged(m_current_zoom);
