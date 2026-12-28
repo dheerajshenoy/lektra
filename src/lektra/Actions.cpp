@@ -5,6 +5,7 @@
 #include "DocumentView.hpp"
 #include "DonateDialog.hpp"
 #include "EditLastPagesWidget.hpp"
+#include "ExportJob.hpp"
 #include "ExportPagesDialog.hpp"
 #include "GraphicsView.hpp"
 #include "Lektra.hpp"
@@ -1835,36 +1836,69 @@ Lektra::ExportPages(const QStringList &args) noexcept
     const bool single = pages.size() == 1 || (oneFile.contains(kind) && !split)
                         || args.size() > 0;
 
-    QStringList written;
+    PageExport plan;
     QString error;
     bool existing = false;
-    bool ok = m_doc->exportPages({path}, pages, dpi, single, &written, &error,
-                                 &existing, split);
-    if (!ok && existing
-        && QMessageBox::question(
-               this, title,
-               tr("Some of the files already exist. Replace them?"))
-               == QMessageBox::Yes)
-        ok = m_doc->exportPages({path}, pages, dpi, true, &written, &error,
-                                &existing, split);
-
-    if (ok)
-        m_message_bar->showMessage(
-            written.size() == 1
-                ? (pages.size() == 1 ? tr("Saved page %1 as %2")
-                                           .arg(pages.front() + 1)
-                                           .arg(written.first())
-                                     : tr("Saved %1 pages as %2")
-                                           .arg(pages.size())
-                                           .arg(written.first()))
-                : tr("Saved %1 files, from %2 to %3")
-                      .arg(written.size())
-                      .arg(QFileInfo(written.first()).fileName(),
-                           QFileInfo(written.last()).fileName()),
-            4.0f);
-    else if (!existing)
+    bool ok       = m_doc->planExport({path}, pages, dpi, single, split, &plan,
+                                      &error, &existing);
+    if (!ok && existing)
+    {
+        if (QMessageBox::question(
+                this, title,
+                tr("Some of the files already exist. Replace them?"))
+            != QMessageBox::Yes)
+            return;
+        ok = m_doc->planExport({path}, pages, dpi, true, split, &plan, &error);
+    }
+    const auto failed = [this, title](const QString &reason)
+    {
         QMessageBox::warning(this, title,
-                             tr("Could not export the pages:\n%1").arg(error));
+                             tr("Could not export the pages:\n%1").arg(reason));
+    };
+    if (!ok)
+    {
+        failed(error);
+        return;
+    }
+
+    exportInBackground(m_doc, std::move(plan), true,
+                       [this, pages, failed](const PageExportResult &result)
+    {
+        const QStringList &written = result.written;
+        if (result.cancelled)
+            m_message_bar->showMessage(
+                written.isEmpty()
+                    ? tr("Export cancelled")
+                    : tr("Export cancelled; %n file(s) had been saved", nullptr,
+                         static_cast<int>(written.size())),
+                4.0f);
+        else if (!result.ok)
+            failed(result.error);
+        else
+            m_message_bar->showMessage(
+                written.size() == 1
+                    ? (pages.size() == 1 ? tr("Saved page %1 as %2")
+                                               .arg(pages.front() + 1)
+                                               .arg(written.first())
+                                         : tr("Saved %1 pages as %2")
+                                               .arg(pages.size())
+                                               .arg(written.first()))
+                    : tr("Saved %1 files, from %2 to %3")
+                          .arg(written.size())
+                          .arg(QFileInfo(written.first()).fileName(),
+                               QFileInfo(written.last()).fileName()),
+                4.0f);
+    });
+}
+
+void
+Lektra::exportInBackground(
+    DocumentView *view, PageExport plan, bool showProgress,
+    std::function<void(const PageExportResult &)> done) noexcept
+{
+    auto *job = new ExportJob(view, std::move(plan), showProgress, this);
+    connect(job, &ExportJob::finished, this, std::move(done));
+    job->start();
 }
 
 void

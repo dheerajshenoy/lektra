@@ -10,6 +10,7 @@
 #include "LinkHint.hpp"
 #include "LinkHoverPreview.hpp"
 #include "Model.hpp"
+#include "PageExport.hpp"
 #include "PageLocation.hpp"
 #include "ScrollBar.hpp"
 #include "WaitingSpinnerWidget.hpp"
@@ -702,6 +703,12 @@ public:
                      int dpi = 150, bool overwrite = true,
                      QStringList *written = nullptr, QString *error = nullptr,
                      bool *existing = nullptr, bool split = false) noexcept;
+    // The first half of exportPages(): checks everything and collects what is
+    // needed from the view. The plan can then be written on another thread,
+    // see ExportJob.
+    bool planExport(const QStringList &names, const std::vector<int> &pages,
+                    int dpi, bool overwrite, bool split, PageExport *plan,
+                    QString *error, bool *existing = nullptr) noexcept;
     // Decoded embedded image (native resolution) at a scene position, or a
     // null QImage if there isn't one there. Used to drag an image out of the
     // document (GraphicsView::setImageDragProvider()).
@@ -876,8 +883,8 @@ protected:
     void enterEvent(QEnterEvent *event) override;
 
 private:
-    // A page as a picture for exporting (see exportPages()).
-    QImage renderPageForExport(int pageno, int dpi) noexcept;
+    // What is on screen of a page; null if nothing has been drawn yet.
+    [[nodiscard]] QImage screenImage(int pageno) const noexcept;
     [[nodiscard]] QPointF hitSceneCenter(int page,
                                          const Model::SearchHit &hit) const noexcept;
 

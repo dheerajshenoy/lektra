@@ -1785,8 +1785,11 @@ static const luaL_Reg DocumentViewMethods[] = {
     VIEW_METHOD(
         "export_pages",
         {
-            // export_pages(names, [pages], [{dpi=, overwrite=}])
+            // export_pages(names, [pages], [{dpi=, overwrite=, split=}],
+            //              [callback])
             //   -> {paths...} | nil, error
+            // With a callback the files are written in the background:
+            //   -> true | nil, error; later callback(paths | nil, error)
             auto failure = [L](const char *message)
             {
                 lua_pushnil(L);
@@ -1880,6 +1883,60 @@ static const luaL_Reg DocumentViewMethods[] = {
 
             QStringList written;
             QString error;
+            if (!lua_isnoneornil(L, 5))
+            {
+                luaL_checktype(L, 5, LUA_TFUNCTION);
+                auto *lektra = qobject_cast<Lektra *>(doc->window());
+                if (!lektra)
+                    return failure("no window");
+                PageExport plan;
+                if (!doc->planExport(names, pages, dpi, overwrite, split, &plan,
+                                     &error))
+                    return failure(qUtf8Printable(error));
+
+                lua_pushvalue(L, 5);
+                const int callbackRef = luaL_ref(L, LUA_REGISTRYINDEX);
+                lektra->exportInBackground(
+                    doc, std::move(plan), false,
+                    [L = luaMainState(),
+                     callbackRef](const PageExportResult &result)
+                {
+                    lua_rawgeti(L, LUA_REGISTRYINDEX, callbackRef);
+                    luaL_unref(L, LUA_REGISTRYINDEX, callbackRef);
+                    if (result.ok)
+                    {
+                        lua_newtable(L);
+                        for (int i = 0; i < result.written.size(); ++i)
+                        {
+                            lua_pushstring(
+                                L, result.written.at(i).toUtf8().constData());
+                            lua_rawseti(L, -2, i + 1);
+                        }
+                        lua_pushnil(L);
+                    }
+                    else
+                    {
+                        lua_pushnil(L);
+                        lua_pushstring(L,
+                                       result.cancelled
+                                           ? "cancelled"
+                                           : result.error.toUtf8().constData());
+                    }
+                    if (lua_pcall(L, 2, 0, 0) != LUA_OK)
+                    {
+                        const QString message
+                            = QStringLiteral(
+                                  "Lua error in export_pages callback: %1")
+                                  .arg(QString::fromUtf8(lua_tostring(L, -1)));
+                        fprintf(stderr, "%s\n", qPrintable(message));
+                        logError(message);
+                        lua_pop(L, 1);
+                    }
+                });
+                lua_pushboolean(L, 1);
+                return 1;
+            }
+
             if (!doc->exportPages(names, pages, dpi, overwrite, &written,
                                   &error, nullptr, split))
                 return failure(qUtf8Printable(error));

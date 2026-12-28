@@ -74,7 +74,7 @@ Lektra::Bibtex() noexcept
     QString doi;
     QString arxiv;
 
-    for (const auto &[key, value] : model->properties())
+    for (const auto &[key, value] : model->properties(false))
     {
         doi = findDoi(value);
         if (!doi.isEmpty())

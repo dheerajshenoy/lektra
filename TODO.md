@@ -100,7 +100,6 @@
 - [ ] Limit the page cache by bytes rather than page count.
 - [ ] Render ahead in the scroll direction instead of a fixed 3x3 window area, which is large on 4K screens.
 - [ ] Load SyncTeX data on the first jump instead of at open.
-- [ ] Move page export, writer export and signature lookup off the GUI thread, with progress and cancel.
 - [ ] The recent files store resolves every stored path on each update, which is slow with network mounts.
 - [ ] Try link-time optimisation for release builds.
 

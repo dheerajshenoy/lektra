@@ -20,6 +20,7 @@
 #include "CommandManager.hpp"
 #include "FilePicker.hpp"
 #include "OutlinePicker.hpp"
+#include "PageExport.hpp"
 #include "PrintJob.hpp"
 #include "RecentFilesPicker.hpp"
 #include "RecentFilesStore.hpp"
@@ -383,6 +384,11 @@ public:
     // export_pages [path] [pages] [dpi] [split]: without arguments asks which
     // pages, the format and where to save them.
     void ExportPages(const QStringList &args) noexcept;
+    // Writes a planned export of `view` in the background; `done` gets the
+    // outcome, later. With `showProgress` a dialog shows how far it is.
+    void exportInBackground(
+        DocumentView *view, PageExport plan, bool showProgress,
+        std::function<void(const PageExportResult &)> done) noexcept;
     void Reopen_last_closed_file() noexcept;
     void AddBookmark() noexcept;
     // Adds a bookmark and tells the OnBookmarkAdded listeners.

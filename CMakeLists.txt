@@ -462,6 +462,8 @@ qt_add_executable(${PROJECT_NAME}
     src/HighlightDelegate.cpp
     src/Lektra.cpp
     src/PrintJob.cpp
+    src/ExportJob.cpp
+    src/PageExport.cpp
     src/lektra/Config.cpp
     src/lektra/ConfigOptions.cpp
     src/lektra/Commands.cpp

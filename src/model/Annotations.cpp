@@ -2216,6 +2216,10 @@ Model::cancelBackgroundWork() noexcept
         futures.swap(m_work_futures);
         if (const auto box = m_content_bbox_cancel.lock())
             box->cancel(); // stops it in the middle of a slow page
+        for (const auto &weak : m_export_cancels)
+            if (const auto running = weak.lock())
+                running->cancel();
+        m_export_cancels.clear();
     }
     m_search_cancelled.store(true); // search() looks at this one
     for (QFuture<void> &f : futures)

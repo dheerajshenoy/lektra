@@ -1282,10 +1282,6 @@ Model::renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
 {
     fz_cookie *const cookie = cancel ? &cancel->cookie : nullptr;
 
-    const fz_rect page_rect_pts
-        = {float(ptsRect.left()), float(ptsRect.top()), float(ptsRect.right()),
-           float(ptsRect.bottom())};
-
     // For raster sources (images, DjVu) there is no display list to re-render
     // from — return a null image so the caller can fall back to upscaling.
     if (m_is_image || m_filetype == FileType::DJVU)
@@ -1301,6 +1297,11 @@ Model::renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
         return {};
 
     const fz_rect full_bounds = {0, 0, w, h};
+    const fz_rect page_rect_pts
+        = ptsRect.isEmpty()
+              ? full_bounds
+              : fz_rect{float(ptsRect.left()), float(ptsRect.top()),
+                        float(ptsRect.right()), float(ptsRect.bottom())};
 
     // Build a new render transform at targetDPI, preserving rotation and flip.
     // targetDPI is passed directly as the "zoom" argument; fz_transform_page

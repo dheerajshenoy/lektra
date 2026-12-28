@@ -375,12 +375,18 @@ public:
         return m_doc != nullptr && !m_is_image && m_filetype != FileType::DJVU;
     }
     // Writes pages (0-based) as pdf, text (txt), html, xhtml, cbz, docx, odt
-    // or svg. All but svg make one file (`paths` has one name); svg makes one
-    // file per page (`paths` has a name for each). On failure returns false
-    // with the reason in `error`.
-    bool exportWithWriter(const std::vector<int> &pages,
-                          const QStringList &paths, const QString &format,
-                          QString *error = nullptr) noexcept;
+    // or svg (only one page) to `device`. On failure returns false with the
+    // reason in `error`, which is empty if it was stopped with `cancel`. May
+    // run on any thread; `pageDone` is called after each page.
+    bool exportWithWriter(const std::vector<int> &pages, QIODevice &device,
+                          const QString &format, QString *error = nullptr,
+                          const std::shared_ptr<RenderCancel> &cancel = nullptr,
+                          const std::function<void()> &pageDone = {}) noexcept;
+    // Runs `task` on another thread. The model cancels it (with `cancel`) and
+    // waits for it when the document is closed or loaded again.
+    QFuture<void>
+    startExport(std::function<void()> task,
+                const std::shared_ptr<RenderCancel> &cancel) noexcept;
 
     [[nodiscard]] bool supports_save() const noexcept
     {
@@ -654,11 +660,12 @@ public:
                               = nullptr) noexcept;
     [[nodiscard]] QImage renderRegionAtDPI(int pageno, QRectF logicalRect,
                                            float targetDPI) noexcept;
-    // Renders a rectangle of a page, given in page-space points, at the given
-    // DPI (with the document's current rotation, flips and colours). Loads the
-    // page if needed and uses its own MuPDF context, so it may run off the
-    // GUI thread. Null for image/DjVu documents, and when it is stopped with
-    // `cancel` (optional), which also ends a render that is already drawing.
+    // Renders a rectangle of a page, given in page-space points (an empty one
+    // is the whole page), at the given DPI (with the document's current
+    // rotation, flips and colours). Loads the page if needed and uses its own
+    // MuPDF context, so it may run off the GUI thread. Null for image/DjVu
+    // documents, and when it is stopped with `cancel` (optional), which also
+    // ends a render that is already drawing.
     [[nodiscard]] QImage
     renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
                     const std::shared_ptr<RenderCancel> &cancel
@@ -703,7 +710,8 @@ public:
     // False if the document forbids printing (a PDF's permissions).
     [[nodiscard]] bool canPrint() const noexcept;
 
-    Properties properties() noexcept;
+    // Without `signatures` the digital signatures of a PDF are left out.
+    Properties properties(bool signatures = true) noexcept;
     // False if the document is not an image.
     bool imageMetadata(ImageMetadata &out) noexcept;
     fz_outline *getOutline() noexcept;
@@ -1365,7 +1373,8 @@ private:
     bool m_outline_entries_valid      = false;
     int m_outline_generation          = 0; // bumped when the entries go stale
     QFuture<void> m_outline_future;
-    std::mutex m_work_mutex; // guards m_work_futures
+    std::mutex m_work_mutex; // guards m_work_futures and m_export_cancels
+    std::vector<std::weak_ptr<RenderCancel>> m_export_cancels;
     std::vector<QFuture<void>> m_work_futures;
     void invalidateOutlineEntries() noexcept
     {

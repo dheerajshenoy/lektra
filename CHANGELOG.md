@@ -10,6 +10,8 @@
 
 - Lua: `view:open()` now takes the options `fit` and `zoom`, e.g. `view:open(file, { fit = "width" })`; they were ignored before
 - `lektra -` opens a document piped to stdin, e.g. `curl -s URL | lektra -`
+- Exporting pages no longer freezes the window; a longer export shows its progress and can be cancelled. The `export_pages` command now returns before the files are written
+- Lua: `view:export_pages()` takes a callback to write the files in the background
 - Add `lektra.quit()` to the Lua API
 - Add optional text thickening (`behavior.text_weight`, toggle with `:text_weight`) to keep thin text readable when zoomed out or inverted
 - Add a Window menu (splits and tabs) and many more actions to the menubar: search, copy, rotate/flip, zoom reset, reload, bookmarks, presentation mode and more
@@ -47,6 +49,8 @@
 - Fix the view drifting when going through pages with next/previous page
 - Scrolling no longer renders preloaded pages again when nothing changed
 - Animated JPEG XL images open faster and no longer freeze the window while their first frame is read a second time
+- An export that fails or is cancelled no longer destroys the file it was going to replace
+- File properties open faster for long PDFs with signatures, which are now listed in the order of the form fields
 - Opening an image no longer loads djvulibre, or reports it as missing when it is not installed
 - Fix password-protected files staying blank after the password is entered, and edits to them not being saved
 - Fix edits made right after a save being lost

@@ -1565,6 +1565,7 @@ void
 Model::close() noexcept
 {
     m_filepath.clear();
+    cancelBackgroundWork();
 
     // Barrier: cancel and drain in-flight renders before we free the
     // backing document. Reset the cancelled flag after so a future open
@@ -1932,7 +1933,7 @@ Model::SaveAs(const QString &newFilePath) noexcept
 }
 
 Model::Properties
-Model::properties() noexcept
+Model::properties(bool signatures) noexcept
 {
     Properties props;
     props.push_back(qMakePair("Path", m_filepath));
@@ -2041,7 +2042,8 @@ Model::properties() noexcept
         if (m_pdf_doc)
         {
             populatePDFProperties(props);
-            populateSignatureProperties(props);
+            if (signatures)
+                populateSignatureProperties(props);
         }
         else if (m_filetype == FileType::CBZ)
             populateCBZProperties(props);
@@ -2135,84 +2137,84 @@ Model::populatePDFProperties(
 
 // Digital signature info (signer/date/reason/location, no cryptographic
 // verification — that would need a pdf_pkcs7_verifier backed by OpenSSL,
-// which isn't linked in this build). Signature widgets can live on any
-// page, so every page is scanned for PDF_WIDGET_TYPE_SIGNATURE annots.
+// which isn't linked in this build). The signatures are found the way
+// pdf_count_signatures() does it, by walking the form fields: that loads no
+// pages, so it is quick in a long document too.
 void
 Model::populateSignatureProperties(Properties &props) noexcept
 {
     std::lock_guard<std::mutex> lock(m_doc_mutex);
 
-    int sigCount = 0;
-    fz_var(sigCount);
+    std::vector<pdf_obj *> fields;
     fz_try(m_ctx)
     {
-        sigCount = pdf_count_signatures(m_ctx, m_pdf_doc);
+        pdf_obj *names[2] = {PDF_NAME(FT), nullptr};
+        pdf_obj *type     = nullptr;
+        pdf_walk_tree(
+            m_ctx,
+            pdf_dict_getp(m_ctx, pdf_trailer(m_ctx, m_pdf_doc),
+                          "Root/AcroForm/Fields"),
+            PDF_NAME(Kids),
+            [](fz_context *ctx, pdf_obj *field, void *arg, pdf_obj **ft)
+        {
+            if (pdf_name_eq(ctx, pdf_dict_get(ctx, field, PDF_NAME(Type)),
+                            PDF_NAME(Annot))
+                && pdf_name_eq(ctx,
+                               pdf_dict_get(ctx, field, PDF_NAME(Subtype)),
+                               PDF_NAME(Widget))
+                && pdf_name_eq(ctx, *ft, PDF_NAME(Sig)))
+                static_cast<std::vector<pdf_obj *> *>(arg)->push_back(
+                    pdf_keep_obj(ctx, field));
+        }, nullptr, &fields, names, &type);
     }
     fz_catch(m_ctx)
     {
+        // What was found so far is still shown
         qWarning() << "populateSignatureProperties() failed:"
                    << fz_caught_message(m_ctx);
-        return;
     }
-    if (sigCount <= 0)
+    if (fields.empty())
         return;
 
-    props.emplace_back("Digital Signatures", QString::number(sigCount));
+    props.emplace_back("Digital Signatures", QString::number(fields.size()));
 
     int index = 1;
-    for (int pageno = 0; pageno < m_page_count; ++pageno)
+    for (pdf_obj *field : fields)
     {
-        pdf_page *page = nullptr;
+        const QString prefix = QString("Signature %1").arg(index++);
         fz_try(m_ctx)
         {
-            page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
+            const bool isSigned
+                = pdf_signature_is_signed(m_ctx, m_pdf_doc, field);
+            props.emplace_back(prefix + " Status",
+                               isSigned ? "Signed" : "Unsigned");
 
-            for (pdf_annot *widget = pdf_first_widget(m_ctx, page); widget;
-                 widget            = pdf_next_widget(m_ctx, widget))
+            // The value may be on the field that the widget belongs to
+            pdf_obj *v = isSigned ? pdf_dict_get_inheritable(m_ctx, field,
+                                                             PDF_NAME(V))
+                                  : nullptr;
+            if (v)
             {
-                if (pdf_widget_type(m_ctx, widget) != PDF_WIDGET_TYPE_SIGNATURE)
-                    continue;
-
-                pdf_obj *field = pdf_annot_obj(m_ctx, widget);
-                const bool isSigned
-                    = pdf_signature_is_signed(m_ctx, m_pdf_doc, field);
-
-                const QString prefix = QString("Signature %1").arg(index++);
-                props.emplace_back(prefix + " Status",
-                                   isSigned ? "Signed" : "Unsigned");
-
-                if (!isSigned)
-                    continue;
-
-                pdf_obj *v = pdf_dict_get(m_ctx, field, PDF_NAME(V));
-                if (!v)
-                    continue;
-
-                const QString name = pdfStringValue(m_ctx, v, PDF_NAME(Name));
-                const QString date = pdfStringValue(m_ctx, v, PDF_NAME(M));
-                const QString reason
-                    = pdfStringValue(m_ctx, v, PDF_NAME(Reason));
-                const QString location
-                    = pdfStringValue(m_ctx, v, PDF_NAME(Location));
-
-                if (!name.isEmpty())
-                    props.emplace_back(prefix + " Signer", name);
-                if (!date.isEmpty())
-                    props.emplace_back(prefix + " Date", date);
-                if (!reason.isEmpty())
-                    props.emplace_back(prefix + " Reason", reason);
-                if (!location.isEmpty())
-                    props.emplace_back(prefix + " Location", location);
+                const auto add = [&](const char *label, pdf_obj *key)
+                {
+                    const QString value = pdfStringValue(m_ctx, v, key);
+                    if (!value.isEmpty())
+                        props.emplace_back(prefix + label, value);
+                };
+                add(" Signer", PDF_NAME(Name));
+                add(" Date", PDF_NAME(M));
+                add(" Reason", PDF_NAME(Reason));
+                add(" Location", PDF_NAME(Location));
             }
         }
         fz_always(m_ctx)
         {
-            pdf_drop_page(m_ctx, page);
+            pdf_drop_obj(m_ctx, field);
         }
         fz_catch(m_ctx)
         {
-            qWarning() << "populateSignatureProperties(): failed on page"
-                       << pageno << ":" << fz_caught_message(m_ctx);
+            qWarning() << "populateSignatureProperties():" << prefix << ":"
+                       << fz_caught_message(m_ctx);
         }
     }
 }
