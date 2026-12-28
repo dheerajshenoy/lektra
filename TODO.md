@@ -64,3 +64,67 @@
 - [ ] HDR / high bit depth image support: `rendering.hdr` config option, 16-bit decode (JXL, PNG, TIFF) into `QImage::Format_RGBA64` with its `QColorSpace`, and a wide-gamut/HDR `QSurfaceFormat` (scRGB or Rec.2020 PQ) on the OpenGL backend. Needs `Model::renderImage` checked to keep 16-bit through transform/scale, and real HDR output only works where the platform/compositor supports it.
 - [ ] Add support for embedded files in PDFs
 - [ ] EPUB/reflowable documents render as discrete book-like pages instead of a genuinely continuous flow (unlike mupdf). Root cause: `fz_layout_document(w, h, em)` chops each chapter's continuous flowed content into pages by dividing total flow height by `h` (`epub-doc.c`'s `ceilf(layout.b / page_h)`) — Lektra always passes a physical-page-sized `h` (`Model::layoutHeightPts()`), so every chapter gets fragmented into many short pages with hard breaks; `layout.spacing = 0` only hides the gap between items, it doesn't remove the underlying pagination. Fix: pass a much larger `h` for reflowable documents so each chapter becomes one continuous page. Tradeoff to resolve first: a chapter then renders as one potentially very tall bitmap — the existing viewport-clipped rendering (0.7.5) only applies above 2.5x zoom, so it may need extending to cover this case (or the height capped at some large-but-bounded value as a middle ground) to avoid rendering a whole long chapter in one shot at normal zoom.
+
+### Bugs: data loss
+
+- [ ] Auto-reload discards unsaved annotations when the file changes on disk (`DocumentView::onFileReloadRequested`, `Model::reloadDocument`). Ask first when the document is modified. The undo stack is not cleared either, so old undo steps then refer to objects of the new file.
+
+### Bugs: saving and encryption
+
+- [ ] Encrypting a document always fails but reports success. `encrypt()` calls `SaveChanges()`, which forces an incremental save, and MuPDF refuses to change encryption incrementally. The setting stays in `m_pdf_write_options`, so later saves fail too.
+    + `owner_password`, `perm_flags` and `enc_level` of `EncryptInfo` are ignored; the owner password is set to the user password.
+- [ ] `DecryptDocument` passes the password as Latin-1, so passwords with other characters are rejected (`Connections.cpp:1201`). `decrypt()` also writes without holding `m_doc_mutex`.
+
+### Bugs: hangs and crashes
+
+- [ ] `relayoutForViewport` (EPUB and other reflowable formats, `Reflow.cpp`) is not waited for on close, reload or destruction, so it can use a freed document. Its result is also applied without checking that the same document is still open, so an old page count can end up on a new file. `fz_layout_document` cannot be interrupted. Measure how long it takes on a large EPUB first, then either:
+    + Wait for it: track it with `Model::trackWork`, and ignore the result if the document changed meanwhile. Small change, but closing a large book during a layout pauses until it is done. Preferred if the pause is short.
+    + Let it finish in the background: the layout keeps its own reference to the document (`fz_keep_document`). Closing never pauses, but the document is then freed later, on another thread.
+- [ ] The crash handler has no alternate signal stack, so stack overflows are not reported; `backtrace()` is also not guaranteed safe there. It exits with `_exit(1)`, so no core dump is made.
+
+### Bugs: wrong behaviour
+
+- [ ] Selections stop at 1024 quads without saying so.
+- [ ] LLM streaming: responses using `\r\n\r\n` separators never stream, a last event without a blank line is lost, and requests have no timeout (`src/llm/HTTPClient.cpp`).
+- [ ] Lua sandbox: it accepts precompiled bytecode, and scripts can modify the real nested `lektra.*` tables because only the top level is copied.
+- [ ] Windows: paths with non-ANSI characters fail when detaching and in the crash handler (`CreateProcessA`).
+- [ ] Remove the leftover `LEKTRA_T` self-test, which adds annotations to the open document (`Connections.cpp:281`, `Links.cpp:1787`).
+
+### Performance and efficiency
+
+- [ ] The page backdrop is rendered on the GUI thread, so slow pages stutter (`updatePageBackdrop`).
+- [ ] Trim margins runs every page of the document on the GUI thread to find its content box, and turns off viewport clipping, so deep zoom renders whole pages. Compute boxes in the background, nearest pages first.
+- [ ] Searching or starting caret mode in a scanned document freezes the window while every page is checked for text (`hasTextLayer`).
+- [ ] Inverted colours with images kept: the whole page is drawn again for each image, and cannot be cancelled (`Render.cpp:504`). Merge the areas and pass the cookie.
+- [ ] Only the first page is measured at open, so documents with mixed page sizes shift while scrolling. Measure the rest in the background.
+- [ ] Search and grep copy every page's characters (36 bytes each); share them instead. Evicting a page also drops its text, so repeated searches extract it again. Grep uses one thread.
+- [ ] URL detection runs again after every render, including zoom steps. Cache the result per page.
+- [ ] DjVu renders the full page at every zoom (up to 2 GB) and clears its cache; add partial rendering and keep decoded pages.
+- [ ] Limit the page cache by bytes rather than page count.
+- [ ] Render ahead in the scroll direction instead of a fixed 3x3 window area, which is large on 4K screens.
+- [ ] Try 32-bit images for pages: `RGB888` may be converted on every paint. Measure first.
+- [ ] Load SyncTeX data on the first jump instead of at open.
+- [ ] Move page export, writer export and signature lookup off the GUI thread, with progress and cancel.
+- [ ] The recent files store resolves every stored path on each update, which is slow with network mounts.
+- [ ] Opening a plain image loads djvulibre first (`getFileType`); animated JXL files are decoded twice.
+- [ ] Try link-time optimisation for release builds.
+
+### Maintainability
+
+- [ ] Add CI: build on Linux and Windows, run the config schema test and `tests/pixmap_post_test.cpp`.
+- [ ] Add tests for saving, encryption, search and annotations, including corrupt, repaired and CMYK files, and run them with ASan and TSan.
+- [ ] Add one RAII-safe wrapper for "lock, `fz_try`, catch" and use it everywhere.
+- [ ] Share the DjVu loader (three copies: `Model.cpp`, `PageCache.cpp`, `Lifecycle.cpp`) and the duplicated colour, transform and selection helpers.
+
+### Feature ideas
+
+- [ ] Fill in PDF forms
+- [ ] Page operations: reorder, delete, extract, merge
+- [ ] Search options: whole word, ignore accents, match across line breaks and hyphens
+- [ ] Encryption dialog with owner password and permissions
+- [ ] DjVu text search and selection
+- [ ] Toggle PDF layers (optional content)
+- [ ] OCR for scanned pages
+- [ ] Validate digital signatures, not just list them
+- [ ] Re-render SVGs at each zoom so they stay sharp
+- [ ] Read aloud (text-to-speech)
