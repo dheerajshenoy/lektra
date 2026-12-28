@@ -85,8 +85,6 @@
 ### Bugs: wrong behaviour
 
 - [ ] LLM streaming: responses using `\r\n\r\n` separators never stream, a last event without a blank line is lost, and requests have no timeout (`src/llm/HTTPClient.cpp`).
-- [ ] Lua sandbox: it accepts precompiled bytecode, and scripts can modify the real nested `lektra.*` tables because only the top level is copied.
-- [ ] Remove the leftover `LEKTRA_T` self-test, which adds annotations to the open document (`Connections.cpp:281`, `Links.cpp:1787`).
 
 ### Performance and efficiency
 
@@ -96,7 +94,6 @@
 - [ ] Search and grep copy every page's characters (36 bytes each); share them instead. Evicting a page also drops its text, so repeated searches extract it again. Grep uses one thread.
 - [ ] Limit the page cache by bytes rather than page count.
 - [ ] Render ahead in the scroll direction instead of a fixed 3x3 window area, which is large on 4K screens.
-- [ ] Load SyncTeX data on the first jump instead of at open.
 - [ ] Try link-time optimisation for release builds.
 
 ### Maintainability
@@ -108,13 +105,14 @@
 
 ### Feature ideas
 
-- [ ] Fill in PDF forms
-- [ ] Page operations: reorder, delete, extract, merge
+- [x] DjVu text search and selection
+- [ ] Re-render SVGs at each zoom so they stay sharp
+- [ ] OCR for scanned pages
 - [ ] Search options: whole word, ignore accents, match across line breaks and hyphens
 - [ ] Encryption dialog with owner password and permissions
-- [ ] DjVu text search and selection
 - [ ] Toggle PDF layers (optional content)
-- [ ] OCR for scanned pages
 - [ ] Validate digital signatures, not just list them
-- [ ] Re-render SVGs at each zoom so they stay sharp
+
 - [ ] Read aloud (text-to-speech)
+- [ ] Fill in PDF forms
+- [ ] Page operations: reorder, delete, extract, merge
