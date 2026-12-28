@@ -38,6 +38,8 @@
 #include <QWindow>
 #include <algorithm>
 #include <initializer_list>
+#include <stdexcept>
+#include <string_view>
 #include <variant>
 
 namespace
@@ -414,7 +416,17 @@ Lektra::initConfig() noexcept
 
     try
     {
-        toml = toml::parse_file(m_config_file_path.toStdString());
+        // Read with Qt: toml++ cannot open every path on Windows
+        QFile file(m_config_file_path);
+        if (!file.open(QIODevice::ReadOnly))
+            throw std::runtime_error(
+                tr("The file could not be read: %1")
+                    .arg(file.errorString())
+                    .toStdString());
+        const QByteArray text = file.readAll();
+        toml = toml::parse(
+            std::string_view(text.constData(), size_t(text.size())),
+            m_config_file_path.toStdString());
     }
     catch (const toml::parse_error &e)
     {

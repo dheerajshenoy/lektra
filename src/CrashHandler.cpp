@@ -244,15 +244,33 @@ exception_name(DWORD code)
     }
 }
 
+// Paths may be up to this long. The buffers are static: the stack may be all but
+// used up and the heap broken when they are needed.
+static constexpr DWORD PATH_CHARS = 32768;
+static wchar_t s_exePath[PATH_CHARS];
+static wchar_t s_logPath[PATH_CHARS];
+static wchar_t s_cmdLine[PATH_CHARS * 2 + 64];
+
+// Appends `s`, cutting it off at the end of the buffer.
+template <size_t N>
+static void
+win_append(wchar_t (&buf)[N], const wchar_t *s)
+{
+    size_t len = wcslen(buf);
+    while (*s && len + 1 < N)
+        buf[len++] = *s++;
+    buf[len] = L'\0';
+}
+
 static LONG WINAPI
 windowsCrashHandler(EXCEPTION_POINTERS *ep) noexcept
 {
-    char tmpDir[MAX_PATH] = {};
-    GetTempPathA(MAX_PATH, tmpDir);
-    char logPath[MAX_PATH] = {};
-    snprintf(logPath, MAX_PATH, "%slektra_crash.log", tmpDir);
+    // Longer than the buffer: nothing usable was written
+    if (GetTempPathW(PATH_CHARS, s_logPath) >= PATH_CHARS)
+        s_logPath[0] = L'\0';
+    win_append(s_logPath, L"lektra_crash.log");
 
-    HANDLE hFile = CreateFileA(logPath, GENERIC_WRITE, 0, nullptr,
+    HANDLE hFile = CreateFileW(s_logPath, GENERIC_WRITE, 0, nullptr,
                                CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (hFile != INVALID_HANDLE_VALUE)
     {
@@ -352,16 +370,18 @@ windowsCrashHandler(EXCEPTION_POINTERS *ep) noexcept
     }
 
     // Launch the crash reporter in a new process.
-    char exePath[MAX_PATH] = {};
-    GetModuleFileNameA(nullptr, exePath, MAX_PATH);
+    GetModuleFileNameW(nullptr, s_exePath, PATH_CHARS);
 
-    char cmdLine[MAX_PATH * 2 + 64] = {};
-    snprintf(cmdLine, sizeof(cmdLine), "\"%s\" --crash-reporter \"%s\"",
-             exePath, logPath);
+    s_cmdLine[0] = L'\0';
+    win_append(s_cmdLine, L"\"");
+    win_append(s_cmdLine, s_exePath);
+    win_append(s_cmdLine, L"\" --crash-reporter \"");
+    win_append(s_cmdLine, s_logPath);
+    win_append(s_cmdLine, L"\"");
 
-    STARTUPINFOA si        = {sizeof(si)};
+    STARTUPINFOW si        = {sizeof(si)};
     PROCESS_INFORMATION pi = {};
-    CreateProcessA(nullptr, cmdLine, nullptr, nullptr, FALSE, 0, nullptr,
+    CreateProcessW(s_exePath, s_cmdLine, nullptr, nullptr, FALSE, 0, nullptr,
                    nullptr, &si, &pi);
     if (pi.hProcess)
         CloseHandle(pi.hProcess);

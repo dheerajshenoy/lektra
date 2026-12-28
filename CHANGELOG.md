@@ -57,6 +57,9 @@
 - An export that fails or is cancelled no longer destroys the file it was going to replace
 - File properties open faster for long PDFs with signatures, which are now listed in the order of the form fields
 - Opening an image no longer loads djvulibre, or reports it as missing when it is not installed
+- Windows: files whose names have characters outside the system's code page (e.g. Japanese names on a Western system) can now be opened from the command line or Explorer, and Lektra starts, and reports crashes, from a folder with such a name
+- Windows: `config.toml` and `init.lua` are now loaded from folders with such names too, e.g. when the user name has them
+- Windows: command line arguments with quotes or a trailing backslash are no longer split up or merged
 - DjVu: zooming in deep only renders the visible part, which is faster, uses far less memory and no longer leaves the page blank at very high zoom
 - DjVu: rotating a page now turns it the right way; clockwise and counter-clockwise were swapped
 - DjVu: any page can now be exported, at the resolution asked for, not only the current one as it is on screen

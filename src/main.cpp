@@ -27,6 +27,7 @@
     #define WIN32_LEAN_AND_MEAN
     #include <io.h>
     #include <windows.h>
+    #include <shellapi.h>
 #endif
 
 #if defined(__linux__) || (defined(__APPLE__) && defined(__MACH__))
@@ -113,37 +114,89 @@ spawn_detached_child(int argc, char *argv[])
 }
 
 #elif _WIN32
-static std::string
-get_self_executable_path()
+// The arguments as UTF-8. The ones main() gets are in the ANSI code page, where
+// characters it does not have are already lost.
+static std::vector<std::string>
+utf8_arguments(int argc, char *argv[])
 {
-    char buffer[MAX_PATH];
-    DWORD size = GetModuleFileNameA(NULL, buffer, MAX_PATH);
-    if (size == 0)
-        return "";
-    return std::string(buffer, size);
+    std::vector<std::string> args;
+    int count = 0;
+    if (LPWSTR *wide = CommandLineToArgvW(GetCommandLineW(), &count))
+    {
+        for (int i = 0; i < count; ++i)
+            args.push_back(QString::fromWCharArray(wide[i]).toStdString());
+        LocalFree(wide);
+    }
+    if (args.empty())
+        for (int i = 0; i < argc; ++i)
+            args.push_back(QString::fromLocal8Bit(argv[i]).toStdString());
+    return args;
 }
 
+static std::wstring
+get_self_executable_path()
+{
+    std::wstring path(MAX_PATH, L'\0');
+    for (;;)
+    {
+        const DWORD capacity = static_cast<DWORD>(path.size());
+        const DWORD size = GetModuleFileNameW(nullptr, path.data(), capacity);
+        if (size == 0)
+            return {};
+        if (size < capacity)
+        {
+            path.resize(size);
+            return path;
+        }
+        path.resize(path.size() * 2); // it was cut off
+    }
+}
+
+// Quotes an argument so that the new process reads it back unchanged:
+// backslashes are only special before a quote.
+static std::wstring
+quoted_argument(const std::wstring &arg)
+{
+    std::wstring out  = L"\"";
+    size_t backslashes = 0;
+    for (const wchar_t c : arg)
+    {
+        if (c == L'\\')
+        {
+            ++backslashes;
+            continue;
+        }
+        out.append(c == L'"' ? backslashes * 2 + 1 : backslashes, L'\\');
+        backslashes = 0;
+        out += c;
+    }
+    out.append(backslashes * 2, L'\\');
+    out += L'"';
+    return out;
+}
+
+// `argv` is UTF-8, see utf8_arguments()
 static int
 spawn_detached_child(int argc, char *argv[])
 {
-    std::string exe = get_self_executable_path();
+    const std::wstring exe = get_self_executable_path();
+    if (exe.empty())
+        return 1;
 
-    // Construct the command line string
     // Windows requires a single string for arguments, not an array
-    std::string commandLine = "\"" + exe + "\" --foreground";
+    std::wstring commandLine = quoted_argument(exe) + L" --foreground";
 
     for (int i = 1; i < argc; ++i)
     {
-        std::string arg = argv[i];
-        if (arg == "--foreground")
+        if (std::string_view(argv[i]) == "--foreground")
             continue;
 
-        commandLine += " ";
-        // Wrap arguments in quotes to handle spaces in paths
-        commandLine += "\"" + arg + "\"";
+        commandLine += L' ';
+        commandLine
+            += quoted_argument(QString::fromUtf8(argv[i]).toStdWString());
     }
 
-    STARTUPINFOA si        = {sizeof(si)};
+    STARTUPINFOW si        = {sizeof(si)};
     PROCESS_INFORMATION pi = {0};
 
     // DETACHED_PROCESS: Disconnects from the parent console (Windows equivalent
@@ -152,8 +205,8 @@ spawn_detached_child(int argc, char *argv[])
     DWORD flags
         = DETACHED_PROCESS | CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW;
 
-    BOOL success = CreateProcessA(
-        NULL,            // Application Name
+    BOOL success = CreateProcessW(
+        exe.c_str(),     // Application Name
         &commandLine[0], // Command Line (must be modifiable buffer)
         NULL,            // Process Attributes
         NULL,            // Thread Attributes
@@ -307,27 +360,45 @@ main(int argc, char *argv[])
 {
 #ifdef _WIN32
     attach_parent_console();
+
+    // Used for everything but QApplication, which reads the wide command line
+    // itself as long as it is given the original argv.
+    static std::vector<std::string> utf8Args = utf8_arguments(argc, argv);
+    static std::vector<char *> utf8Argv;
+    for (std::string &arg : utf8Args)
+        utf8Argv.push_back(arg.data());
+    utf8Argv.push_back(nullptr);
+    const int argCount = static_cast<int>(utf8Args.size());
+    char **args        = utf8Argv.data();
+#else
+    const int argCount = argc;
+    char **args        = argv;
 #endif
 
     // `lektra -`: save stdin to a file now, while the pipe is still there (the
     // detached process has none), and carry on with that file's path
     static std::string stdinPath;
-    for (int i = 1; i < argc; ++i)
+    for (int i = 1; i < argCount; ++i)
     {
-        if (std::string_view(argv[i]) != "-")
+        if (std::string_view(args[i]) != "-")
             continue;
 
         if (stdinPath.empty())
         {
             QString error;
-            stdinPath = StdinFile::spool(error).toLocal8Bit().toStdString();
+            const QString path = StdinFile::spool(error);
+#ifdef _WIN32
+            stdinPath = path.toStdString();
+#else
+            stdinPath = path.toLocal8Bit().toStdString();
+#endif
             if (stdinPath.empty())
             {
                 fprintf(stderr, "lektra: %s\n", qPrintable(error));
                 return 1;
             }
         }
-        argv[i] = stdinPath.data();
+        args[i] = stdinPath.data();
     }
 
     argparse::ArgumentParser program("lektra", APP_VERSION,
@@ -335,7 +406,7 @@ main(int argc, char *argv[])
     init_args(program);
     try
     {
-        program.parse_args(argc, argv);
+        program.parse_args(argCount, args);
     }
     catch (const std::exception &e)
     {
@@ -371,7 +442,7 @@ main(int argc, char *argv[])
     bool showVersion  = program.is_used("version");
 
     if (!(foreground || listCommands || showVersion))
-        return spawn_detached_child(argc, argv);
+        return spawn_detached_child(argCount, args);
 
     QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
         Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);

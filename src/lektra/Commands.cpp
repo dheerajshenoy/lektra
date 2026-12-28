@@ -37,6 +37,17 @@
 
 extern const char *HOME_DIR;
 
+// A file name from the command line; main() makes the arguments UTF-8 on Windows
+static QString
+fileArgument(const std::string &arg)
+{
+#ifdef _WIN32
+    return QString::fromStdString(arg);
+#else
+    return QString::fromLocal8Bit(arg.c_str());
+#endif
+}
+
 // Reads the arguments passed with `Lektra` from the
 // commandline
 void
@@ -149,7 +160,7 @@ Lektra::Read_args_parser(const argparse::ArgumentParser &argparser) noexcept
                 QJsonArray fileArr;
                 QStringList names;
                 for (const auto &f : files)
-                    fileArr.append(absolutePath(QString::fromLocal8Bit(f.c_str())));
+                    fileArr.append(absolutePath(fileArgument(f)));
                 msg["files"]  = fileArr;
                 msg["page"]   = argparser.is_used("page")
                                     ? argparser.get<int>("--page")
@@ -340,7 +351,7 @@ Lektra::Read_args_parser(const argparse::ArgumentParser &argparser) noexcept
         QStringList qtFiles;
         qtFiles.reserve(static_cast<int>(files.size()));
         for (const auto &file : files)
-            qtFiles.push_back(QString::fromLocal8Bit(file.c_str()));
+            qtFiles.push_back(fileArgument(file));
         m_config.behavior.open_last_visited = false;
         const int pageOverride = m_config.behavior._startpage_override;
 

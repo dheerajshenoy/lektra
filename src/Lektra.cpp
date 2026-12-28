@@ -1014,17 +1014,23 @@ Lektra::startIPCServer(const QString &name)
 bool
 Lektra::readSingleInstanceFromConfig() noexcept
 {
+    // Read with Qt: toml++ cannot open every path on Windows
+    QFile file(m_config_file_path);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    const QByteArray text = file.readAll();
+
     try
     {
-        const toml::table tbl
-            = toml::parse_file(m_config_file_path.toStdString());
+        const toml::table tbl = toml::parse(
+            std::string_view(text.constData(), size_t(text.size())));
         if (auto v = tbl["behavior"]["single_instance"].value<bool>())
             return *v;
     }
     // NOLINTNEXTLINE(bugprone-empty-catch)
     catch (const toml::parse_error &)
     {
-        // Missing or unparseable config: single instance stays off.
+        // Unparseable config: single instance stays off.
     }
     return false; // default off if config missing/unparseable
 }
@@ -1082,7 +1088,28 @@ Lektra::loadLuaConfig() noexcept
                       m_config.command_palette.highlight_matches.color},
         };
 
-        if (luaL_dofile(m_L, init_file.toStdString().c_str()) != LUA_OK)
+        // Read with Qt: Lua cannot open every path on Windows. The "@" tells
+        // Lua that the name is a file, for error messages.
+        const auto runInitFile = [&]() -> bool
+        {
+            QFile file(init_file);
+            if (!file.open(QIODevice::ReadOnly))
+            {
+                lua_pushstring(m_L, QStringLiteral("cannot open %1: %2")
+                                        .arg(init_file, file.errorString())
+                                        .toUtf8()
+                                        .constData());
+                return false;
+            }
+            const QByteArray code = file.readAll();
+            const QByteArray name = '@' + init_file.toUtf8();
+            return luaL_loadbuffer(m_L, code.constData(),
+                                   static_cast<size_t>(code.size()),
+                                   name.constData())
+                       == LUA_OK
+                   && lua_pcall(m_L, 0, LUA_MULTRET, 0) == LUA_OK;
+        };
+        if (!runInitFile())
         {
             qWarning() << "Failed to execute init.lua:"
                        << lua_tostring(m_L, -1);

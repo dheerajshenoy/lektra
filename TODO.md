@@ -86,7 +86,6 @@
 
 - [ ] LLM streaming: responses using `\r\n\r\n` separators never stream, a last event without a blank line is lost, and requests have no timeout (`src/llm/HTTPClient.cpp`).
 - [ ] Lua sandbox: it accepts precompiled bytecode, and scripts can modify the real nested `lektra.*` tables because only the top level is copied.
-- [ ] Windows: paths with non-ANSI characters fail when detaching and in the crash handler (`CreateProcessA`).
 - [ ] Remove the leftover `LEKTRA_T` self-test, which adds annotations to the open document (`Connections.cpp:281`, `Links.cpp:1787`).
 
 ### Performance and efficiency
