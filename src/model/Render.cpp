@@ -719,8 +719,16 @@ Model::requestPageRender(const RenderJob &job,
         // Always report back (even when cancelled) so the caller can release
         // the slot this render occupied.
 
+        const bool wantUrls = supports_links() && m_detect_url_links;
         if (callback)
         {
+            if (!cancelled && wantUrls)
+            {
+                auto urls = urlLinks(job.pageno, job.zoom / (job.dpr * job.dpi),
+                                     job.rotation, job.flip_h, job.flip_v);
+                std::move(urls.begin(), urls.end(),
+                          std::back_inserter(result.links));
+            }
             if (cancelled)
             {
                 // Keep what the render cost, for LEKTRA_RENDER_TRACE.
@@ -739,18 +747,8 @@ Model::requestPageRender(const RenderJob &job,
         if (cancelled)
             return;
 
-        if (supports_links() && m_detect_url_links)
-        {
-            const int pageno = job.pageno;
-            trackWork(QtConcurrent::run(
-                &m_aux_pool, [this, job, pageno](QPromise<void> &promise)
-            {
-                auto urlLinks = detectUrlLinksForPage(
-                    job, [&promise] { return promise.isCanceled(); });
-                if (!urlLinks.empty() && !promise.isCanceled())
-                    emit urlLinksReady(pageno, std::move(urlLinks));
-            }));
-        }
+        if (wantUrls)
+            findUrlLinks(job.pageno);
     });
 
     // Always measured: the view uses render_ms to spot slow pages.

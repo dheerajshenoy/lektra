@@ -2032,7 +2032,98 @@ Model::setUrlLinkRegex(const QString &pattern) noexcept
         qWarning() << "Invalid url_regex:" << re.errorString();
         re = QRegularExpression(defaultPattern);
     }
+    if (re == m_url_link_re)
+        return;
     m_url_link_re = re;
+    forgetUrlLinks();
+}
+
+void
+Model::forgetUrlLinks(int pageno) noexcept
+{
+    if (pageno < 0)
+    {
+        m_url_links.clear();
+        m_url_searches.clear();
+        return;
+    }
+    m_url_links.erase(pageno);
+    m_url_searches.erase(pageno);
+}
+
+void
+Model::findUrlLinks(int pageno) noexcept
+{
+    if (m_url_links.contains(pageno) || m_url_searches.contains(pageno))
+        return;
+
+    const quint64 id       = ++m_url_search_id;
+    m_url_searches[pageno] = id;
+
+    using Links   = std::vector<UrlLink>;
+    auto *watcher = new QFutureWatcher<Links>(this);
+    connect(watcher, &QFutureWatcher<Links>::finished, this,
+            [this, watcher, pageno, id]()
+    {
+        watcher->deleteLater();
+        const auto it = m_url_searches.find(pageno);
+        if (it == m_url_searches.end() || it->second != id)
+            return; // the text or the pattern changed meanwhile
+        m_url_searches.erase(it);
+
+        // Without a result the next render of the page tries again
+        QFuture<Links> future = watcher->future();
+        if (future.resultCount() == 0)
+            return;
+        const Links &links = m_url_links[pageno] = future.resultAt(0);
+        if (!links.empty())
+            emit urlLinksReady(pageno);
+    });
+
+    // The worker gets its own copy of the pattern: the settings may change
+    auto future = QtConcurrent::run(
+        &m_aux_pool,
+        [this, pageno, re = m_url_link_re](QPromise<Links> &promise)
+    {
+        auto links = detectUrlLinks(pageno, re, [&promise]
+        { return promise.isCanceled(); });
+        if (links)
+            promise.addResult(std::move(*links));
+    });
+    trackWork(QFuture<void>(future));
+    watcher->setFuture(future);
+}
+
+std::vector<Model::RenderLink>
+Model::urlLinks(int pageno, double zoom, float rotation, bool flip_h,
+                bool flip_v) const noexcept
+{
+    const auto it = m_url_links.find(pageno);
+    if (!m_detect_url_links || it == m_url_links.end())
+        return {};
+
+    // The same transform as the render
+    const auto dim = page_dimension_pts(pageno);
+    const fz_matrix transform
+        = buildRenderTransform({0, 0, dim.width_pts, dim.height_pts},
+                               static_cast<float>(zoom * m_dpr * m_dpi),
+                               rotation, flip_h, flip_v);
+
+    std::vector<RenderLink> result;
+    result.reserve(it->second.size());
+    const float scale = m_inv_dpr;
+    for (const UrlLink &url : it->second)
+    {
+        const fz_rect r = fz_transform_rect(url.rect, transform);
+        RenderLink link;
+        link.rect     = QRectF(r.x0 * scale, r.y0 * scale,
+                               (r.x1 - r.x0) * scale, (r.y1 - r.y0) * scale);
+        link.uri      = url.uri;
+        link.type     = BrowseLinkItem::LinkType::External;
+        link.boundary = m_link_show_boundary;
+        result.push_back(std::move(link));
+    }
+    return result;
 }
 
 void
@@ -2799,46 +2890,38 @@ Model::annotationInfos(int pageno) noexcept
 
 // Detect URL-like text and return as links, excluding areas already covered
 // by PDF links
-std::vector<Model::RenderLink>
-Model::detectUrlLinksForPage(
-    const RenderJob &job, const std::function<bool()> &cancelled) noexcept
+std::optional<std::vector<Model::UrlLink>>
+Model::detectUrlLinks(int pageno, const QRegularExpression &urlRe,
+                      const std::function<bool()> &cancelled) noexcept
 {
-    fz_context *ctx = cloneContext();
-    if (!ctx)
-        return {};
-
-    std::vector<RenderLink> result;
+    std::vector<UrlLink> result;
 
     // Grab cached links under lock to check for intersections
     std::shared_ptr<const std::vector<CachedLink>> cachedLinks;
     {
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
-        const PageCacheEntry *entry = m_page_lru_cache.get(job.pageno);
-        if (entry)
-            cachedLinks = entry->links;
+        const PageCacheEntry *entry = m_page_lru_cache.get(pageno);
+        if (!entry)
+            return std::nullopt;
+        cachedLinks = entry->links;
     }
+
+    fz_context *ctx = cloneContext();
+    if (!ctx)
+        return std::nullopt;
 
     static const std::vector<CachedLink> noCachedLinks;
     const std::vector<CachedLink> &cachedLinkList
         = cachedLinks ? *cachedLinks : noCachedLinks;
 
-    fz_matrix transform = fz_identity;
-
+    bool ok                   = true;
     fz_stext_page *stext_page = nullptr;
     fz_var(stext_page);
     fz_try(ctx)
     {
-        // Get bounds for proper transform
-        const fz_rect bounds = pageBoundsPts(ctx, job.pageno);
-
-        transform = buildRenderTransform(bounds, job.zoom, job.rotation,
-                                         job.flip_h, job.flip_v);
-
-        stext_page = get_or_build_stext_page(ctx, job.pageno);
+        stext_page = get_or_build_stext_page(ctx, pageno);
         if (!stext_page)
             fz_throw(ctx, FZ_ERROR_GENERIC, "Failed to load stext page");
-
-        const QRegularExpression &urlRe = m_url_link_re;
 
         // One entry per UTF-16 unit of the block text, so regex offsets map
         // back to the right stext char even for astral characters.
@@ -2982,20 +3065,10 @@ Model::detectUrlLinksForPage(
                 else if (uri.startsWith("www."))
                     uri.prepend("https://");
 
-                const float scale = m_inv_dpr;
                 for (const fz_rect &r : rects)
                 {
-                    if (fz_is_empty_rect(r))
-                        continue;
-                    const fz_rect tr = fz_transform_rect(r, transform);
-                    RenderLink renderLink;
-                    renderLink.rect     = QRectF(tr.x0 * scale, tr.y0 * scale,
-                                                 (tr.x1 - tr.x0) * scale,
-                                                 (tr.y1 - tr.y0) * scale);
-                    renderLink.uri      = uri;
-                    renderLink.type     = BrowseLinkItem::LinkType::External;
-                    renderLink.boundary = m_link_show_boundary;
-                    result.push_back(std::move(renderLink));
+                    if (!fz_is_empty_rect(r))
+                        result.push_back({r, uri});
                 }
             }
         }
@@ -3004,8 +3077,14 @@ Model::detectUrlLinksForPage(
     {
         fz_drop_stext_page(ctx, stext_page);
     }
-    fz_catch(ctx) {}
+    fz_catch(ctx)
+    {
+        fz_ignore_error(ctx);
+        ok = false;
+    }
 
     fz_drop_context(ctx);
+    if (!ok || (cancelled && cancelled()))
+        return std::nullopt;
     return result;
 }

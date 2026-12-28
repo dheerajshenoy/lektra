@@ -943,6 +943,7 @@ Model::invalidatePageCache(int pageno) noexcept
     std::lock_guard<std::recursive_mutex> cache_lock(m_page_cache_mutex);
     m_page_lru_cache.remove(pageno);
     m_text_cache.remove(pageno);
+    forgetUrlLinks(pageno);
 }
 
 void

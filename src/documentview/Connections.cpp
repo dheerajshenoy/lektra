@@ -445,8 +445,18 @@ DocumentView::initConnections() noexcept
 
     if (m_model->supports_links())
         connect(m_model, &Model::urlLinksReady, this,
-                [this](int pageno, const std::vector<Model::RenderLink> &links)
-        { renderLinks(pageno, links, true); });
+                [this](int pageno)
+        {
+            // Placed for the picture of the page that is there. If there is
+            // none, the next render brings the links along.
+            const auto it = m_page_render_keys.constFind(pageno);
+            if (it != m_page_render_keys.cend()
+                && !m_placeholder_pages.contains(pageno))
+                renderLinks(pageno,
+                            m_model->urlLinks(pageno, it->zoom, it->rotation,
+                                              it->flip_h, it->flip_v),
+                            true);
+        });
 
     connect(m_model, &Model::reloadRequested, this,
             &DocumentView::handleReloadRequested, Qt::UniqueConnection);

@@ -428,6 +428,7 @@ Model::relayoutForViewport(float widthPts, float heightPts,
             // Before the page sizes: a box still being worked out must not
             // store a size of the old layout.
             clearContentBBoxes();
+            forgetUrlLinks();
 
             m_layout_w   = widthPts;
             m_layout_h   = heightPts;

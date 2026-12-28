@@ -623,6 +623,11 @@ public:
     void rotateAnticlock() noexcept;
     void setZoom(float zoom) noexcept;
     void setUrlLinkRegex(const QString &pattern) noexcept;
+    // Links for the URLs found in the text of a page, placed for a page that
+    // is shown like this. Empty while they are not known. GUI thread only.
+    [[nodiscard]] std::vector<RenderLink>
+    urlLinks(int pageno, double zoom, float rotation, bool flip_h,
+             bool flip_v) const noexcept;
     void clearPending() noexcept;
     void clearPageCache() noexcept;
     // `cookie` (optional) lets the caller abort the first, potentially slow,
@@ -912,7 +917,9 @@ public:
 
 signals:
     void undoStackCleanChanged(bool clean);
-    void urlLinksReady(int pageno, std::vector<RenderLink> links);
+    // The URLs in the text of a page were found after the page was rendered
+    // (see urlLinks()). Later renders bring them along in their links.
+    void urlLinksReady(int pageno);
     void passwordRequired();
     void wrongPassword();
     void reloadPasswordRequired();
@@ -1243,9 +1250,21 @@ private:
     void populatePDFProperties(Properties &props) noexcept;
     void populateCBZProperties(Properties &props) noexcept;
     void populateSignatureProperties(Properties &props) noexcept;
-    [[nodiscard]] std::vector<Model::RenderLink>
-    detectUrlLinksForPage(const RenderJob &job,
-                          const std::function<bool()> &cancelled = {}) noexcept;
+    // A URL in the text of a page, or the part of it on one line.
+    struct UrlLink
+    {
+        fz_rect rect; // page space
+        QString uri;
+    };
+    // Runs on a worker thread. Nothing if it was cancelled or failed, or if
+    // the PDF links of the page are not loaded to compare with.
+    [[nodiscard]] std::optional<std::vector<UrlLink>>
+    detectUrlLinks(int pageno, const QRegularExpression &urlRe,
+                   const std::function<bool()> &cancelled) noexcept;
+    // Looks for the URLs of a page in the background, unless that is going on.
+    void findUrlLinks(int pageno) noexcept;
+    // For when the text of a page may have changed; -1: of all pages.
+    void forgetUrlLinks(int pageno = -1) noexcept;
     [[nodiscard]] static FileType getFileType(const QString &filepath) noexcept;
     [[nodiscard]] static FileType sniffMuPdfImage(const QString &path) noexcept;
     [[nodiscard]] bool reloadDocument() noexcept;
@@ -1314,6 +1333,11 @@ private:
     // capture `this`, so ~Model() must wait for them. GUI thread only.
     std::vector<QFuture<void>> m_open_futures;
     QRegularExpression m_url_link_re;
+    // The URLs found so far by page, and the running searches (page, id); the
+    // result of one that is not listed any more is ignored. GUI thread only.
+    std::unordered_map<int, std::vector<UrlLink>> m_url_links;
+    std::unordered_map<int, quint64> m_url_searches;
+    quint64 m_url_search_id = 0;
     PendingOpen m_pending;
 
     // MuPDF core objects

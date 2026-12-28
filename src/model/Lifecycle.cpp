@@ -789,6 +789,7 @@ Model::cleanup_mupdf() noexcept
     // and skip being laid out at all.
     m_layout_w = m_layout_h = m_layout_em = 0.0f;
 
+    forgetUrlLinks();
     {
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
         m_page_lru_cache.clear();
