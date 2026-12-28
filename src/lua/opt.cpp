@@ -4,6 +4,7 @@
 #include "ConfigOptions.hpp"
 #include "DocumentView.hpp"
 #include "Lektra.hpp"
+#include "lua/LuaSandbox.hpp"
 #include "StatusbarLayoutSpec.hpp"
 #include "utils.hpp"
 
@@ -562,6 +563,8 @@ struct Proxy
     }
 };
 
+// Only for the metamethods: the Lektra pointer is their upvalue. On the table a
+// script could overwrite it with rawset().
 static Proxy
 proxyAt(lua_State *L, int idx)
 {
@@ -570,9 +573,8 @@ proxyAt(lua_State *L, int idx)
     p.prefix = lua_tostring(L, -1) ? lua_tostring(L, -1) : "";
     rawGetField(L, idx, "__view_id");
     p.view_id = static_cast<int>(lua_tointeger(L, -1));
-    rawGetField(L, idx, "__lektra");
-    p.lektra = static_cast<Lektra *>(lua_touserdata(L, -1));
-    lua_pop(L, 3);
+    lua_pop(L, 2);
+    p.lektra = static_cast<Lektra *>(lua_touserdata(L, lua_upvalueindex(1)));
     return p;
 }
 
@@ -851,6 +853,11 @@ optNewIndex(lua_State *L)
     if (const co::Option *o = co::find(path);
         o && (o->scope & p.scope()) == p.scope())
     {
+        // Lektra runs it as a program, which these scripts must not be able to
+        if (path == "synctex.editor_command" && isSandboxedLua(L))
+            return luaL_error(L, "opt.%s cannot be set by this script",
+                              path.c_str());
+
         const auto followers = p.view_id < 0
                                    ? pickerFollowers(*o, proxyConfig(L, p))
                                    : std::vector<const co::Option *>{};
@@ -921,14 +928,14 @@ pushProxy(lua_State *L, const std::string &prefix, int viewId, Lektra *lektra)
     rawSetField(L, -2, "__prefix");
     lua_pushinteger(L, viewId);
     rawSetField(L, -2, "__view_id");
-    lua_pushlightuserdata(L, lektra);
-    rawSetField(L, -2, "__lektra");
 
     if (luaL_newmetatable(L, "lektra.opt"))
     {
-        lua_pushcfunction(L, optIndex);
+        lua_pushlightuserdata(L, lektra);
+        lua_pushcclosure(L, optIndex, 1);
         lua_setfield(L, -2, "__index");
-        lua_pushcfunction(L, optNewIndex);
+        lua_pushlightuserdata(L, lektra);
+        lua_pushcclosure(L, optNewIndex, 1);
         lua_setfield(L, -2, "__newindex");
     }
     lua_setmetatable(L, -2);

@@ -17,6 +17,9 @@ constexpr int kMaxOutputChars  = 20000;
 constexpr int kMaxTableEntries = 25;
 constexpr int kMaxDepth        = 3;
 
+// Registry table with the environments of the scripts as (weak) keys
+constexpr const char *kEnvironments = "lektra.sandbox.environments";
+
 struct RunState
 {
     QElapsedTimer timer;
@@ -127,9 +130,67 @@ timeoutHook(lua_State *L, lua_Debug *)
                g_run->limitMs);
 }
 
-// Shallow copy of global table `name` into field `name` of the table at -1.
+// Replaces the value at the top of the stack by a copy if it is a table, so that
+// a script cannot change the real one. What is in it, and its metatable, are
+// copied as well; `skip` names fields of the outermost table to leave out.
+// `copies` is the index of a table that maps each table to its copy: one that is
+// met again (it may contain itself) gets the same copy.
+//
+// The metatable has to come along: lektra.opt only works through its own, which
+// also applies writes to the real options.
 void
-copyGlobalTable(lua_State *L, const char *name,
+copyTable(lua_State *L, int copies, const char *const *skip = nullptr)
+{
+    if (!lua_istable(L, -1))
+        return;
+    luaL_checkstack(L, 8, "tables are nested too deeply");
+
+    lua_pushvalue(L, -1);
+    lua_rawget(L, copies);
+    if (!lua_isnil(L, -1))
+    {
+        lua_remove(L, -2); // the original
+        return;
+    }
+    lua_pop(L, 1);
+
+    const int from = lua_gettop(L);
+    lua_newtable(L);
+    const int to = from + 1;
+    lua_pushvalue(L, from);
+    lua_pushvalue(L, to);
+    lua_rawset(L, copies);
+
+    lua_pushnil(L);
+    while (lua_next(L, from) != 0)
+    {
+        bool skipIt = false;
+        if (skip && lua_type(L, -2) == LUA_TSTRING)
+            for (const char *const *s = skip; *s; ++s)
+                if (strcmp(*s, lua_tostring(L, -2)) == 0)
+                    skipIt = true;
+        if (!skipIt)
+        {
+            lua_pushvalue(L, -2);
+            copyTable(L, copies); // the key
+            lua_pushvalue(L, -2);
+            copyTable(L, copies); // the value
+            lua_rawset(L, to);
+        }
+        lua_pop(L, 1); // the value; the key stays for lua_next
+    }
+
+    if (lua_getmetatable(L, from))
+    {
+        copyTable(L, copies);
+        lua_setmetatable(L, to);
+    }
+    lua_remove(L, from);
+}
+
+// Copies global table `name` into field `name` of the table at -1.
+void
+copyGlobalTable(lua_State *L, int copies, const char *name,
                 const char *const *skip = nullptr)
 {
     lua_getglobal(L, name);
@@ -138,37 +199,22 @@ copyGlobalTable(lua_State *L, const char *name,
         lua_pop(L, 1);
         return;
     }
-    lua_newtable(L);
-    lua_pushnil(L);
-    while (lua_next(L, -3) != 0)
-    {
-        bool skipIt = false;
-        if (skip && lua_type(L, -2) == LUA_TSTRING)
-            for (const char *const *s = skip; *s; ++s)
-                if (strcmp(*s, lua_tostring(L, -2)) == 0)
-                    skipIt = true;
-        if (skipIt)
-            lua_pop(L, 1);
-        else
-        {
-            lua_pushvalue(L, -2); // key
-            lua_insert(L, -2);    // key, value -> key(copy) below value
-            lua_settable(L, -4);  // new_table[key] = value
-        }
-    }
-    lua_remove(L, -2);         // drop the original table
-    lua_setfield(L, -2, name); // env[name] = copy
+    copyTable(L, copies, skip);
+    lua_setfield(L, -2, name);
 }
 
-// Pushes the restricted environment table.
-void
-pushEnvironment(lua_State *L)
+// Returns the restricted environment table. A Lua function, so that running out
+// of memory or stack is an error of the script.
+int
+newEnvironment(lua_State *L)
 {
     static const char *const kBasic[] = {
         "assert",   "error",    "ipairs",   "next",         "pairs",  "pcall",
         "select",   "tonumber", "tostring", "type",         "unpack", "xpcall",
         "rawequal", "rawget",   "rawset",   "setmetatable", nullptr};
 
+    lua_newtable(L); // the copies made so far
+    const int copies = lua_gettop(L);
     lua_newtable(L); // env
 
     for (const char *const *name = kBasic; *name; ++name)
@@ -178,10 +224,10 @@ pushEnvironment(lua_State *L)
     }
 
     static const char *const kNoStringDump[] = {"dump", nullptr};
-    copyGlobalTable(L, "string", kNoStringDump);
-    copyGlobalTable(L, "table");
-    copyGlobalTable(L, "math");
-    copyGlobalTable(L, "bit");
+    copyGlobalTable(L, copies, "string", kNoStringDump);
+    copyGlobalTable(L, copies, "table");
+    copyGlobalTable(L, copies, "math");
+    copyGlobalTable(L, copies, "bit");
 
     // os: time and date only
     lua_newtable(L);
@@ -202,7 +248,7 @@ pushEnvironment(lua_State *L)
     // no background commands, and no paths of the user's computer
     static const char *const kNoJob[]
         = {"job", "paths", "statusbar", "async", "await", "sleep", nullptr};
-    copyGlobalTable(L, "lektra", kNoJob);
+    copyGlobalTable(L, copies, "lektra", kNoJob);
 
     lua_pushstring(L, "Lua 5.1");
     lua_setfield(L, -2, "_VERSION");
@@ -211,8 +257,49 @@ pushEnvironment(lua_State *L)
 
     lua_pushvalue(L, -1);
     lua_setfield(L, -2, "_G");
+
+    // Remember it for isSandboxedLua(), for as long as something uses it
+    if (luaL_newmetatable(L, kEnvironments))
+    {
+        lua_pushliteral(L, "k");
+        lua_setfield(L, -2, "__mode");
+        lua_pushvalue(L, -1);
+        lua_setmetatable(L, -2);
+    }
+    lua_pushvalue(L, -2);
+    lua_pushboolean(L, 1);
+    lua_rawset(L, -3);
+    lua_pop(L, 1);
+    return 1;
 }
 } // namespace
+
+bool
+isSandboxedLua(lua_State *L)
+{
+    lua_Debug ar;
+    for (int level = 0; lua_getstack(L, level, &ar); ++level)
+    {
+        lua_getinfo(L, "Sf", &ar); // pushes the function
+        if (*ar.what == 'C')
+        {
+            lua_pop(L, 1);
+            continue;
+        }
+        lua_getfield(L, LUA_REGISTRYINDEX, kEnvironments);
+        if (!lua_istable(L, -1)) // no script has run yet
+        {
+            lua_pop(L, 2);
+            return false;
+        }
+        lua_getfenv(L, -2);
+        lua_rawget(L, -2);
+        const bool sandboxed = lua_toboolean(L, -1);
+        lua_pop(L, 3);
+        return sandboxed;
+    }
+    return false;
+}
 
 LuaScriptResult
 runSandboxedLua(lua_State *L, const QString &code, int timeLimitMs)
@@ -221,16 +308,23 @@ runSandboxedLua(lua_State *L, const QString &code, int timeLimitMs)
     const int top = lua_gettop(L);
 
     const QByteArray src = code.toUtf8();
-    if (luaL_loadbuffer(L, src.constData(), static_cast<size_t>(src.size()),
-                        "=script")
-        != 0)
+    // "t": only source text. Bytecode is not checked when it is loaded, so it
+    // could be made to crash or to get out of the sandbox.
+    int loaded = luaL_loadbufferx(L, src.constData(),
+                                  static_cast<size_t>(src.size()), "=script",
+                                  "t");
+    if (loaded == 0)
+    {
+        lua_pushcfunction(L, newEnvironment);
+        loaded = lua_pcall(L, 0, 1, 0);
+    }
+    if (loaded != 0)
     {
         result.error = QString::fromUtf8(lua_tostring(L, -1));
         lua_settop(L, top);
         return result;
     }
 
-    pushEnvironment(L);
     lua_setfenv(L, -2); // the chunk's globals are the restricted environment
 
     RunState state;

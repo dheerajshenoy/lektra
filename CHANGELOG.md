@@ -61,6 +61,8 @@
 - Windows: files whose names have characters outside the system's code page (e.g. Japanese names on a Western system) can now be opened from the command line or Explorer, and Lektra starts, and reports crashes, from a folder with such a name
 - Windows: `config.toml` and `init.lua` are now loaded from folders with such names too, e.g. when the user name has them
 - Windows: command line arguments with quotes or a trailing backslash are no longer split up or merged
+- LLM panel: scripts written by the assistant can no longer replace functions of the Lua API for your own scripts, and precompiled Lua code is refused. They can also no longer set `synctex.editor_command`, which is run as a program
+- Lua: the methods of views, tabs, containers, timers and jobs are no longer reachable as `object.__index`; use `getmetatable(object).__index`
 - DjVu: zooming in deep only renders the visible part, which is faster, uses far less memory and no longer leaves the page blank at very high zoom
 - DjVu: rotating a page now turns it the right way; clockwise and counter-clockwise were swapped
 - DjVu: any page can now be exported, at the resolution asked for, not only the current one as it is on screen

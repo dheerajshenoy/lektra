@@ -2762,14 +2762,11 @@ registerDocumentView(lua_State *L)
     // 1. Create the metatable
     luaL_newmetatable(L, "DocumentViewMetaTable");
 
-    // 2. Set __index to itself
-    // This trick means: "if a key isn't in the userdata, look in this
-    // metatable"
-    lua_pushvalue(L, -1);
-    lua_setfield(L, -2, "__index");
-
-    // 3. Register the methods into the metatable
+    // 2. The methods, in a table of their own: were __index the metatable
+    // itself, `object.__index` would hand it to sandboxed scripts
+    lua_newtable(L);
     luaL_setfuncs(L, DocumentViewMethods, 0);
+    lua_setfield(L, -2, "__index");
 
     lua_pop(L, 1); // Pop the metatable
 }

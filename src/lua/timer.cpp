@@ -102,22 +102,22 @@ static const luaL_Reg TimerMethods[] = {{"start",
     return 0;
 }},
 
-                                        {"__gc",
-                                         [](lua_State *L) -> int
-{
-    destroyTimer(L, checkTimer(L));
-    return 0;
-}},
-
                                         {nullptr, nullptr}};
 
 static void
 registerTimerMetatable(lua_State *L)
 {
     luaL_newmetatable(L, "TimerMetaTable");
-    lua_pushvalue(L, -1);
-    lua_setfield(L, -2, "__index");
+    // Not the metatable itself, which `timer.__index` would then return
+    lua_newtable(L);
     luaL_setfuncs(L, TimerMethods, 0);
+    lua_setfield(L, -2, "__index");
+    lua_pushcfunction(L, [](lua_State *L) -> int
+    {
+        destroyTimer(L, checkTimer(L));
+        return 0;
+    });
+    lua_setfield(L, -2, "__gc");
     lua_pop(L, 1);
 }
 

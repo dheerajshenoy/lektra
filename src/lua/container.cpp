@@ -201,8 +201,9 @@ void
 Lektra::initLuaContainer() noexcept
 {
     luaL_newmetatable(m_L, "ContainerMetaTable");
-    lua_pushvalue(m_L, -1);
-    lua_setfield(m_L, -2, "__index");
+    // Not the metatable itself, which `container.__index` would then return
+    lua_newtable(m_L);
     luaL_setfuncs(m_L, ContainerMethods, 0);
+    lua_setfield(m_L, -2, "__index");
     lua_pop(m_L, 1);
 }

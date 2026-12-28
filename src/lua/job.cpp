@@ -211,8 +211,6 @@ Lektra::initLuaJob() noexcept
 {
     // the Job object
     luaL_newmetatable(m_L, kJobMeta);
-    lua_pushvalue(m_L, -1);
-    lua_setfield(m_L, -2, "__index");
     lua_pushcfunction(m_L, [](lua_State *L) -> int
     {
         static_cast<JobHandle *>(lua_touserdata(L, 1))->~JobHandle();
@@ -220,6 +218,8 @@ Lektra::initLuaJob() noexcept
     });
     lua_setfield(m_L, -2, "__gc");
 
+    // Not the metatable itself, which `job.__index` would then return
+    lua_newtable(m_L);
     lua_pushcfunction(m_L, [](lua_State *L) -> int
     {
         if (auto job = checkJob(L)->data.lock(); job && !job->done)
@@ -260,6 +260,7 @@ Lektra::initLuaJob() noexcept
         return 1;
     });
     lua_setfield(m_L, -2, "pid");
+    lua_setfield(m_L, -2, "__index");
     lua_pop(m_L, 1);
 
     // lektra.job

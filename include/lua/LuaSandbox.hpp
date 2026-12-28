@@ -22,8 +22,19 @@ struct LuaScriptResult
 // os.execute/getenv/remove, require, load*, dofile, debug, ffi, jit,
 // coroutine or getmetatable. print() is captured into `output`.
 //
+// `lektra` is copied for every run, with the tables in it: a script can call the
+// API and set options, but not change the tables that init.lua and other scripts
+// use. Only source text is run, not precompiled bytecode.
+//
 // The script is stopped with an error after `timeLimitMs` so a runaway loop
 // cannot freeze the application. Callbacks the script registers with
 // lektra.event or lektra.timer outlive the run and are not time-limited.
+// The one option they cannot set is synctex.editor_command, which is run as a
+// program.
 LuaScriptResult
 runSandboxedLua(lua_State *L, const QString &code, int timeLimitMs = 3000);
+
+// Whether the Lua code that called the running C function is such a script, or a
+// callback of one.
+bool
+isSandboxedLua(lua_State *L);
