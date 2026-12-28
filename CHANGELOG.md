@@ -48,6 +48,7 @@
 - A crash while saving a redacted file can no longer leave you without the file, and its permissions are kept
 - Fix the view drifting when going through pages with next/previous page
 - Scrolling no longer renders preloaded pages again when nothing changed
+- Opening or closing a file no longer hangs because another recent file is on a network mount that is gone
 - Animated images (GIF, WebP, APNG, JPEG XL) open faster and play without holding up the window: the frames are decoded in the background
 - An animated GIF or WebP that plays a set number of times stays on its last frame when you come back to its tab
 - A TIFF with several pages now shows its first page instead of its last

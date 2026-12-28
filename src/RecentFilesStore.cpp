@@ -144,36 +144,15 @@ void
 RecentFilesStore::upsert(const QString &filePath, int pageNumber,
                          const QDateTime &accessed) noexcept
 {
-    // Normalize incoming path: prefer canonical path when available,
-    // otherwise fallback to cleaned absolute path. This helps detect
-    // duplicates (symlinks, relative paths, etc).
-    const QString normPath = normalizePath(filePath);
+    // Only the text of the paths is compared: looking the files up can take
+    // very long on a network mount that is gone.
+    const QString path = QDir::cleanPath(QFileInfo(filePath).absoluteFilePath());
 
-    // Update existing entry if a normalized path match is found.
-    // We compare normalized stored paths to the normalized incoming path.
-    for (RecentFileEntry &entry : m_entries)
-    {
-        const QString storedNorm = normalizePath(entry.file_path);
+    // An entry can be there twice, if it was stored under another path before
+    std::erase_if(m_entries, [&path](const RecentFileEntry &entry)
+    { return entry.file_path == path; });
 
-        // Match either by exact original string (fallback) or by normalized
-        // canonical/absolute cleaned path.
-        if (storedNorm == normPath || entry.file_path == filePath)
-        {
-            // Keep the stored path normalized (prefer canonical if present)
-            entry.file_path     = normPath;
-            entry.page_number   = pageNumber;
-            entry.last_accessed = accessed;
-            sortByAccessedDesc();
-            return;
-        }
-    }
-
-    // Not found -> append new normalized entry
-    RecentFileEntry entry;
-    entry.file_path     = normPath;
-    entry.page_number   = pageNumber;
-    entry.last_accessed = accessed;
-    m_entries.push_back(entry);
+    m_entries.push_back({path, pageNumber, accessed});
     sortByAccessedDesc();
 }
 
@@ -229,14 +208,18 @@ RecentFilesStore::serializeEntry(const RecentFileEntry &entry)
 }
 
 int
-RecentFilesStore::pageNumber(const QString &filePath) const noexcept
+RecentFilesStore::pageNumber(const QString &filePath) noexcept
 {
-    const QString normPath = normalizePath(filePath);
-    for (const RecentFileEntry &entry : m_entries)
+    // Only the file that was asked for is looked up, not the stored ones: one
+    // of those may be on a network mount that is gone.
+    const QString path = normalizePath(filePath);
+    for (RecentFileEntry &entry : m_entries)
     {
-        if (normalizePath(entry.file_path) == normPath
-            || entry.file_path == filePath)
+        if (entry.file_path == path || entry.file_path == filePath)
+        {
+            entry.file_path = path; // it may have been stored as a link
             return entry.page_number;
+        }
     }
     return 0;
 }
