@@ -1033,10 +1033,14 @@ private:
     // actually laid out smaller, not just rendered smaller and stretched
     // back up.
     Model::PageDimension pageDimensionsPts(int pageno) const noexcept;
-    // Content-bbox rect mapped into the rendered image's own pixel space,
-    // via Model::toPixelSpace() (the same transform the real render used).
-    // Empty QRect means "no crop" (full page / bbox unavailable).
-    QRect contentCropRectPixels(int pageno) const noexcept;
+    // The box a page is trimmed to; empty if it is shown whole.
+    Model::ContentBBox trimBox(int pageno) const noexcept;
+    // The trim box as fractions of the page as it is shown (rotated and
+    // flipped), for GraphicsImageItem::setCrop(). Null if shown whole.
+    QRectF pageCropFraction(int pageno) const noexcept;
+    // How far the shown part is from the top left corner of the whole page, in
+    // logical pixels at the current zoom.
+    QPointF pageCropOffset(int pageno) const noexcept;
     std::vector<Annotation *> annotationsInArea(int pageno,
                                                 QRectF area) noexcept;
     Annotation *annotationAtPoint(int pageno, QPointF point) noexcept;
@@ -1361,7 +1365,6 @@ private:
         bool flip_h          = false;
         bool flip_v          = false;
         bool invert          = false;
-        bool trim            = false;
         bool high_contrast   = false;
         bool text_weight     = false;
         float text_strength  = 0.0f;

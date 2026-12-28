@@ -106,7 +106,7 @@ public:
     [[nodiscard]] QRectF imageRect() const noexcept
     {
         if (!isPartial())
-            return m_bounding_rect;
+            return m_full_rect;
         const qreal dpr = m_image.devicePixelRatio();
         return QRectF(m_region_px.x() / dpr, m_region_px.y() / dpr,
                       m_region_px.width() / dpr, m_region_px.height() / dpr);
@@ -129,6 +129,39 @@ public:
                         common.translated(-m_region_px.topLeft()));
         }
         return out;
+    }
+
+    // Shows only a part of the page, given as fractions of the whole one; a
+    // null rect shows all of it. Item coordinates stay those of the whole
+    // page: boundingRect() then no longer starts at (0, 0), see fullRect().
+    void setCrop(const QRectF &crop) noexcept
+    {
+        if (m_crop == crop)
+            return;
+        prepareGeometryChange();
+        m_crop = crop;
+        updateBoundingRect();
+        updateLabelPosition();
+        update();
+    }
+
+    // The whole page in item coordinates, including what is cropped away.
+    [[nodiscard]] QRectF fullRect() const noexcept
+    {
+        return m_full_rect;
+    }
+
+    // The part of the page that is shown, in device pixels of the whole page.
+    [[nodiscard]] QRect visiblePixels() const noexcept
+    {
+        const QRect all(0, 0, width(), height());
+        if (m_crop.isNull())
+            return all;
+        return QRectF(m_crop.x() * all.width(), m_crop.y() * all.height(),
+                      m_crop.width() * all.width(),
+                      m_crop.height() * all.height())
+            .toRect()
+            .intersected(all);
     }
 
     // API compatibility with QGraphicsPixmapItem
@@ -202,11 +235,11 @@ public:
         {
             painter->fillRect(exposed, m_fill);
             if (!m_backdrop.isNull())
-                painter->drawImage(m_bounding_rect, m_backdrop);
+                painter->drawImage(m_full_rect, m_backdrop);
             painter->drawImage(imageRect(), m_image);
         }
         else
-            painter->drawImage(m_bounding_rect, m_image);
+            painter->drawImage(m_full_rect, m_image);
         painter->restore();
 
         if (m_highlighted)
@@ -243,7 +276,8 @@ public:
             const QRectF br = this->boundingRect();
             const QRectF lr = m_label->boundingRect();
             // Center horizontally, 5px below the image
-            m_label->setPos((br.width() - lr.width()) / 2.0, br.height() + 5.0);
+            m_label->setPos(br.x() + (br.width() - lr.width()) / 2.0,
+                            br.bottom() + 5.0);
         }
     }
 
@@ -252,6 +286,7 @@ private:
     {
         if (m_image.isNull())
         {
+            m_full_rect     = QRectF();
             m_bounding_rect = QRectF();
         }
         else
@@ -259,7 +294,14 @@ private:
             // Logical size = pixel size / device pixel ratio
             const qreal dpr = m_image.devicePixelRatio();
             const QSize px  = isPartial() ? m_full_px : m_image.size();
-            m_bounding_rect = QRectF(0, 0, px.width() / dpr, px.height() / dpr);
+            m_full_rect = QRectF(0, 0, px.width() / dpr, px.height() / dpr);
+            m_bounding_rect
+                = m_crop.isNull()
+                      ? m_full_rect
+                      : QRectF(m_crop.x() * m_full_rect.width(),
+                               m_crop.y() * m_full_rect.height(),
+                               m_crop.width() * m_full_rect.width(),
+                               m_crop.height() * m_full_rect.height());
         }
     }
 
@@ -270,6 +312,8 @@ private:
     QSize m_full_px;   // valid only for partial images
     QRect m_region_px; // where m_image sits inside the full page, in pixels
     QColor m_fill = Qt::white;
-    QRectF m_bounding_rect;
+    QRectF m_crop;          // what is shown, as fractions; null: everything
+    QRectF m_full_rect;     // the whole page
+    QRectF m_bounding_rect; // the part that is shown
     bool m_highlighted = false;
 };

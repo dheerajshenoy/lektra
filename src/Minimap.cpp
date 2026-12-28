@@ -27,7 +27,7 @@ Minimap::rebuildThumbnail(const GraphicsImageItem *page, const QImage &whole,
     // proportions of the real page.
     const QRectF page_rect = !page->isPartial() && !pageSize.isEmpty()
                                  ? QRectF(QPointF(0, 0), pageSize)
-                                 : page->boundingRect();
+                                 : page->fullRect();
     const int longest      = qMax(32, m_config.minimap.size);
     const qreal scale
         = longest / qMax(page_rect.width(), page_rect.height());

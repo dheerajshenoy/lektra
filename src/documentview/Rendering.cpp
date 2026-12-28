@@ -86,34 +86,59 @@ DocumentView::pageSceneSize(int pageno) const noexcept
 Model::PageDimension
 DocumentView::pageDimensionsPts(int pageno) const noexcept
 {
-    if (!m_trim_margins)
-        return m_model->page_dimension_pts(pageno);
-
-    const auto bbox = m_model->contentBBox(pageno);
+    const auto bbox = trimBox(pageno);
     if (bbox.isEmpty())
         return m_model->page_dimension_pts(pageno);
 
     return Model::PageDimension{bbox.width(), bbox.height()};
 }
 
-// Content-bbox rect mapped into the rendered image's own pixel space. See
-// header comment.
-QRect
-DocumentView::contentCropRectPixels(int pageno) const noexcept
+Model::ContentBBox
+DocumentView::trimBox(int pageno) const noexcept
 {
-    const auto bbox = m_model->contentBBox(pageno);
-    if (bbox.isEmpty())
+    if (!m_trim_margins || m_model->isImage())
+        return {};
+    return m_model->contentBBox(pageno);
+}
+
+QRectF
+DocumentView::pageCropFraction(int pageno) const noexcept
+{
+    const auto box = trimBox(pageno);
+    const auto dim = m_model->page_dimension_pts(pageno);
+    if (box.isEmpty() || dim.width_pts <= 0 || dim.height_pts <= 0)
         return {};
 
-    const QPointF p0
-        = m_model->toPixelSpace(pageno, fz_point{bbox.x0, bbox.y0});
-    const QPointF p1
-        = m_model->toPixelSpace(pageno, fz_point{bbox.x1, bbox.y1});
+    // The same turn and flips as the render, on a page of size 1 x 1. The
+    // corners may swap, hence normalized().
+    QTransform t;
+    if (m_model->isFlippedH())
+        t *= QTransform::fromScale(-1, 1);
+    if (m_model->isFlippedV())
+        t *= QTransform::fromScale(1, -1);
+    QTransform turn;
+    turn.rotate(m_model->rotation());
+    t = turn * t;
 
-    // normalized() handles the corner swap rotation introduces (top-left
-    // and bottom-right of the page-space rect don't necessarily map to
-    // top-left/bottom-right in device space once rotated).
-    return QRectF(p0, p1).normalized().toRect();
+    const QRectF page = t.mapRect(QRectF(0, 0, 1, 1));
+    const QRectF part = t.mapRect(
+        QRectF(QPointF(box.x0 / dim.width_pts, box.y0 / dim.height_pts),
+               QPointF(box.x1 / dim.width_pts, box.y1 / dim.height_pts)));
+    return part.translated(-page.topLeft())
+        .normalized()
+        .intersected(QRectF(0, 0, 1, 1));
+}
+
+QPointF
+DocumentView::pageCropOffset(int pageno) const noexcept
+{
+    const QRectF crop = pageCropFraction(pageno);
+    if (crop.isEmpty())
+        return {};
+    // pageSceneSize() is the size of the shown part
+    const QSizeF size = pageSceneSize(pageno);
+    return {crop.x() * size.width() / crop.width(),
+            crop.y() * size.height() / crop.height()};
 }
 
 GraphicsImageItem *
@@ -366,7 +391,6 @@ DocumentView::currentPageRenderKey() const noexcept
     key.flip_h          = m_model->isFlippedH();
     key.flip_v          = m_model->isFlippedV();
     key.invert          = m_model->invertColor();
-    key.trim            = m_trim_margins;
     key.high_contrast   = m_config.behavior.high_contrast.enabled;
     {
         const auto &tw = m_config.behavior.text_weight;
@@ -410,10 +434,19 @@ DocumentView::setRenderClip(Model::RenderJob &job) const noexcept
         local = QRectF(br.topLeft(), view.boundedTo(br.size()));
     }
 
-    job.clip_frac
-        = QRectF(local.x() / br.width(), local.y() / br.height(),
-                 local.width() / br.width(), local.height() / br.height());
-    job.has_clip = true;
+    // As fractions of what is shown of the page, then of the whole page (a
+    // placeholder only knows the former).
+    QRectF frac((local.x() - br.x()) / br.width(),
+                (local.y() - br.y()) / br.height(),
+                local.width() / br.width(), local.height() / br.height());
+    if (const QRectF crop = pageCropFraction(job.pageno); !crop.isNull())
+        frac = QRectF(crop.x() + frac.x() * crop.width(),
+                      crop.y() + frac.y() * crop.height(),
+                      frac.width() * crop.width(),
+                      frac.height() * crop.height());
+
+    job.clip_frac = frac;
+    job.has_clip  = true;
 }
 
 bool
@@ -744,8 +777,7 @@ DocumentView::startNextRenderJob() noexcept
         ++m_render_slots_used;
 
         auto job = m_model->createRenderJob(pageno);
-        if (!m_trim_margins)
-            setRenderClip(job);
+        setRenderClip(job);
 
         // Slow pages are drawn without antialiasing while the view changes;
         // refineFastAaPages() redraws them at full quality afterwards.
@@ -827,15 +859,6 @@ DocumentView::startNextRenderJob() noexcept
             }
 
             QImage image = std::move(result.image);
-
-            if (!image.isNull() && view->m_trim_margins && !result.partial)
-            {
-                const QRect crop
-                    = view->contentCropRectPixels(pageno).intersected(
-                        image.rect());
-                if (crop.isValid() && !crop.isEmpty())
-                    image = image.copy(crop);
-            }
 
             if (!image.isNull())
             {
@@ -1763,11 +1786,11 @@ DocumentView::renderPageFromImage(int pageno, QImage image, QSize fullSize,
         }
         else
             existing->setImage(std::move(image));
+        m_placeholder_pages.remove(pageno);
         positionPageItem(existing, pageno);
         if (m_thumbnail_mode && m_config.thumbnail.page_numbers)
             existing->setPageNumber(pageno, m_config.thumbnail.font_size);
         existing->show(); // a hidden preload item becomes the real one
-        m_placeholder_pages.remove(pageno);
         m_preload_pages.remove(pageno);
     }
     else
@@ -2003,11 +2026,22 @@ DocumentView::pageScenePos(int pageno) const noexcept
     return {pageXOffset(pageno, pageW, sr.width()), pageOffset(pageno)};
 }
 
+// Puts the top left corner of what an item shows of its page at `pos`.
+static void
+placeShownPart(GraphicsImageItem *item, const QPointF &pos) noexcept
+{
+    item->setPos(pos - item->boundingRect().topLeft() * item->scale());
+}
+
 // Puts a page item where the current layout wants it.
 void
 DocumentView::positionPageItem(GraphicsImageItem *pageItem, int pageno) noexcept
 {
-    pageItem->setPos(pageScenePos(pageno));
+    // Placeholders have no page coordinates: they are as big as what is shown
+    pageItem->setCrop(m_placeholder_pages.contains(pageno)
+                          ? QRectF()
+                          : pageCropFraction(pageno));
+    placeShownPart(pageItem, pageScenePos(pageno));
 }
 
 void
@@ -2024,6 +2058,7 @@ DocumentView::createAndAddPageItem(int pageno, QImage img, QSize fullSize,
     else
         pageItem->setImage(std::move(img));
 
+    m_placeholder_pages.remove(pageno);
     positionPageItem(pageItem, pageno);
 
     if (m_thumbnail_mode)
@@ -2034,7 +2069,6 @@ DocumentView::createAndAddPageItem(int pageno, QImage img, QSize fullSize,
 
     m_gscene->addItem(pageItem);
     m_page_items_hash[pageno] = pageItem;
-    m_placeholder_pages.remove(pageno);
     m_preload_pages.remove(pageno);
 }
 
@@ -2084,7 +2118,8 @@ DocumentView::repositionPages()
             // physical pixel height for *this* page at the new zoom level.
             // For images rotated 90°/270° the rendered height corresponds to
             // the original page width, so swap the dimension used.
-            const auto &pageDimR = pageDimensionsPts(i);
+            const auto pageDimR = m_model->page_dimension_pts(i);
+            item->setCrop(pageCropFraction(i));
             const double rot90
                 = std::fmod(std::abs(m_model->rotation()), 360.0);
             const bool swapped
@@ -2138,17 +2173,18 @@ DocumentView::repositionPages()
             const double yOffset
                 = (m_max_page_cross_extent - pageHeightScene) / 2.0;
             const double xPos = pageOffset(i);
-            item->setPos(xPos, yOffset);
+            placeShownPart(item, {xPos, yOffset});
         }
         else if (m_layout_mode == LayoutMode::SINGLE)
         {
-            item->setPos(sr.x() + (sr.width() - pageWidthScene) / 2.0,
-                         sr.y() + (sr.height() - pageHeightScene) / 2.0);
+            placeShownPart(item,
+                           {sr.x() + (sr.width() - pageWidthScene) / 2.0,
+                            sr.y() + (sr.height() - pageHeightScene) / 2.0});
         }
         else // TOP_TO_BOTTOM
         {
-            item->setPos(pageXOffset(i, pageWidthScene, sr.width()),
-                         pageOffset(i));
+            placeShownPart(item, {pageXOffset(i, pageWidthScene, sr.width()),
+                                  pageOffset(i)});
         }
 
         clearLinksForPage(i);
@@ -2283,7 +2319,7 @@ DocumentView::currentPageImage() noexcept
     GraphicsImageItem *item = m_page_items_hash.value(pageno, nullptr);
     if (!item || m_placeholder_pages.contains(pageno))
         return {};
-    return item->imageRegion(QRect(0, 0, item->width(), item->height()));
+    return item->imageRegion(item->visiblePixels());
 }
 
 // A page as a picture for exporting. A document with pages is rendered at

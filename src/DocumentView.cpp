@@ -224,7 +224,7 @@ DocumentView::initGui() noexcept
             GraphicsImageItem *item = m_page_items_hash.value(pageno, nullptr);
             if (!item)
                 return;
-            const QRectF b = item->boundingRect();
+            const QRectF b = item->fullRect();
             m_gview->centerOn(item->mapToScene(
                 QPointF(b.x() + norm.x() * b.width(),
                         b.y() + norm.y() * b.height())));

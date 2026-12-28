@@ -454,7 +454,7 @@ DocumentView::setFitMode(FitMode mode, bool keepPosition) noexcept
         if (auto *pageItem = m_page_items_hash.value(m_pageno, nullptr))
         {
             const auto dim         = m_model->page_dimension_pts(m_pageno);
-            const QRectF localRect = pageItem->boundingRect();
+            const QRectF localRect = pageItem->fullRect();
             const double pw = std::max(1.0, static_cast<double>(dim.width_pts));
             const double ph
                 = std::max(1.0, static_cast<double>(dim.height_pts));
@@ -591,7 +591,7 @@ DocumentView::setZoomAnchored(double factor, QPointF anchorScenePos) noexcept
     if (pageAtScenePos(anchorScenePos, anchorPage, pageItem) && pageItem)
     {
         const QPointF localPos     = pageItem->mapFromScene(anchorScenePos);
-        const QSizeF pagePixelSize = pageItem->boundingRect().size();
+        const QSizeF pagePixelSize = pageItem->fullRect().size();
         relX                       = localPos.x() / pagePixelSize.width();
         relY                       = localPos.y() / pagePixelSize.height();
     }
@@ -604,7 +604,7 @@ DocumentView::setZoomAnchored(double factor, QPointF anchorScenePos) noexcept
         if (GraphicsImageItem *item = m_page_items_hash.value(nearest, nullptr))
         {
             const QPointF localPos = item->mapFromScene(anchorScenePos);
-            const QSizeF pageSize  = item->boundingRect().size();
+            const QSizeF pageSize  = item->fullRect().size();
             if (pageSize.width() > 0 && pageSize.height() > 0)
             {
                 anchorPage = nearest;
@@ -706,7 +706,7 @@ DocumentView::restoreZoomAnchor(int anchorPage, double relX, double relY,
     if (!pageItem)
         return;
 
-    const QSizeF newPageSize = pageItem->boundingRect().size();
+    const QSizeF newPageSize = pageItem->fullRect().size();
     const QPointF newLocalPos(relX * newPageSize.width(),
                               relY * newPageSize.height());
     const QPointF newScenePos = pageItem->mapToScene(newLocalPos);
@@ -1101,7 +1101,7 @@ DocumentView::ScrollDown_HalfPage() noexcept
         return;
 
     m_vscroll->setUpdatesEnabled(false);
-    m_vscroll->setValue(m_vscroll->value() + pageItem->height() / 2);
+    m_vscroll->setValue(m_vscroll->value() + pageItem->visiblePixels().height() / 2);
     m_vscroll->setUpdatesEnabled(true);
 }
 
@@ -1113,7 +1113,7 @@ DocumentView::ScrollUp_HalfPage() noexcept
         return;
 
     m_vscroll->setUpdatesEnabled(false);
-    m_vscroll->setValue(m_vscroll->value() - pageItem->height() / 2);
+    m_vscroll->setValue(m_vscroll->value() - pageItem->visiblePixels().height() / 2);
     m_vscroll->setUpdatesEnabled(true);
 }
 
@@ -1363,7 +1363,7 @@ DocumentView::updateMinimapMarker() noexcept
     const GraphicsImageItem *item
         = m_minimap->isVisible() ? m_page_items_hash.value(m_minimap_page)
                                  : nullptr;
-    const QRectF b = item ? item->boundingRect() : QRectF();
+    const QRectF b = item ? item->fullRect() : QRectF();
     const QRectF view
         = m_gview->mapToScene(m_gview->viewport()->rect()).boundingRect();
 
@@ -1414,7 +1414,7 @@ DocumentView::updateMinimap() noexcept
             = m_page_items_hash.value(m_minimap_page, nullptr);
         if (item && !item->boundingRect().isEmpty())
         {
-            const QRectF b = item->boundingRect();
+            const QRectF b = item->fullRect();
             const QRectF seen
                 = item
                       ->mapFromScene(m_gview->mapToScene(
@@ -1492,17 +1492,24 @@ DocumentView::updateMinimap() noexcept
         whole = m_minimap_whole;
     }
 
+    // The picture shows the whole page, even if its margins are trimmed
+    const QRectF full = pageItem->fullRect();
+    QSizeF fullSize   = pageSceneSize(pageIndex);
+    if (const QRectF crop = pageCropFraction(pageIndex); !crop.isEmpty())
+        fullSize = {fullSize.width() / crop.width(),
+                    fullSize.height() / crop.height()};
+
     m_minimap_page = pageIndex;
     m_minimap->setPage(pageItem, pageIndex,
-                       QRectF((seen.x() - bounds.x()) / bounds.width(),
-                              (seen.y() - bounds.y()) / bounds.height(),
-                              seen.width() / bounds.width(),
-                              seen.height() / bounds.height()),
+                       QRectF((seen.x() - full.x()) / full.width(),
+                              (seen.y() - full.y()) / full.height(),
+                              seen.width() / full.width(),
+                              seen.height() / full.height()),
                        whole,
                        m_config.minimap.animated && m_model->isAnimated()
                            ? pageItem->image().cacheKey()
                            : 0,
-                       pageSceneSize(pageIndex));
+                       fullSize);
     m_minimap->reposition();
     m_minimap->show();
     m_minimap->raise();
@@ -1622,14 +1629,17 @@ DocumentView::narrowSceneRect() const noexcept
         const auto *pageItem = m_page_items_hash.value(p, nullptr);
         if (!pageItem)
             continue;
-        const QSizeF sz = pageItem->boundingRect().size();
+        const QSizeF sz = pageItem->fullRect().size();
         if (sz.isEmpty())
             continue;
-        const QRectF localRect(m_narrow_local_normalized.left() * sz.width(),
-                               m_narrow_local_normalized.top() * sz.height(),
-                               m_narrow_local_normalized.width() * sz.width(),
-                               m_narrow_local_normalized.height()
-                                   * sz.height());
+        QRectF localRect(m_narrow_local_normalized.left() * sz.width(),
+                         m_narrow_local_normalized.top() * sz.height(),
+                         m_narrow_local_normalized.width() * sz.width(),
+                         m_narrow_local_normalized.height() * sz.height());
+        // Not the margins that are trimmed away
+        if (const QRectF shown = localRect.intersected(pageItem->boundingRect());
+            !shown.isEmpty())
+            localRect = shown;
         const QRectF sceneRect = pageItem->mapToScene(localRect).boundingRect();
         unioned = unioned.isNull() ? sceneRect : unioned.united(sceneRect);
     }
@@ -1656,7 +1666,7 @@ DocumentView::applyNarrow(QRectF sceneRect) noexcept
         return;
 
     const QRectF localRect = pageItem->mapFromScene(sceneRect).boundingRect();
-    const QSizeF sz        = pageItem->boundingRect().size();
+    const QSizeF sz        = pageItem->fullRect().size();
     if (sz.isEmpty())
         return;
 
@@ -1803,7 +1813,7 @@ DocumentView::ZoomToRegion(QRectF sceneRect) noexcept
         return;
 
     const QRectF localRect = pageItem->mapFromScene(sceneRect).boundingRect();
-    const QSizeF sz        = pageItem->boundingRect().size();
+    const QSizeF sz        = pageItem->fullRect().size();
     if (sz.isEmpty())
         return;
 
@@ -1831,7 +1841,7 @@ DocumentView::ZoomToRegion(QRectF sceneRect) noexcept
     GraphicsImageItem *newItem = m_page_items_hash.value(pageno, nullptr);
     if (newItem)
     {
-        const QSizeF newSz = newItem->boundingRect().size();
+        const QSizeF newSz = newItem->fullRect().size();
         m_gview->centerOn(newItem->mapToScene(
             QPointF(relX * newSz.width(), relY * newSz.height())));
     }

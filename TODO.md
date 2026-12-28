@@ -91,7 +91,6 @@
 
 ### Performance and efficiency
 
-- [ ] Trim margins runs every page of the document on the GUI thread to find its content box, and turns off viewport clipping, so deep zoom renders whole pages. Compute boxes in the background, nearest pages first.
 - [ ] Searching or starting caret mode in a scanned document freezes the window while every page is checked for text (`hasTextLayer`).
 - [ ] Inverted colours with images kept: the whole page is drawn again for each image, and cannot be cancelled (`Render.cpp:504`). Merge the areas and pass the cookie.
 - [ ] Only the first page is measured at open, so documents with mixed page sizes shift while scrolling. Measure the rest in the background.

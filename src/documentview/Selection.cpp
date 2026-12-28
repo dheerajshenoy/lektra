@@ -63,18 +63,14 @@ mapRegionToPageRects(QRectF area, GraphicsImageItem *pageItem,
 
     const QRectF pageRect = pageItem->mapFromScene(area).boundingRect();
     const qreal dpr       = pageItem->devicePixelRatio();
-    const QSize pixSize   = QSize(pageItem->width(), pageItem->height());
-    const QRectF logicalBounds(
-        QPointF(0.0, 0.0),
-        QSizeF(pixSize.width() / dpr, pixSize.height() / dpr));
 
-    outLogical = pageRect.intersected(logicalBounds);
+    outLogical = pageRect.intersected(pageItem->boundingRect());
     if (outLogical.isEmpty())
         return false;
 
     const QRectF pixelRect(outLogical.x() * dpr, outLogical.y() * dpr,
                            outLogical.width() * dpr, outLogical.height() * dpr);
-    const QRectF pixmapBounds(QPointF(0.0, 0.0), QSizeF(pixSize));
+    const QRectF pixmapBounds(pageItem->visiblePixels());
     const QRectF clippedPixels = pixelRect.intersected(pixmapBounds);
     if (clippedPixels.isEmpty())
         return false;
@@ -466,7 +462,7 @@ DocumentView::markSelectedText(Model::TextMarkup kind) noexcept
             // From start point to END of page
             m_model->highlight_text_selection(
                 p, item->mapFromScene(start),
-                QPointF(item->boundingRect().bottomRight()), {}, kind);
+                QPointF(item->fullRect().bottomRight()), {}, kind);
         }
         else if (p == endP)
         {
@@ -478,7 +474,7 @@ DocumentView::markSelectedText(Model::TextMarkup kind) noexcept
         {
             // Full page
             m_model->highlight_text_selection(
-                p, QPointF(0, 0), QPointF(item->boundingRect().bottomRight()),
+                p, QPointF(0, 0), QPointF(item->fullRect().bottomRight()),
                 {}, kind);
         }
     }
@@ -520,7 +516,7 @@ DocumentView::handleTextCommentRequested() noexcept
         {
             m_model->highlight_text_selection(
                 p, item->mapFromScene(start),
-                QPointF(item->boundingRect().bottomRight()), comment);
+                QPointF(item->fullRect().bottomRight()), comment);
         }
         else if (p == endP)
         {
@@ -530,7 +526,7 @@ DocumentView::handleTextCommentRequested() noexcept
         else
         {
             m_model->highlight_text_selection(
-                p, QPointF(0, 0), QPointF(item->boundingRect().bottomRight()),
+                p, QPointF(0, 0), QPointF(item->fullRect().bottomRight()),
                 comment);
         }
     }
@@ -575,7 +571,7 @@ DocumentView::handleTextSelection(QPointF start, QPointF end) noexcept
         GraphicsImageItem *item = m_page_items_hash.value(p, nullptr);
         if (!item)
             continue;
-        QRectF bounds = item->boundingRect();
+        QRectF bounds = item->fullRect();
 
         // Define logical anchors based on the current visual rotation
         QPointF docStart, docEnd;
@@ -726,7 +722,7 @@ DocumentView::filterHitsToNarrow(
         const auto *pageItem = m_page_items_hash.value(p, nullptr);
         if (!pageItem)
             continue;
-        const QSizeF sz = pageItem->boundingRect().size();
+        const QSizeF sz = pageItem->fullRect().size();
         if (sz.isEmpty())
             continue;
 
@@ -904,8 +900,11 @@ QPointF
 DocumentView::hitSceneCenter(int page, const Model::SearchHit &hit) const noexcept
 {
     const float scale = m_model->logicalScale();
-    const double hitX = (hit.quad.ul.x + hit.quad.ur.x) * scale / 2.0;
-    const double hitY = (hit.quad.ul.y + hit.quad.ll.y) * scale / 2.0;
+    const QPointF crop = pageCropOffset(page);
+    const double hitX
+        = (hit.quad.ul.x + hit.quad.ur.x) * scale / 2.0 - crop.x();
+    const double hitY
+        = (hit.quad.ul.y + hit.quad.ll.y) * scale / 2.0 - crop.y();
 
     QPointF scenePos;
     if (m_layout_mode == LayoutMode::HORIZONTAL)
@@ -1484,8 +1483,8 @@ DocumentView::renderSearchHitsInScrollbar() noexcept
         {
             const auto &hit = m_search_hits[hitRef.page][hitRef.indexInPage];
             markers.push_back(pageOffset(hitRef.page)
-                              + hit.quad.ul.y
-                                    * pdfToSceneScale); // ← was missing
+                              + hit.quad.ul.y * pdfToSceneScale
+                              - pageCropOffset(hitRef.page).y());
         }
         m_vscroll->setSearchMarkers(std::move(markers));
     }
@@ -1495,7 +1494,8 @@ DocumentView::renderSearchHitsInScrollbar() noexcept
         {
             const auto &hit = m_search_hits[hitRef.page][hitRef.indexInPage];
             markers.push_back(pageOffset(hitRef.page)
-                              + hit.quad.ul.x * pdfToSceneScale);
+                              + hit.quad.ul.x * pdfToSceneScale
+                              - pageCropOffset(hitRef.page).x());
         }
         m_hscroll->setSearchMarkers(std::move(markers));
     }
@@ -1798,8 +1798,7 @@ DocumentView::Copy_page_image() noexcept
     if (!pageAtScenePos(sceneCenter, pageno, pageItem))
         return;
 
-    const QImage img = pageItem->imageRegion(
-        QRect(0, 0, pageItem->width(), pageItem->height()));
+    const QImage img = pageItem->imageRegion(pageItem->visiblePixels());
 
     if (!img.isNull())
     {
@@ -1832,11 +1831,13 @@ DocumentView::selectionText(bool formatted,
         const auto toPage             = [&](QPointF scenePos)
         {
             return item ? item->mapFromScene(scenePos)
-                        : scenePos - pageScenePos(p);
+                        : scenePos - pageScenePos(p) + pageCropOffset(p);
         };
-        const QSizeF size
-            = item ? item->boundingRect().size() : pageSceneSize(p);
-        const QPointF pageEnd(size.width(), size.height());
+        const QSizeF shown = pageSceneSize(p);
+        const QPointF pageEnd
+            = item ? item->fullRect().bottomRight()
+                   : pageCropOffset(p)
+                         + QPointF(shown.width(), shown.height());
 
         QString text;
         if (p == startP && p == endP)
