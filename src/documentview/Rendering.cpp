@@ -599,6 +599,10 @@ DocumentView::renderPagesImpl(bool skipCurrent) noexcept
             else
                 requestPageRender(pageno, false, false);
         }
+        // A jump counts as fast scrolling too, and no other scroll may follow:
+        // come back for the skipped pages.
+        if (scrollingFast && !preloadPages.empty())
+            m_scroll_page_update_timer->start();
 
         updateSceneRect();
     }

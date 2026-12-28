@@ -165,8 +165,23 @@ DocumentView::rotateHelper() noexcept
     }
     cachePageStride();
     updateSceneRect();
-    repositionPages();
     const std::set<int> &trackedPages = getVisiblePages();
+
+    // Pages that are not on screen are not redrawn right away, and until then
+    // their pictures, turned the old way, would hang over their neighbours.
+    const QList<int> loadedPages = m_page_items_hash.keys();
+    for (int pageno : loadedPages)
+    {
+        if (trackedPages.contains(pageno))
+            continue;
+        clearLinksForPage(pageno);
+        clearAnnotationsForPage(pageno);
+        clearSearchItemsForPage(pageno);
+        removePageItem(pageno);
+    }
+    m_cached_hit_page_item = nullptr;
+
+    repositionPages();
 
     if (trackedPages.empty())
         return;
