@@ -21,6 +21,7 @@
 - The link hover preview (`links.hover_preview.enabled`) is now on by default
 - DOIs (such as `10.1000/xyz` or `doi:10.1000/xyz`) are now detected as links to doi.org when `links.detect_urls` is on; URL detection is now on by default (`links.detect_urls = false` turns it off)
 - Add `rendering.antialiasing.adaptive` to draw slow pages without antialiasing while zooming or scrolling and sharpen them once the view settles (off by default)
+- DjVu: text can now be searched, selected and copied, also with the keyboard (caret mode), if the file has a text layer
 - Very large images now stay sharp at any zoom and no longer lag or run out of memory: only the visible part is rendered
 
 ### Bug Fixes

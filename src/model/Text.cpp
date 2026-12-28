@@ -357,7 +357,7 @@ std::vector<QPolygonF>
 Model::computeTextSelectionQuad(int pageno, QPointF devStart,
                                 QPointF devEnd) noexcept
 {
-    if (m_is_image || m_filetype == FileType::DJVU)
+    if (m_is_image)
         return {};
 
     std::vector<QPolygonF> out;
@@ -476,11 +476,7 @@ std::vector<QPolygonF>
 Model::selectAtHelper(int pageno, fz_point pt, int snapMode) noexcept
 {
     std::vector<QPolygonF> out;
-    // DjVu has no fz_context/fz_document (m_ctx/m_doc are null — it uses
-    // the separate DjVuLib API instead), so fz_try(m_ctx) below would
-    // dereference a null context. Bail out cleanly instead, matching
-    // computeTextSelectionQuad()'s existing DjVu guard.
-    if (m_is_image || m_filetype == FileType::DJVU)
+    if (m_is_image)
         return out;
 
     std::vector<fz_quad> hits;
@@ -503,7 +499,15 @@ Model::selectAtHelper(int pageno, fz_point pt, int snapMode) noexcept
         if (!stext_page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to load stext page");
 
-        fz_snap_selection(m_ctx, stext_page, &a, &b, snapMode);
+        const fz_quad ends
+            = fz_snap_selection(m_ctx, stext_page, &a, &b, snapMode);
+        if (m_filetype == FileType::DJVU)
+        {
+            // a and b are at the bottom of the text, where the lines of
+            // scanned pages overlap: stay in the middle of this one.
+            a = {(ends.ll.x + ends.ul.x) / 2, (ends.ll.y + ends.ul.y) / 2};
+            b = {(ends.lr.x + ends.ur.x) / 2, (ends.lr.y + ends.ur.y) / 2};
+        }
         hits = highlight_selection(stext_page, a, b);
     }
     fz_always(m_ctx)
@@ -550,8 +554,7 @@ std::vector<QPolygonF>
 Model::selectParagraphAt(int pageno, fz_point pt) noexcept
 {
     std::vector<QPolygonF> out;
-    // See selectAtHelper() above — DjVu has no fz_context/fz_document.
-    if (m_is_image || m_filetype == FileType::DJVU)
+    if (m_is_image)
         return out;
 
     const float scale = logicalScale();
@@ -976,22 +979,18 @@ Model::getTextInArea(const int pageno, QPointF start, QPointF end) noexcept
     const float scale = logicalScale(); // does not include DPR or DPI,
                                         // since selection is in PDF points
 
+    if (m_is_image)
+        return result;
+
     fz_stext_page *stext_page = nullptr;
-    fz_page *page             = nullptr;
     char *selection_text      = nullptr;
 
     fz_var(stext_page);
-    fz_var(page);
     fz_var(selection_text);
 
-    // Held across the try, so that an error thrown inside cannot skip the
-    // release.
-    std::lock_guard<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
-        page = fz_load_page(m_ctx, m_doc, pageno);
-
-        const fz_rect page_bounds = fz_bound_page(m_ctx, page);
+        const fz_rect page_bounds = pageBoundsPts(m_ctx, pageno);
         fz_matrix page_to_dev     = buildPageToDevMatrix(
             page_bounds, scale, m_rotation, m_flip_h, m_flip_v);
         const fz_matrix dev_to_page = fz_invert_matrix(page_to_dev);
@@ -1012,7 +1011,7 @@ Model::getTextInArea(const int pageno, QPointF start, QPointF end) noexcept
                               std::max({p1.x, p2.x, p3.x, p4.x}),
                               std::max({p1.y, p2.y, p3.y, p4.y})};
 
-        stext_page     = fz_new_stext_page_from_page(m_ctx, page, nullptr);
+        stext_page     = get_or_build_stext_page(m_ctx, pageno);
         selection_text = fz_copy_rectangle(m_ctx, stext_page, rect, 0);
     }
     fz_always(m_ctx)
@@ -1023,7 +1022,6 @@ Model::getTextInArea(const int pageno, QPointF start, QPointF end) noexcept
             fz_free(m_ctx, selection_text);
         }
         fz_drop_stext_page(m_ctx, stext_page);
-        fz_drop_page(m_ctx, page);
     }
     fz_catch(m_ctx)
     {
@@ -1047,6 +1045,13 @@ Model::get_or_build_stext_page(fz_context *ctx, int pageno) noexcept
     fz_stext_page *stext = nullptr;
     fz_var(page);
     fz_var(stext);
+    if (m_filetype == FileType::DJVU)
+    {
+        stext = buildDjvuStextPage(ctx, pageno);
+        if (!stext)
+            fz_throw(ctx, FZ_ERROR_GENERIC, "no text page");
+    }
+    else
     {
         // The error goes on to the caller's fz_try, which skips destructors:
         // unlock by hand first.
@@ -1227,7 +1232,6 @@ Model::textCharsForPage(int pageno) noexcept
             return cached->chars;
     }
 
-    // TODO: Support text selection for DJVU
     fz_context *ctx = cloneContext();
     if (!ctx)
         return {};
@@ -1281,21 +1285,33 @@ Model::getTextInPage(const int pageno, bool formatted) noexcept
 {
     std::string result;
 
+    if (m_is_image)
+        return result;
+
+    if (m_filetype == FileType::DJVU)
+    {
+        // The lines can be stored in any order, and a selection from corner to
+        // corner would leave out those before the first and after the last.
+        QString text;
+        for (const CachedTextChar &c : textCharsForPage(pageno))
+        {
+            const char32_t rune = c.rune;
+            text += QString::fromUcs4(&rune, 1);
+        }
+        if (text.endsWith(u'\n'))
+            text.chop(1);
+        result = text.toStdString();
+        if (!formatted)
+            clean_pdf_text(result);
+        return result;
+    }
+
     fz_stext_page *stext_page = nullptr;
-    fz_page *page             = nullptr;
-
     fz_var(stext_page);
-    fz_var(page);
 
-    // Held across the try, so that an error thrown inside cannot skip the
-    // release.
-    std::lock_guard<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
-        page       = fz_load_page(m_ctx, m_doc, pageno);
-        stext_page = fz_new_stext_page_from_page(m_ctx, page, nullptr);
-        if (!stext_page)
-            fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to build text page");
+        stext_page = get_or_build_stext_page(m_ctx, pageno);
 
         char *page_text
             = fz_copy_selection(m_ctx, stext_page, {0, 0}, {1e6f, 1e6f}, 0);
@@ -1307,7 +1323,6 @@ Model::getTextInPage(const int pageno, bool formatted) noexcept
     }
     fz_always(m_ctx)
     {
-        fz_drop_page(m_ctx, page);
         fz_drop_stext_page(m_ctx, stext_page);
     }
     fz_catch(m_ctx)

@@ -324,6 +324,7 @@ public:
             case FileType::DOCX:
             case FileType::XLSX:
             case FileType::PPTX:
+            case FileType::DJVU:
                 return true;
             default:
                 return false;
@@ -1190,6 +1191,12 @@ private:
     QImage drawDjvuPage(const DjvuPage &page, int rotation, QSize full,
                         const QRect &region) noexcept;
     void clearDjvuPages() noexcept;
+    // In points; empty if it cannot be read. Call with m_doc_mutex held.
+    PageDimension djvuPageSize(int pageno) const noexcept;
+    // The hidden text of the page in MuPDF's form, so that the code for other
+    // documents also works with it. Has no text if the page has none; null
+    // after an error. Release it with fz_drop_stext_page().
+    fz_stext_page *buildDjvuStextPage(fz_context *ctx, int pageno) noexcept;
 
     void ensureDjvuPageDecoded(int pageno) noexcept;
     PageRenderResult

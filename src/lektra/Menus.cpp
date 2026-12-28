@@ -834,7 +834,8 @@ Lektra::updateUiEnabledState() noexcept
                         || filetype == Model::FileType::EPUB
                         || filetype == Model::FileType::FB2
                         || filetype == Model::FileType::MOBI
-                        || filetype == Model::FileType::XPS);
+                        || filetype == Model::FileType::XPS
+                        || filetype == Model::FileType::DJVU);
     }
 
     // --- Visibility Logic ---

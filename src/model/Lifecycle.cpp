@@ -843,6 +843,9 @@ Model::cleanup_djvu() noexcept
     // itself — doing so would leave m_render_cancelled=true across the
     // caller's reset and every subsequent render would bail on the flag.
     // Any direct caller (e.g. Model::close) must run the barrier itself.
+
+    // A search reads the text from the document
+    cancelBackgroundWork();
     {
         std::lock_guard<std::mutex> lock(m_doc_mutex);
         clearDjvuPages(); // they belong to the document
@@ -863,6 +866,7 @@ Model::cleanup_djvu() noexcept
         m_page_lru_cache.clear();
         m_text_cache.clear();
         m_has_text_layer = -1;
+        m_stext_page_cache.clear();
     }
 
     {
@@ -1898,6 +1902,9 @@ Model::properties(bool signatures) noexcept
     if (m_filetype == FileType::DJVU)
     {
         auto &djvu = DjVuLib::get();
+        // A search on another thread waits for messages too, and must not
+        // lose them to this one
+        std::lock_guard<std::mutex> lock(m_doc_mutex);
         if (!djvu.ok || !m_ddjvu_ctx || !m_ddjvu_doc)
             return props;
 
