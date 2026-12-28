@@ -101,6 +101,21 @@ Lektra::confirmCloseTabs(const QList<int> &indices) noexcept
     return confirmClose(views);
 }
 
+// Records the files of a tab and the pages they are on in the recent files.
+// For when the tab is about to be closed.
+void
+Lektra::rememberTabPages(int index) noexcept
+{
+    DocumentContainer *container = m_tab_widget->container(index);
+    if (!m_config.behavior.remember_last_visited || !container)
+        return;
+
+    for (DocumentView *view : container->getAllViews())
+        if (view && !view->filePath().isEmpty() && !view->is_portal()
+            && !view->noHistory())
+            insertFileToDB(view->filePath(), std::max(1, view->pageNo() + 1));
+}
+
 // Handle a request to close a tab (its close button, menu, ...)
 void
 Lektra::handleTabCloseRequested(int index) noexcept
@@ -155,38 +170,7 @@ Lektra::closeTabNow(int index) noexcept
         }
     }
 
-    // Save page numbers for all views in this tab before closing
-    if (m_config.behavior.remember_last_visited)
-    {
-        DocumentContainer *container = m_tab_widget->container(index);
-#ifndef NDEBUG
-        qDebug() << "tabCloseRequested: remember_last_visited enabled, "
-                    "container:"
-                 << container;
-#endif
-        if (container)
-        {
-            const auto views = container->getAllViews();
-#ifndef NDEBUG
-            qDebug() << "tabCloseRequested: found" << views.size() << "views";
-#endif
-            for (DocumentView *view : views)
-            {
-#ifndef NDEBUG
-                qDebug() << "tabCloseRequested: view:" << view
-                         << "filePath:" << (view ? view->filePath() : "null")
-                         << "is_portal:" << (view ? view->is_portal() : false);
-#endif
-                if (view && !view->filePath().isEmpty() && !view->is_portal()
-                    && !view->noHistory())
-                {
-                    const int page = view->pageNo() + 1;
-                    insertFileToDB(view->filePath(), page > 0 ? page : 1);
-                }
-            }
-        }
-    }
-
+    rememberTabPages(index);
     m_tab_widget->removeTab(index);
     if (m_tab_widget->count() == 0)
     {
@@ -978,6 +962,8 @@ Lektra::Tab_close(int tabno) noexcept
 
     if (!confirmCloseTabs({indexToClose}))
         return;
+
+    rememberTabPages(indexToClose);
 
     // Close the tab (this will delete the container and all views)
     m_tab_widget->removeTab(indexToClose);

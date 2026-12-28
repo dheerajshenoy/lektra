@@ -54,7 +54,11 @@ static const luaL_Reg TabMethods[]
     {
         auto *lektra = qobject_cast<Lektra *>(tab->widget->window());
         if (!lektra || lektra->confirmCloseTabs({tab->index}))
+        {
+            if (lektra)
+                lektra->rememberTabPages(tab->index);
             tab->widget->removeTab(tab->index);
+        }
     }
     return 0;
 }},

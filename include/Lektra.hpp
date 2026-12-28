@@ -98,6 +98,8 @@ public:
                                     bool closesViews = true) noexcept;
     // The same for every view of these tabs.
     [[nodiscard]] bool confirmCloseTabs(const QList<int> &indices) noexcept;
+    // Records the files of a tab, and their pages, before it is closed.
+    void rememberTabPages(int index) noexcept;
     // Refreshes a tab's split count after its splits changed.
     void syncTabSplits(DocumentContainer *container) noexcept;
 
