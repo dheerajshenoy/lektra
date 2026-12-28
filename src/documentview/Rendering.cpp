@@ -98,7 +98,7 @@ DocumentView::trimBox(int pageno) const noexcept
 {
     if (!m_trim_margins || m_model->isImage())
         return {};
-    return m_model->contentBBox(pageno);
+    return m_trim_boxes.value(pageno);
 }
 
 QRectF
@@ -1219,6 +1219,7 @@ DocumentView::cachePageStride() noexcept
     m_page_offsets[N]       = cursor;
     m_max_page_cross_extent = maxCross;
     invalidateVisiblePagesCache();
+    startNextTrimBox();
 }
 
 DocumentView::PageList
@@ -2004,6 +2005,217 @@ DocumentView::createAndAddPlaceholderPageItem(int pageno) noexcept
     m_placeholder_pages.insert(pageno);
 }
 
+void
+DocumentView::startNextTrimBox() noexcept
+{
+    if (!m_trim_margins || m_trim_cancel || m_model->isImage()
+        || m_model->fileType() == Model::FileType::DJVU)
+        return;
+
+    const int N = m_model->numPages();
+    if (N <= 0)
+        return;
+
+    // Another document, or this one was reloaded: all boxes are to be worked
+    // out again. Those of before a reload stay in use until then, as they are
+    // most likely still right.
+    if (const int generation = m_model->contentBBoxGeneration();
+        generation != m_trim_generation)
+    {
+        m_trim_generation = generation;
+        m_new_trim_boxes.clear();
+        m_trim_todo.clear();
+        for (int p = 0; p < N; ++p)
+            m_trim_todo.insert(m_trim_todo.end(), p);
+    }
+    if (m_trim_todo.empty())
+        return;
+
+    // The page nearest the current one
+    auto it = m_trim_todo.lower_bound(m_pageno);
+    if (it == m_trim_todo.end()
+        || (it != m_trim_todo.begin()
+            && m_pageno - *std::prev(it) < *it - m_pageno))
+        --it;
+    const int pageno = *it;
+
+    const auto cancel = std::make_shared<RenderCancel>();
+    m_trim_cancel     = cancel;
+
+    auto *watcher = new QFutureWatcher<Model::ContentBBox>(this);
+    connect(watcher, &QFutureWatcher<Model::ContentBBox>::finished, this,
+            [this, watcher, cancel, pageno, generation = m_trim_generation]()
+    {
+        watcher->deleteLater();
+        m_trim_cancel.reset();
+
+        // Without a result it was stopped: the page is still to be done.
+        if (watcher->future().resultCount() > 0
+            && generation == m_model->contentBBoxGeneration())
+        {
+            m_trim_todo.erase(pageno);
+            m_new_trim_boxes.insert(pageno, watcher->future().resultAt(0));
+            if (!m_trim_timer->isActive())
+                m_trim_timer->start();
+        }
+        startNextTrimBox();
+    });
+    watcher->setFuture(m_model->contentBBoxAsync(pageno, cancel));
+}
+
+void
+DocumentView::cancelTrimBoxes() noexcept
+{
+    m_trim_timer->stop();
+    if (m_trim_cancel)
+        m_trim_cancel->cancel();
+}
+
+void
+DocumentView::applyTrimBoxes() noexcept
+{
+    if (!m_trim_margins || m_new_trim_boxes.isEmpty()
+        || m_trim_generation != m_model->contentBBoxGeneration())
+        return;
+
+    // Do not move the page away under something that is being dragged
+    if (QGuiApplication::mouseButtons() != Qt::NoButton)
+    {
+        m_trim_timer->start();
+        return;
+    }
+
+    bool changed = false;
+    for (auto it = m_new_trim_boxes.cbegin(); it != m_new_trim_boxes.cend();
+         ++it)
+    {
+        const auto old = m_trim_boxes.constFind(it.key());
+        const auto &b  = it.value();
+        if (old != m_trim_boxes.cend() && old->x0 == b.x0 && old->y0 == b.y0
+            && old->x1 == b.x1 && old->y1 == b.y1)
+            continue;
+        m_trim_boxes.insert(it.key(), b);
+        changed = true;
+    }
+    m_new_trim_boxes.clear();
+
+    if (changed)
+        relayoutTrimmedPages();
+}
+
+void
+DocumentView::relayoutTrimmedPages() noexcept
+{
+    // What to hold on to: the point of the page in the middle of the view, or
+    // of the nearest page if the middle is in a gap or a margin.
+    const QPointF middle
+        = m_gview->mapToScene(m_gview->viewport()->rect()).boundingRect()
+              .center();
+    int anchorPage          = -1;
+    GraphicsImageItem *item = nullptr;
+    if (!pageAtScenePos(middle, anchorPage, item) || !item)
+    {
+        anchorPage = nearestPageToScenePos(middle);
+        item       = m_page_items_hash.value(anchorPage, nullptr);
+    }
+    const bool onPage = item && !m_placeholder_pages.contains(anchorPage);
+    const QPointF anchor = onPage ? item->mapFromScene(middle) : QPointF();
+    const QPointF anchorSlot = anchorPage >= 0 ? pageScenePos(anchorPage)
+                                               : QPointF();
+
+    // The selection is kept in scene coordinates
+    const auto *selStart
+        = m_page_items_hash.value(m_selection_start_page, nullptr);
+    const auto *selEnd = m_page_items_hash.value(m_selection_end_page, nullptr);
+    const bool keepSelection = hasTextSelection() && selStart && selEnd;
+    const QPointF selFrom
+        = keepSelection ? selStart->mapFromScene(m_selection_start) : QPointF();
+    const QPointF selTo
+        = keepSelection ? selEnd->mapFromScene(m_selection_end) : QPointF();
+
+    m_gview->setUpdatesEnabled(false);
+    m_gscene->blockSignals(true);
+    m_vscroll->blockSignals(true);
+    m_hscroll->blockSignals(true);
+
+    cachePageStride();
+    updateSceneRect();
+
+    QHash<int, QPointF> moved;
+    for (auto it = m_page_items_hash.cbegin(); it != m_page_items_hash.cend();
+         ++it)
+    {
+        const int pageno        = it.key();
+        GraphicsImageItem *page = it.value();
+        if (!page)
+            continue;
+        if (m_placeholder_pages.contains(pageno))
+        {
+            const QSizeF size = pageSceneSize(pageno);
+            const QImage &img = page->image();
+            if (!img.isNull())
+                page->setTransform(
+                    QTransform::fromScale(size.width() / img.width(),
+                                          size.height() / img.height()));
+        }
+
+        // Page coordinates stay as they are, so what lies on the page moves
+        // along with it.
+        const QPointF before = page->pos();
+        positionPageItem(page, pageno);
+        const QPointF by = page->pos() - before;
+        if (by.isNull())
+            continue;
+        moved.insert(pageno, by);
+        for (auto *link : m_page_links_hash.value(pageno))
+            link->moveBy(by.x(), by.y());
+        for (auto *annot : m_page_annotations_hash.value(pageno))
+            annot->moveBy(by.x(), by.y());
+        if (auto *hits = m_search_items.value(pageno, nullptr))
+            hits->moveBy(by.x(), by.y());
+    }
+
+    m_vscroll->blockSignals(false);
+    m_hscroll->blockSignals(false);
+    m_gscene->blockSignals(false);
+    m_gview->setUpdatesEnabled(true);
+
+    if (keepSelection)
+    {
+        m_selection_start = selStart->mapToScene(selFrom);
+        m_selection_end   = selEnd->mapToScene(selTo);
+        updateSelectionPath(m_selection_start, m_selection_end,
+                            m_selection_start_page, m_selection_end_page);
+    }
+
+    if (anchorPage >= 0)
+    {
+        const auto *page = m_page_items_hash.value(anchorPage, nullptr);
+        m_gview->centerOn(onPage && page
+                              ? page->mapToScene(anchor)
+                              : middle + pageScenePos(anchorPage) - anchorSlot);
+    }
+    // The scene rect may have changed the scroll values while their signals
+    // were blocked, and the view only learns of it through them. Not before
+    // the view is back in place, or it would pass by other pages.
+    emit m_vscroll->valueChanged(m_vscroll->value());
+    emit m_hscroll->valueChanged(m_hscroll->value());
+
+    m_cached_hit_page_item = nullptr;
+    updateCurrentHitHighlight();
+    renderSearchHitsInScrollbar();
+    if (m_visual_line_mode)
+        snapVisualLine(false);
+    if (m_caret_item && moved.contains(m_caret_pageno))
+        m_caret_item->setPath(
+            m_caret_item->path().translated(moved.value(m_caret_pageno)));
+    if (m_is_narrow)
+        refreshNarrowVisuals();
+
+    ensureVisiblePagePlaceholders();
+    refreshVisiblePages();
+}
+
 // Where the current layout puts a page.
 QPointF
 DocumentView::pageScenePos(int pageno) const noexcept
@@ -2208,6 +2420,7 @@ DocumentView::stopPendingRenders() noexcept
     cancelAllRenders();
     cancelBackdrops();
     cancelMinimapPicture();
+    cancelTrimBoxes();
 
     if (m_model)
     {

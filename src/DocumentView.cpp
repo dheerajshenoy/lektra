@@ -168,6 +168,12 @@ DocumentView::initGui() noexcept
     m_scroll_page_update_timer->setInterval(66);
     m_scroll_page_update_timer->setSingleShot(true);
 
+    m_trim_timer = new QTimer(this);
+    m_trim_timer->setInterval(250);
+    m_trim_timer->setSingleShot(true);
+    connect(m_trim_timer, &QTimer::timeout, this,
+            &DocumentView::applyTrimBoxes);
+
     m_aa_refine_timer = new QTimer(this);
     m_aa_refine_timer->setInterval(300);
     m_aa_refine_timer->setSingleShot(true);

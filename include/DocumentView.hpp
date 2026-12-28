@@ -1033,7 +1033,8 @@ private:
     // actually laid out smaller, not just rendered smaller and stretched
     // back up.
     Model::PageDimension pageDimensionsPts(int pageno) const noexcept;
-    // The box a page is trimmed to; empty if it is shown whole.
+    // The box a page is trimmed to; empty if it is shown whole, also while its
+    // box is not known yet.
     Model::ContentBBox trimBox(int pageno) const noexcept;
     // The trim box as fractions of the page as it is shown (rotated and
     // flipped), for GraphicsImageItem::setCrop(). Null if shown whole.
@@ -1157,6 +1158,24 @@ private:
     double m_current_zoom        = MIN_ZOOM_FACTOR;
     bool m_auto_resize           = false;
     bool m_trim_margins          = false;
+    // Trimmed margins. The boxes are worked out in the background, one page at
+    // a time, the page nearest the current one first. The layout only goes by
+    // m_trim_boxes; new boxes wait in m_new_trim_boxes until
+    // applyTrimBoxes() lays the pages out again, a few times a second.
+    QHash<int, Model::ContentBBox> m_trim_boxes;
+    QHash<int, Model::ContentBBox> m_new_trim_boxes;
+    std::set<int> m_trim_todo;
+    int m_trim_generation = -1; // Model::contentBBoxGeneration()
+    std::shared_ptr<RenderCancel> m_trim_cancel; // set while one is running
+    QTimer *m_trim_timer = nullptr;
+    void startNextTrimBox() noexcept;
+    void cancelTrimBoxes() noexcept;
+    void applyTrimBoxes() noexcept;
+    // Lays the pages out again after their shown parts changed (not the zoom).
+    // What is in the middle of the view stays there.
+    void relayoutTrimmedPages() noexcept;
+    void updateSelectionPath(QPointF start, QPointF end, int startPage,
+                             int endPage) noexcept;
     int m_pending_page           = -1;
     OpenOptions m_open_options; // of the file being opened
     void applyInitialZoom() noexcept;

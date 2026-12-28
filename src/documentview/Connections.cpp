@@ -1026,6 +1026,8 @@ DocumentView::CloseFile() noexcept
     clearDocumentItems();
     resetConnections();
     m_model->close();
+    m_trim_boxes.clear();
+    m_new_trim_boxes.clear();
     emit searchBarSpinnerShow(false); // a search going on was cancelled
     m_awaiting_first_render = false;
     m_save_redirected       = false;
@@ -1126,6 +1128,8 @@ void
 DocumentView::handleDocumentRelayouted() noexcept
 {
     const int newPageCount = m_model->numPages();
+    m_trim_boxes.clear(); // the text is on other pages now
+    m_new_trim_boxes.clear();
     emit totalPageCountChanged(newPageCount);
 
     const int targetPage

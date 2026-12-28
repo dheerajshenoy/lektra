@@ -1040,6 +1040,17 @@ private:
         }
     };
     [[nodiscard]] ContentBBox contentBBox(int pageno) noexcept;
+    // contentBBox() on a worker thread. The future has no result if it was
+    // stopped, with `cancel` or because the document is being closed.
+    [[nodiscard]] QFuture<ContentBBox>
+    contentBBoxAsync(int pageno, std::shared_ptr<RenderCancel> cancel) noexcept;
+    // Changes whenever boxes computed before are no longer valid (the document
+    // was closed, reloaded or laid out again).
+    [[nodiscard]] int contentBBoxGeneration() const noexcept
+    {
+        std::lock_guard<std::mutex> lock(m_content_bbox_mutex);
+        return m_content_bbox_generation;
+    }
 
     // Topmost embedded raster image under a given point, if any — used to
     // let the user drag an image out of the document (e.g. onto a file
@@ -1274,6 +1285,16 @@ private:
     // page. Cleared alongside the page-dim cache on document swap.
     std::unordered_map<int, ContentBBox> m_content_bbox_cache;
     mutable std::mutex m_content_bbox_mutex;
+    int m_content_bbox_generation = 0; // guarded by m_content_bbox_mutex
+    // The one contentBBoxAsync() is working on, to stop it when closing.
+    // Guarded by m_work_mutex.
+    std::weak_ptr<RenderCancel> m_content_bbox_cancel;
+    void clearContentBBoxes() noexcept;
+    // Works out and caches the box, with the calling thread's own `ctx`.
+    // Nothing if `cancel` stopped it.
+    std::optional<ContentBBox>
+    computeContentBBox(fz_context *ctx, int pageno, int generation,
+                       RenderCancel *cancel) noexcept;
 
     pdf_write_options m_pdf_write_options = pdf_default_write_options;
     // Redactions were applied: saves must rewrite the whole file (an
@@ -1302,7 +1323,7 @@ private:
     // QtConcurrent::run) must take its own context from cloneContext() and
     // drop it when done. Clones share m_ctx's store and are synchronised
     // through the m_fz_locks mutexes. m_render_pool does page renders and
-    // m_aux_pool (one thread) does URL link detection.
+    // m_aux_pool (one thread) does URL link detection and content boxes.
     fz_locks_context m_fz_locks;
     //
     // m_base_ctx is the context the others are cloned from. MuPDF frees it too

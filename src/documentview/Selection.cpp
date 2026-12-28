@@ -534,35 +534,15 @@ DocumentView::handleTextCommentRequested() noexcept
     ClearTextSelection();
 }
 
-// Handle text selection from GraphicsView
+// Shows the text between two scene positions, on these pages, as selected.
 void
-DocumentView::handleTextSelection(QPointF start, QPointF end) noexcept
+DocumentView::updateSelectionPath(QPointF start, QPointF end, int startPage,
+                                  int endPage) noexcept
 {
-    if (!m_model->supports_text_selection())
+    const GraphicsImageItem *startPageItem
+        = m_page_items_hash.value(startPage, nullptr);
+    if (!startPageItem)
         return;
-
-    if (start == m_selection_start && end == m_selection_end)
-        return;
-
-    int startPage                    = -1;
-    int endPage                      = -1;
-    GraphicsImageItem *startPageItem = nullptr;
-    GraphicsImageItem *endPageItem   = nullptr;
-
-    if (!pageAtScenePos(start, startPage, startPageItem)
-        || !pageAtScenePos(end, endPage, endPageItem))
-        return;
-
-#ifndef NDEBUG
-    qDebug() << "DocumentView::handleTextSelection(): Handling text selection"
-             << "from" << startPage << "to" << endPage;
-#endif
-
-    if (startPage > endPage)
-    {
-        std::swap(startPage, endPage);
-        std::swap(start, end);
-    }
 
     QPainterPath totalPath;
 
@@ -630,6 +610,39 @@ DocumentView::handleTextSelection(QPointF start, QPointF end) noexcept
     }
 
     placeSelectionPath(m_selection_path_item, totalPath, startPageItem);
+}
+
+// Handle text selection from GraphicsView
+void
+DocumentView::handleTextSelection(QPointF start, QPointF end) noexcept
+{
+    if (!m_model->supports_text_selection())
+        return;
+
+    if (start == m_selection_start && end == m_selection_end)
+        return;
+
+    int startPage                    = -1;
+    int endPage                      = -1;
+    GraphicsImageItem *startPageItem = nullptr;
+    GraphicsImageItem *endPageItem   = nullptr;
+
+    if (!pageAtScenePos(start, startPage, startPageItem)
+        || !pageAtScenePos(end, endPage, endPageItem))
+        return;
+
+#ifndef NDEBUG
+    qDebug() << "DocumentView::handleTextSelection(): Handling text selection"
+             << "from" << startPage << "to" << endPage;
+#endif
+
+    if (startPage > endPage)
+    {
+        std::swap(startPage, endPage);
+        std::swap(start, end);
+    }
+
+    updateSelectionPath(start, end, startPage, endPage);
 
     m_selection_start = start;
     m_selection_end   = end;

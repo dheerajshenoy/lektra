@@ -802,10 +802,7 @@ Model::cleanup_mupdf() noexcept
         m_page_dim_cache.reset(0);
         m_default_page_dim = {};
     }
-    {
-        std::lock_guard<std::mutex> lock(m_content_bbox_mutex);
-        m_content_bbox_cache.clear();
-    }
+    clearContentBBoxes();
 
     fz_empty_store(m_ctx);
 }
@@ -832,10 +829,7 @@ Model::cleanup_image() noexcept
         m_page_dim_cache.reset(0);
         m_default_page_dim = {};
     }
-    {
-        std::lock_guard<std::mutex> lock(m_content_bbox_mutex);
-        m_content_bbox_cache.clear();
-    }
+    clearContentBBoxes();
 }
 
 void
@@ -870,10 +864,7 @@ Model::cleanup_djvu() noexcept
         m_page_dim_cache.reset(0);
         m_default_page_dim = {};
     }
-    {
-        std::lock_guard<std::mutex> lock(m_content_bbox_mutex);
-        m_content_bbox_cache.clear();
-    }
+    clearContentBBoxes();
 }
 
 // Open file asynchronously to avoid blocking the UI, especially for large

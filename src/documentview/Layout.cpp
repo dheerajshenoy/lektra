@@ -182,12 +182,10 @@ DocumentView::rotateHelper() noexcept
     GotoPage(m_pageno);
 }
 
-// Toggles cropping every rendered page to its tight content bounding box
-// (Model::contentBBox), hiding blank margins entirely. Changing this changes
-// every page's effective pixel dimensions, exactly like a rotation change —
-// same "re-layout + re-render everything visible" sequence as rotateHelper()
-// above (not calling it by that name here since "rotateHelper" would be
-// misleading for a non-rotation toggle).
+// Toggles showing only the content bounding box (Model::contentBBox) of every
+// page, hiding blank margins entirely. The pictures of the pages stay as they
+// are, only less of them is shown. Boxes that are not known yet are worked out
+// in the background, see startNextTrimBox().
 void
 DocumentView::ToggleTrimMargins() noexcept
 {
@@ -199,23 +197,9 @@ DocumentView::ToggleTrimMargins() noexcept
         return;
     }
 
-    cachePageStride();
-    updateSceneRect();
-    repositionPages();
-    const std::set<int> &trackedPages = getVisiblePages();
-
-    if (trackedPages.empty())
-        return;
-
-    for (int pageno : trackedPages)
-    {
-        clearLinksForPage(pageno);
-        clearAnnotationsForPage(pageno);
-        clearSearchItemsForPage(pageno);
-    }
-
-    renderPages();
-    GotoPage(m_pageno);
+    if (!m_trim_margins)
+        cancelTrimBoxes();
+    relayoutTrimmedPages();
 }
 
 void

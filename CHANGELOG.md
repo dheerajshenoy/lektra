@@ -36,6 +36,7 @@
 - Fix a crash at startup when an entry in the bookmarks file has an invalid location; such entries are skipped
 - Fix a freeze when searching on a single-core machine, or in many tabs at once
 - Selecting, highlighting or underlining a lot of text on a dense page no longer leaves out the end of it
+- `trim_margins` no longer freezes the window in long documents: the margins are found in the background, starting with the page you are on, and your place on the page is kept
 - Trimmed margins (`trim_margins`): links, text selection, search hits, annotations and jumps are no longer off by the size of the margin, pages are cropped correctly on HiDPI screens, and zooming in deep only renders the visible part
 - PDFs that are damaged and had to be repaired when opened can now be saved
 - Fix saving a PDF twice damaging the file and losing annotations when it was not reloaded in between (`behavior.auto_reload = false`, or a password-protected file)

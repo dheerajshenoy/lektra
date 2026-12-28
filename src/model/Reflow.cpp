@@ -425,6 +425,10 @@ Model::relayoutForViewport(float widthPts, float heightPts,
             waitForPendingRenders();
             m_render_cancelled.store(false, std::memory_order_release);
 
+            // Before the page sizes: a box still being worked out must not
+            // store a size of the old layout.
+            clearContentBBoxes();
+
             m_layout_w   = widthPts;
             m_layout_h   = heightPts;
             m_layout_em  = emPts;
@@ -445,10 +449,6 @@ Model::relayoutForViewport(float widthPts, float heightPts,
                 m_page_dim_cache.known.assign(page_count, 0);
                 if (page_count > 0)
                     m_page_dim_cache.known[0] = true;
-            }
-            {
-                std::lock_guard<std::mutex> lk(m_content_bbox_mutex);
-                m_content_bbox_cache.clear();
             }
 
             // The embedded outline (m_outline) resolves each node's page

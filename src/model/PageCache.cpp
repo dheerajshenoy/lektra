@@ -981,19 +981,67 @@ Model::buildPageTransforms(int pageno) const noexcept
     return {page_to_dev, fz_invert_matrix(page_to_dev)};
 }
 
+void
+Model::clearContentBBoxes() noexcept
+{
+    std::lock_guard<std::mutex> lock(m_content_bbox_mutex);
+    m_content_bbox_cache.clear();
+    ++m_content_bbox_generation;
+}
+
 Model::ContentBBox
 Model::contentBBox(int pageno) noexcept
+{
+    int generation = 0;
+    {
+        std::lock_guard<std::mutex> lock(m_content_bbox_mutex);
+        generation = m_content_bbox_generation;
+    }
+    return computeContentBBox(m_ctx, pageno, generation, nullptr)
+        .value_or(ContentBBox{});
+}
+
+QFuture<Model::ContentBBox>
+Model::contentBBoxAsync(int pageno,
+                        std::shared_ptr<RenderCancel> cancel) noexcept
+{
+    {
+        std::lock_guard<std::mutex> lock(m_work_mutex);
+        m_content_bbox_cancel = cancel;
+    }
+
+    auto future = QtConcurrent::run(
+        &m_aux_pool,
+        [this, pageno, cancel, generation = contentBBoxGeneration()](
+            QPromise<ContentBBox> &promise)
+    {
+        if (promise.isCanceled() || cancel->cancelled())
+            return;
+        fz_context *ctx = cloneContext();
+        if (!ctx)
+            return;
+        const auto box
+            = computeContentBBox(ctx, pageno, generation, cancel.get());
+        fz_drop_context(ctx);
+        if (box)
+            promise.addResult(*box);
+    });
+    trackWork(QFuture<void>(future));
+    return future;
+}
+
+std::optional<Model::ContentBBox>
+Model::computeContentBBox(fz_context *ctx, int pageno, int generation,
+                          RenderCancel *cancel) noexcept
 {
     // Fallback for the non-PDF paths: image files and DjVu have no vector
     // "content region" concept — return the full page rect so smart-fit
     // degrades gracefully to plain fit.
-    const auto dim              = page_dimension_pts(pageno);
-    const ContentBBox page_rect = {0.0f, 0.0f, dim.width_pts, dim.height_pts};
-
-    if (m_is_image || m_filetype == FileType::DJVU || !m_ctx || !m_doc
+    if (m_is_image || m_filetype == FileType::DJVU || !ctx || !m_doc
         || pageno < 0 || pageno >= m_page_count)
     {
-        return page_rect;
+        const auto dim = page_dimension_pts(pageno);
+        return ContentBBox{0.0f, 0.0f, dim.width_pts, dim.height_pts};
     }
 
     {
@@ -1003,36 +1051,76 @@ Model::contentBBox(int pageno) noexcept
             return it->second;
     }
 
-    // Run a MuPDF bbox device over the page to accumulate the tight bounds
-    // of every draw call. Serialise against other MuPDF operations on the
-    // same document since the fz_context is not shareable across threads.
-    std::lock_guard<std::mutex> doc_lock(m_doc_mutex);
-
-    fz_page *page  = nullptr;
-    fz_device *dev = nullptr;
-    fz_rect bbox   = fz_empty_rect;
-
-    fz_try(m_ctx)
+    // Run a MuPDF bbox device over the page to accumulate the tight bounds of
+    // every draw call. A page that was drawn before is replayed from its
+    // display list, which does not need the document (nor its lock).
+    fz_display_list *dlist = nullptr;
+    fz_rect bounds         = fz_empty_rect;
     {
-        page = fz_load_page(m_ctx, m_doc, pageno);
-        dev  = fz_new_bbox_device(m_ctx, &bbox);
-        fz_run_page(m_ctx, page, dev, fz_identity, nullptr);
-        fz_close_device(m_ctx, dev);
+        std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
+        const PageCacheEntry *entry = m_page_lru_cache.find(pageno);
+        if (entry && entry->display_list)
+        {
+            dlist  = fz_keep_display_list(ctx, entry->display_list);
+            bounds = entry->bounds;
+        }
     }
-    fz_always(m_ctx)
+
+    std::unique_lock<std::mutex> doc_lock(m_doc_mutex, std::defer_lock);
+    if (!dlist)
+        doc_lock.lock();
+
+    fz_cookie *cookie = cancel ? &cancel->cookie : nullptr;
+    fz_page *page     = nullptr;
+    fz_device *dev    = nullptr;
+    fz_rect bbox      = fz_empty_rect;
+    fz_var(page);
+    fz_var(dev);
+    fz_var(bounds);
+
+    fz_try(ctx)
     {
-        if (dev)
-            fz_drop_device(m_ctx, dev);
-        if (page)
-            fz_drop_page(m_ctx, page);
+        dev = fz_new_bbox_device(ctx, &bbox);
+        if (dlist)
+            fz_run_display_list(ctx, dlist, dev, fz_identity, fz_infinite_rect,
+                                cookie);
+        else
+        {
+            page   = fz_load_page(ctx, m_doc, pageno);
+            bounds = fz_bound_page(ctx, page);
+            fz_run_page(ctx, page, dev, fz_identity, cookie);
+        }
+        // Closing the device of a stopped run fails, and its box is useless
+        if (!cancel || !cancel->cancelled())
+            fz_close_device(ctx, dev);
     }
-    fz_catch(m_ctx)
+    fz_always(ctx)
+    {
+        fz_drop_device(ctx, dev);
+        fz_drop_page(ctx, page);
+        fz_drop_display_list(ctx, dlist);
+    }
+    fz_catch(ctx)
     {
         // On error just fall back to the full page rect below.
+        fz_ignore_error(ctx);
         bbox = fz_empty_rect;
     }
+    if (doc_lock.owns_lock())
+        doc_lock.unlock();
 
-    ContentBBox result = page_rect;
+    if (cancel && cancel->cancelled())
+        return std::nullopt;
+
+    // The size of a page nobody measured yet is only a guess (that of the
+    // first page), so go by the page itself.
+    PageDimension dim{bounds.x1 - bounds.x0, bounds.y1 - bounds.y0};
+    const bool measured = dim.width_pts > 0 && dim.height_pts > 0;
+    if (!measured)
+        dim = page_dimension_pts(pageno);
+
+    const ContentBBox page_rect = {0.0f, 0.0f, dim.width_pts, dim.height_pts};
+    ContentBBox result          = page_rect;
     if (bbox.x1 > bbox.x0 && bbox.y1 > bbox.y0)
     {
         // Clamp to the page rect so quirky content that reports coords
@@ -1045,9 +1133,15 @@ Model::contentBBox(int pageno) noexcept
             result = page_rect;
     }
 
+    std::lock_guard<std::mutex> lock(m_content_bbox_mutex);
+    if (generation != m_content_bbox_generation)
+        return std::nullopt; // of a document that is gone
+    m_content_bbox_cache[pageno] = result;
+    if (measured)
     {
-        std::lock_guard<std::mutex> lock(m_content_bbox_mutex);
-        m_content_bbox_cache[pageno] = result;
+        std::lock_guard<std::mutex> dim_lock(m_page_dim_mutex);
+        if (!m_page_dim_cache.isKnown(pageno))
+            m_page_dim_cache.set(pageno, dim.width_pts, dim.height_pts);
     }
     return result;
 }

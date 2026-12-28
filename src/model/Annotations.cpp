@@ -2123,6 +2123,8 @@ Model::cancelBackgroundWork() noexcept
     {
         std::lock_guard<std::mutex> lock(m_work_mutex);
         futures.swap(m_work_futures);
+        if (const auto box = m_content_bbox_cancel.lock())
+            box->cancel(); // stops it in the middle of a slow page
     }
     m_search_cancelled.store(true); // search() looks at this one
     for (QFuture<void> &f : futures)
