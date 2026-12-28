@@ -1,132 +1,84 @@
 #include "ImageAnimation.hpp"
 
-#include "ApngDecoder.hpp"
-#include "JxlDecoder.hpp"
+#include "FrameSource.hpp"
 
-#include <QMovie>
+#include <QtConcurrent/QtConcurrent>
 
-ImageAnimation::ImageAnimation(QObject *parent) : QObject(parent) {}
-
-ImageAnimation *
-ImageAnimation::open(const QString &path, QObject *parent)
+ImageAnimation::ImageAnimation(std::shared_ptr<FrameSource> source,
+                               QImage first, int delayMs, QObject *parent)
+    : QObject(parent), m_source(std::move(source)), m_frame(std::move(first)),
+      m_delayMs(delayMs)
 {
-    auto *animation = new ImageAnimation(parent);
-
-    if (auto apng = ApngDecoder::load(path))
+    m_timer.setSingleShot(true);
+    m_timer.setTimerType(Qt::PreciseTimer);
+    connect(&m_timer, &QTimer::timeout, this, [this]
     {
-        animation->m_apng = std::move(apng);
-        animation->m_timer.setSingleShot(true);
-        connect(&animation->m_timer, &QTimer::timeout, animation,
-                &ImageAnimation::advance);
-        // The first frame is there from the start, so it can be drawn before
-        // the animation is started.
-        animation->m_frame
-            = animation->m_apng->nextFrame(&animation->m_delayMs);
-        if (animation->m_frame.isNull())
-        {
-            delete animation;
-            return nullptr;
-        }
-        return animation;
-    }
-
-    animation->m_movie = new QMovie(path, QByteArray(), animation);
-    if (!animation->m_movie->isValid())
-    {
-        delete animation;
-        return nullptr;
-    }
-    // Decode one frame at a time instead of keeping them all.
-    animation->m_movie->setCacheMode(QMovie::CacheNone);
-    connect(animation->m_movie, &QMovie::frameChanged, animation,
-            [animation](int) { emit animation->frameChanged(); });
-    return animation;
-}
-
-ImageAnimation *
-ImageAnimation::fromJxl(std::shared_ptr<JxlAnimation> jxl, QImage first,
-                        int delayMs, QObject *parent)
-{
-    auto *animation      = new ImageAnimation(parent);
-    animation->m_jxl     = std::move(jxl);
-    animation->m_frame   = std::move(first);
-    animation->m_delayMs = delayMs;
-    animation->m_timer.setSingleShot(true);
-    connect(&animation->m_timer, &QTimer::timeout, animation,
+        m_due = true;
+        advance();
+    });
+    connect(&m_decoder, &QFutureWatcher<Frame>::finished, this,
             &ImageAnimation::advance);
-    return animation;
 }
 
-bool
-ImageAnimation::isApng(const QString &path)
-{
-    return ApngDecoder::isAnimated(path);
-}
-
+// A frame that is still being decoded keeps the source alive by itself.
 ImageAnimation::~ImageAnimation() = default;
-
-bool
-ImageAnimation::isRunning() const
-{
-    return m_movie ? m_movie->state() == QMovie::Running : m_running;
-}
 
 void
 ImageAnimation::start()
 {
-    if (m_movie)
-    {
-        m_movie->start();
-        return;
-    }
     if (m_running || m_finished)
         return;
     m_running = true;
+    m_due     = false;
     m_timer.start(m_delayMs);
+    decodeNext();
 }
 
 void
 ImageAnimation::stop()
 {
-    if (m_movie)
-    {
-        m_movie->stop();
-        return;
-    }
+    // The frame that was asked for is kept for when it is started again
     m_running = false;
     m_timer.stop();
 }
 
-QImage
-ImageAnimation::currentImage() const
+void
+ImageAnimation::decodeNext()
 {
-    return m_movie ? m_movie->currentImage() : m_frame;
+    if (m_requested)
+        return;
+    m_requested = true;
+    m_decoder.setFuture(QtConcurrent::run([source = m_source]
+    {
+        Frame frame;
+        frame.image = source->nextFrame(&frame.delayMs, &frame.wrapped);
+        return frame;
+    }));
 }
 
-// The timer of an APNG or JPEG XL: show the next frame and wait for as long as it asks.
+// Shows the next frame once it is both decoded and due.
 void
 ImageAnimation::advance()
 {
-    if (!m_running || !(m_apng || m_jxl))
+    if (!m_running || !m_due || !m_requested || !m_decoder.isFinished())
         return;
 
-    bool wrapped = false;
-    int delay    = m_delayMs;
-    const QImage frame = m_apng ? m_apng->nextFrame(&delay, &wrapped)
-                                : m_jxl->nextFrame(&delay, &wrapped);
-    const int playCount = m_apng ? m_apng->playCount() : m_jxl->playCount();
-    if (frame.isNull())
+    const Frame next = m_decoder.result();
+    m_requested      = false;
+    m_due            = false;
+    if (next.image.isNull())
     {
         stop();
         return;
     }
 
-    if (wrapped)
+    if (next.wrapped)
     {
         // A round has been played. A file can ask for a set number of rounds
         // (0 is for ever); after the last one the animation stays on its last
         // frame, which is still the one showing.
         ++m_roundsDone;
+        const int playCount = m_source->playCount();
         if (playCount > 0 && m_roundsDone >= playCount)
         {
             m_finished = true;
@@ -135,9 +87,12 @@ ImageAnimation::advance()
         }
     }
 
-    m_frame   = frame;
-    m_delayMs = delay;
+    m_frame   = next.image;
+    m_delayMs = next.delayMs;
     emit frameChanged();
     if (m_running)
+    {
         m_timer.start(m_delayMs);
+        decodeNext();
+    }
 }

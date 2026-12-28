@@ -48,7 +48,9 @@
 - A crash while saving a redacted file can no longer leave you without the file, and its permissions are kept
 - Fix the view drifting when going through pages with next/previous page
 - Scrolling no longer renders preloaded pages again when nothing changed
-- Animated JPEG XL images open faster and no longer freeze the window while their first frame is read a second time
+- Animated images (GIF, WebP, APNG, JPEG XL) open faster and play without holding up the window: the frames are decoded in the background
+- An animated GIF or WebP that plays a set number of times stays on its last frame when you come back to its tab
+- A TIFF with several pages now shows its first page instead of its last
 - An export that fails or is cancelled no longer destroys the file it was going to replace
 - File properties open faster for long PDFs with signatures, which are now listed in the order of the form fields
 - Opening an image no longer loads djvulibre, or reports it as missing when it is not installed

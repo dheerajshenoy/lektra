@@ -1,56 +1,61 @@
 #pragma once
 
+#include <QFutureWatcher>
 #include <QImage>
 #include <QObject>
 #include <QTimer>
 #include <memory>
 
-class ApngDecoder;
-class JxlAnimation;
-class QMovie;
+class FrameSource;
 
-// Plays an animated image, one frame at a time: GIF and animated WebP through
-// QMovie, APNG through ApngDecoder (Qt's own PNG reader only gives the
-// first frame) and JPEG XL through JxlAnimation. All are used the same way.
+// Plays an animated image. Each frame is decoded in the background while the
+// one before it is showing, so only two are kept in memory.
 class ImageAnimation : public QObject
 {
     Q_OBJECT
 public:
-    // Opens a GIF, WebP or APNG file; null if it cannot be played.
-    static ImageAnimation *open(const QString &path, QObject *parent = nullptr);
-    // Plays on from an open JPEG XL whose first frame, shown for delayMs, has
-    // already been read.
-    static ImageAnimation *fromJxl(std::shared_ptr<JxlAnimation> jxl,
-                                   QImage first, int delayMs,
-                                   QObject *parent = nullptr);
-    // Whether the file is an APNG with several frames. (For GIF and WebP,
-    // QImageReader::imageCount() says so.)
-    static bool isApng(const QString &path);
-
+    // `first` is the first frame of `source`, which has already been read, and
+    // is shown for `delayMs`.
+    ImageAnimation(std::shared_ptr<FrameSource> source, QImage first,
+                   int delayMs, QObject *parent = nullptr);
     ~ImageAnimation() override;
 
-    bool isRunning() const;
+    bool isRunning() const
+    {
+        return m_running;
+    }
     void start();
     void stop();
     // The frame that is showing now.
-    QImage currentImage() const;
+    QImage currentImage() const
+    {
+        return m_frame;
+    }
 
 signals:
     // A new frame is showing.
     void frameChanged();
 
 private:
-    explicit ImageAnimation(QObject *parent);
+    struct Frame
+    {
+        QImage image;
+        int delayMs  = 100;
+        bool wrapped = false; // the first frame of another round
+    };
+
+    void decodeNext();
     void advance();
 
-    QMovie *m_movie = nullptr;
-    std::unique_ptr<ApngDecoder> m_apng;
-    std::shared_ptr<JxlAnimation> m_jxl;
+    std::shared_ptr<FrameSource> m_source;
+    QFutureWatcher<Frame> m_decoder; // the next frame
     QTimer m_timer;
     QImage m_frame;
     int m_delayMs    = 100;
     int m_roundsDone = 0;
+    bool m_requested = false; // m_decoder has, or is getting, the next frame
+    bool m_due       = false; // the frame has been showing for long enough
     bool m_running   = false;
-    bool m_finished  = false; // an APNG that plays a set number of times has
+    bool m_finished  = false; // one that plays a set number of times has
                               // played them all
 };

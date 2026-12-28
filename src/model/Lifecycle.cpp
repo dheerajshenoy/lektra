@@ -2,6 +2,7 @@
 #include "Commands/TextHighlightAnnotationCommand.hpp"
 #include "Config.hpp"
 #include "DynLib.hpp"
+#include "FrameSource.hpp"
 #include "ImageAnimation.hpp"
 #include "JxlDecoder.hpp"
 #include "Model.hpp"
@@ -815,7 +816,7 @@ Model::cleanup_image() noexcept
     m_is_animated = false;
     if (m_movie)
     {
-        // QMovie is a QObject with frameChanged/updated signals wired to
+        // The animation has its frameChanged signal wired to
         // view code; an immediate delete during a signal chain crashes.
         // Disconnect first, then queue the delete for after the current
         // event returns.
@@ -1013,51 +1014,6 @@ Model::openAsync_image(const QString &canonPath) noexcept
             return;
         }
 
-        if (m_filetype == FileType::JXL)
-        {
-            // Shared, not unique: the lambda below has to be copyable for
-            // older Qt versions.
-            std::shared_ptr<JxlAnimation> jxl = JxlAnimation::load(canonPath);
-            int delayMs                       = 100;
-            QImage img = jxl ? jxl->nextFrame(&delayMs) : QImage();
-            if (img.isNull())
-            {
-                QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                          Qt::QueuedConnection);
-                return;
-            }
-            const float fw = static_cast<float>(img.width());
-            const float fh = static_cast<float>(img.height());
-            // Only an animation needs the decoder (and the file) from here on
-            if (!jxl->isAnimated())
-                jxl.reset();
-            QMetaObject::invokeMethod(this,
-                                      [this, img = std::move(img), fw, fh,
-                                       jxl = std::move(jxl), delayMs]() mutable
-            {
-                waitForPendingRenders();
-                cleanup_image();
-                m_is_image         = true;
-                m_is_animated      = false;
-                m_success          = true;
-                m_page_count       = 1;
-                m_default_page_dim = {fw * 72.0f / m_dpi, fh * 72.0f / m_dpi};
-                m_page_dim_cache.dimensions.assign(1, m_default_page_dim);
-                m_page_dim_cache.known.assign(1, true);
-                if (jxl)
-                {
-                    m_movie = ImageAnimation::fromJxl(
-                        std::move(jxl), std::move(img), delayMs, this);
-                    m_is_animated = true;
-                }
-                else
-                    m_image_cache = std::move(img);
-                emit openFileFinished();
-            },
-                                      Qt::QueuedConnection);
-            return;
-        }
-
         if (isMuPdfImage(m_filetype))
         {
             QImage img = decodeMuPdfImage(canonPath);
@@ -1087,22 +1043,36 @@ Model::openAsync_image(const QString &canonPath) noexcept
             return;
         }
 
-        QImageReader reader(canonPath);
-        reader.setAutoTransform(true);
-
-        if (!reader.canRead())
+        // The first frame is decoded here. An animation then plays on from
+        // there, one frame at a time, so they are never all in memory.
+        std::shared_ptr<FrameSource> frames;
+        QImage first;
+        int delayMs = 100;
+        if (m_filetype == FileType::JXL)
         {
-            QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                      Qt::QueuedConnection);
-            return;
+            if (std::shared_ptr<JxlAnimation> jxl
+                = JxlAnimation::load(canonPath))
+            {
+                first = jxl->nextFrame(&delayMs);
+                if (jxl->isAnimated())
+                    frames = jxl;
+            }
+        }
+        else
+        {
+            frames = FrameSource::open(canonPath);
+            if (frames)
+                first = frames->nextFrame(&delayMs);
+            if (first.isNull())
+            {
+                // Not animated, or cannot be played after all
+                frames.reset();
+                QImageReader reader(canonPath);
+                reader.setAutoTransform(true);
+                first = reader.read();
+            }
         }
 
-        const int frameCount = qMax(1, reader.imageCount());
-        // Qt reports one frame for an APNG, so the file is looked at too.
-        const bool animated
-            = frameCount > 1 || ImageAnimation::isApng(canonPath);
-
-        QImage first = reader.read();
         if (first.isNull())
         {
             QMetaObject::invokeMethod(this, &Model::openFileFailed,
@@ -1112,48 +1082,29 @@ Model::openAsync_image(const QString &canonPath) noexcept
 
         const float w = static_cast<float>(first.width());
         const float h = static_cast<float>(first.height());
-
-        if (!animated)
-        {
-            QMetaObject::invokeMethod(
-                this, [this, first = std::move(first), w, h]() mutable
-            {
-                waitForPendingRenders();
-                cleanup_image();
-                m_is_image         = true;
-                m_is_animated      = false;
-                m_success          = true;
-                m_page_count       = 1;
-                m_default_page_dim = {w * 72.0f / m_dpi, h * 72.0f / m_dpi};
-                m_page_dim_cache.dimensions.assign(1, m_default_page_dim);
-                m_page_dim_cache.known.assign(1, true);
-                m_image_cache = std::move(first);
-                emit openFileFinished();
-            }, Qt::QueuedConnection);
-            return;
-        }
-
-        // Animated: hand off to an ImageAnimation (QMovie for GIF and WebP,
-        // our own decoder for APNG) — it decodes one frame at a time, keeping
-        // memory at O(1 frame) instead of O(all frames).
-        QMetaObject::invokeMethod(
-            this, [this, canonPath, first = std::move(first), w, h]() mutable
+        // (Everything it captures can be copied, for older Qt versions.)
+        QMetaObject::invokeMethod(this,
+                                  [this, first = std::move(first), w, h,
+                                   frames = std::move(frames),
+                                   delayMs]() mutable
         {
             waitForPendingRenders();
             cleanup_image();
             m_is_image         = true;
+            m_is_animated      = frames != nullptr;
             m_success          = true;
             m_page_count       = 1;
             m_default_page_dim = {w * 72.0f / m_dpi, h * 72.0f / m_dpi};
             m_page_dim_cache.dimensions.assign(1, m_default_page_dim);
             m_page_dim_cache.known.assign(1, true);
-            m_movie       = ImageAnimation::open(canonPath, this);
-            m_is_animated = m_movie != nullptr;
-            // Could not be played after all: show its first frame instead.
-            if (!m_movie)
+            if (frames)
+                m_movie = new ImageAnimation(std::move(frames),
+                                             std::move(first), delayMs, this);
+            else
                 m_image_cache = std::move(first);
             emit openFileFinished();
-        }, Qt::QueuedConnection);
+        },
+                                  Qt::QueuedConnection);
     });
 }
 
@@ -2014,7 +1965,7 @@ Model::properties(bool signatures) noexcept
         // m_image_cache is already the fully-decoded image (loaded when the
         // file was opened), so this reuses it instead of decoding again just
         // for its DPI metadata. Not populated for animated images (those are
-        // driven by QMovie instead), so DPI is skipped for those.
+        // driven by ImageAnimation instead), so DPI is skipped for those.
         if (!m_image_cache.isNull() && m_image_cache.dotsPerMeterX() > 0
             && m_image_cache.dotsPerMeterY() > 0)
         {

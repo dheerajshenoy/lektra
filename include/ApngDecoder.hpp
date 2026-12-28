@@ -1,5 +1,7 @@
 #pragma once
 
+#include "FrameSource.hpp"
+
 #include <QByteArray>
 #include <QImage>
 #include <QList>
@@ -12,7 +14,7 @@
 // into an ordinary PNG and decoded by Qt, then drawn onto a canvas following
 // the file's dispose and blend rules, one frame at a time: only the compressed
 // data of all frames is kept in memory.
-class ApngDecoder
+class ApngDecoder : public FrameSource
 {
 public:
     // Reads the file. Returns null if it is not an APNG with at least two
@@ -29,7 +31,7 @@ public:
         return static_cast<int>(m_frames.size());
     }
     // How many times the animation plays; 0 means for ever.
-    int playCount() const
+    int playCount() const override
     {
         return m_plays;
     }
@@ -44,7 +46,8 @@ public:
     // copy). After the last frame it goes back to the first. `delayMs` is how
     // long this frame is shown; `wrapped` is set when this is the first frame
     // of another round. Returns a null image if a frame cannot be decoded.
-    QImage nextFrame(int *delayMs = nullptr, bool *wrapped = nullptr);
+    QImage nextFrame(int *delayMs = nullptr,
+                     bool *wrapped = nullptr) override;
 
 private:
     struct Frame
