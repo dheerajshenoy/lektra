@@ -101,13 +101,15 @@ DocumentView::connectModelFailureSignals() noexcept
 }
 
 void
-DocumentView::openAsync(const QString &filePath) noexcept
+DocumentView::openAsync(const QString &filePath,
+                        const OpenOptions &options) noexcept
 {
 #ifndef NDEBUG
     qDebug() << "DocumentView::openAsync(): Opening file:" << filePath;
 #endif
 
     CloseFile();
+    m_open_options = options;
 
     if (StdinFile::isStdinFile(filePath))
         StdinFile::removeOnExit(filePath);
@@ -170,6 +172,23 @@ DocumentView::handleOpenFileFailed() noexcept
     emit openFileFailed(this);
 }
 
+// The zoom and fit a document opens with.
+void
+DocumentView::applyInitialZoom() noexcept
+{
+    if (m_open_options.zoom)
+    {
+        // Not fitted, so that resizing the window keeps this zoom
+        m_fit_mode = FitMode::COUNT;
+        setZoom(*m_open_options.zoom, false);
+        return;
+    }
+
+    // Start from the configured zoom; the fit mode is applied on top of it
+    setZoom(m_config.zoom.level, false);
+    setFitMode(m_open_options.fit.value_or(m_config.layout.initial_fit), false);
+}
+
 void
 DocumentView::handleOpenFileFinished() noexcept
 {
@@ -202,11 +221,7 @@ DocumentView::handleOpenFileFinished() noexcept
         setLayoutMode(LayoutMode::SINGLE);
         initConnections();
 
-        // Start from the configured zoom; the fit mode is applied on top of it
-        setZoom(m_config.zoom.level, false);
-
-        // Always defer fitmode to next event loop tick so geometry is settled
-        setFitMode(m_config.layout.initial_fit, false);
+        applyInitialZoom();
 
         if (m_model->isAnimated())
         {
@@ -245,8 +260,7 @@ DocumentView::handleOpenFileFinished() noexcept
         // Always defer fitmode to next event loop tick so geometry is settled
         QTimer::singleShot(0, this, [this]()
         {
-            setZoom(m_config.zoom.level, false);
-            setFitMode(m_config.layout.initial_fit, false);
+            applyInitialZoom();
             renderPages();
             if (m_pending_page >= 0)
             {

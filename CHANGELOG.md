@@ -2,8 +2,13 @@
 
 # 0.8.3
 
+### Breaking Changes
+
+- Lua: `view:open(file)` now opens the file in that view, in place of its document (asking about unsaved changes first), as documented; before, it opened a new tab. Use `lektra.cmd.execute("file_open_tab", { file })` for a new tab
+
 ### New Features
 
+- Lua: `view:open()` now takes the options `fit` and `zoom`, e.g. `view:open(file, { fit = "width" })`; they were ignored before
 - `lektra -` opens a document piped to stdin, e.g. `curl -s URL | lektra -`
 - Add `lektra.quit()` to the Lua API
 - Add optional text thickening (`behavior.text_weight`, toggle with `:text_weight`) to keep thin text readable when zoomed out or inverted

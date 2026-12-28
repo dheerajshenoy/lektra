@@ -477,6 +477,54 @@ optString(lua_State *L, int opts, const char *key)
     return text;
 }
 
+// The options table of view:open() at `idx`: { fit =, zoom = }, or nothing.
+static DocumentView::OpenOptions
+checkOpenOptions(lua_State *L, int idx)
+{
+    using FitMode = DocumentView::FitMode;
+    DocumentView::OpenOptions options;
+    if (lua_isnoneornil(L, idx))
+        return options;
+    luaL_checktype(L, idx, LUA_TTABLE);
+
+    lua_getfield(L, idx, "fit");
+    if (lua_type(L, -1) == LUA_TNUMBER)
+    {
+        const double mode = lua_tonumber(L, -1);
+        for (int i = 0; i < static_cast<int>(FitMode::COUNT); ++i)
+            if (mode == i)
+                options.fit = static_cast<FitMode>(i);
+    }
+    else if (lua_type(L, -1) == LUA_TSTRING)
+    {
+        static constexpr std::pair<const char *, FitMode> kNames[] = {
+            {"width", FitMode::Width},
+            {"height", FitMode::Height},
+            {"window", FitMode::Window},
+            {"width_smart", FitMode::WidthSmart},
+            {"height_smart", FitMode::HeightSmart},
+        };
+        for (const auto &[name, mode] : kNames)
+            if (std::strcmp(lua_tostring(L, -1), name) == 0)
+                options.fit = mode;
+    }
+    if (!lua_isnil(L, -1) && !options.fit)
+        luaL_error(L, "open: invalid 'fit'");
+    lua_pop(L, 1);
+
+    lua_getfield(L, idx, "zoom");
+    if (!lua_isnil(L, -1))
+    {
+        const double zoom
+            = lua_type(L, -1) == LUA_TNUMBER ? lua_tonumber(L, -1) : 0.0;
+        if (!(zoom > 0.0))
+            luaL_error(L, "open: 'zoom' must be a number above 0");
+        options.zoom = zoom;
+    }
+    lua_pop(L, 1);
+    return options;
+}
+
 static const luaL_Reg DocumentViewMethods[] = {
     VIEW_METHOD("close",
                 {
@@ -565,13 +613,25 @@ static const luaL_Reg DocumentViewMethods[] = {
 
     VIEW_METHOD("open",
                 {
-                    if (*view)
+                    // open(file, opts) or open({ file =, opts = })
+                    if (lua_istable(L, 2))
                     {
-                        auto *lektra
-                            = qobject_cast<Lektra *>((*view)->window());
-                        if (lektra)
-                            lektra->OpenFile(luaL_checkstring(L, 2));
+                        lua_settop(L, 2);
+                        lua_getfield(L, 2, "opts");
+                        lua_getfield(L, 2, "file");
+                        if (!lua_isstring(L, -1))
+                            return luaL_argerror(L, 2, "'file' expected");
+                        lua_replace(L, 2); // now: view, file, opts
                     }
+                    const char *file   = luaL_checkstring(L, 2);
+                    const auto options = checkOpenOptions(L, 3);
+
+                    auto *lektra
+                        = *view ? qobject_cast<Lektra *>((*view)->window())
+                                : nullptr;
+                    if (lektra)
+                        lektra->OpenFile(QString::fromUtf8(file), (*view)->id(),
+                                         {}, options);
                     return 0;
                 }),
 

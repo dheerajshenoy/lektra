@@ -717,19 +717,24 @@ Lektra::initTabConnections(DocumentView *docwidget) noexcept
         if (m_doc == doc)
         {
             updateStatusbar();
-            // Also drive the tab title, which suffers the same timing
-            // problem
-            int index = m_tab_widget->currentIndex();
-            if (validTabIndex(index))
-            {
-                m_tab_widget->tabBar()->setTabText(
-                    index, m_config.tabs.full_path ? doc->filePath()
-                                                   : doc->fileName());
-                // Clear any red left over from a previous failed open in
-                // this same tab (e.g. retried with a different file).
-                m_tab_widget->tabBar()->setTabFailed(index, false);
-            }
             updateUiEnabledState();
+        }
+
+        // Also drive the tab title, which suffers the same timing problem.
+        // The tab need not be the current one.
+        DocumentContainer *container = doc->container();
+        const int index
+            = container && container->view() == doc
+                  ? m_tab_widget->indexOf(container)
+                  : -1;
+        if (index != -1)
+        {
+            m_tab_widget->tabBar()->setTabText(
+                index,
+                m_config.tabs.full_path ? doc->filePath() : doc->fileName());
+            // Clear any red left over from a previous failed open in
+            // this same tab (e.g. retried with a different file).
+            m_tab_widget->tabBar()->setTabFailed(index, false);
         }
     });
 

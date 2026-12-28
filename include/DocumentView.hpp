@@ -558,7 +558,19 @@ public:
     void caretHighlightSelection() noexcept;
     void FollowLink(const Model::LinkInfo &info) noexcept;
     void setInvertColor(bool invert) noexcept;
-    void openAsync(const QString &filePath) noexcept;
+    // How to show a document when it opens, instead of layout.initial_fit and
+    // zoom.level. A zoom wins over a fit.
+    struct OpenOptions
+    {
+        std::optional<FitMode> fit;
+        std::optional<double> zoom;
+    };
+    void openAsync(const QString &filePath) noexcept
+    {
+        openAsync(filePath, OpenOptions{});
+    }
+    void openAsync(const QString &filePath,
+                   const OpenOptions &options) noexcept;
     // Page to jump to once the file's first layout and render are done (see
     // handleOpenFileFinished()). GotoPage() can't be used earlier: on large
     // documents the page offsets it depends on are not cached yet.
@@ -1142,6 +1154,8 @@ private:
     bool m_auto_resize           = false;
     bool m_trim_margins          = false;
     int m_pending_page           = -1;
+    OpenOptions m_open_options; // of the file being opened
+    void applyInitialZoom() noexcept;
     bool m_awaiting_first_render = false;
 
     // Hover preview of internal links (see Config::Links::hover_preview).

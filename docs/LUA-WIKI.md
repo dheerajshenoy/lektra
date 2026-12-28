@@ -80,7 +80,7 @@ needed to follow it, so it can be stored and passed to `view:follow_link()`, `vi
 | `view:id()` | `integer` | Stable unique ID for this view. |
 | `view:file_path()` | `string` | Path of the open document. |
 | `view:file_type()` | `string` | File type string (`"pdf"`, `"epub"`, …). |
-| `view:open(path)` | — | Open a file in this view. |
+| `view:open(path, opts?)` | — | Open a file in this view, in place of its document (asks about unsaved changes). `opts`: `fit` (`"width"`, `"height"`, `"window"`, `"width_smart"`, `"height_smart"`) and `zoom` (1.0 = 100%; wins over `fit`). |
 | `view:close()` | — | Close the document in this view (asks about unsaved changes). The empty view stays. |
 | `view:reload()` | — | Reload the file from disk. |
 | `view:save()` | — | Save the document. |

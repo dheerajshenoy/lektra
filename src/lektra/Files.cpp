@@ -853,7 +853,8 @@ Lektra::Reopen_last_closed_file() noexcept
 
 DocumentView *
 Lektra::OpenFile(const QString &filename, int on_doc_id,
-                 const CallbackFn &callback) noexcept
+                 const CallbackFn &callback,
+                 const DocumentView::OpenOptions &options) noexcept
 {
     if (filename.isEmpty())
         return nullptr;
@@ -862,12 +863,27 @@ Lektra::OpenFile(const QString &filename, int on_doc_id,
     // view
     if (on_doc_id != -1)
     {
-        DocumentView *view = get_view_by_id(on_doc_id);
+        // The dialog runs an event loop, in which the view may go away
+        QPointer<DocumentView> view = get_view_by_id(on_doc_id);
         if (view)
         {
-            if (!confirmClose({view}, false))
+            if (!confirmClose({view}, false) || !view)
                 return nullptr;
-            view->openAsync(filename);
+
+            int pendingPage = -1;
+            if (m_config.behavior.remember_last_visited)
+            {
+                if (!view->filePath().isEmpty() && !view->is_portal()
+                    && !view->noHistory())
+                    insertFileToDB(view->filePath(),
+                                   std::max(1, view->pageNo() + 1));
+                pendingPage = m_recent_files_store.pageNumber(filename) - 1;
+            }
+            view->setPendingPage(std::max(-1, pendingPage));
+
+            if (m_doc == view && m_outline_picker)
+                m_outline_picker->clearOutline();
+            view->openAsync(filename, options);
             if (callback)
             {
                 connect(view, &DocumentView::openFileFinished, this,

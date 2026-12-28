@@ -74,8 +74,8 @@ local Location = {}
 
 ---@class OpenFileOptions
 ---Options for opening a file in a view.
----@field fit string? The fit mode to use when opening the document (e.g., "width", "height", "window").
----@field zoom number? The zoom level to use when opening the document (e.g., 1.0 for 100%).
+---@field fit? "width"|"height"|"window"|"width_smart"|"height_smart"|FitMode The fit mode to open the document with, instead of `layout.initial_fit`.
+---@field zoom? number The zoom level to open the document with (e.g., 1.0 for 100%), instead of `zoom.level`. Wins over `fit`.
 local OpenFileOptions = {}
 
 ---@class SearchOptions
@@ -91,7 +91,7 @@ local SearchOptions = {}
 ---@return integer pageno
 function View:pageno() end
 
----Opens a document in the view.
+---Opens a document in the view, in place of the one that is there (asks first if that has unsaved changes). To open it in a new tab use `lektra.cmd.execute("file_open_tab", { file })`.
 ---@overload fun(arg: { file: string, opts: OpenFileOptions }) Opens a document using an argument table with file and opts fields.
 ---@param file string The path to the document to open.
 ---@param opts? OpenFileOptions Optional parameters for opening the document (e.g., { fit = "width", zoom = 1.5 }).

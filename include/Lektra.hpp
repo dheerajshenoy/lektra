@@ -270,8 +270,12 @@ public:
     void NextPage() noexcept;
     void OpenContainingFolder() noexcept;
     void Bibtex() noexcept;
-    DocumentView *OpenFile(const QString &filename, int on_doc_id = -1,
-                           const CallbackFn &callback = {}) noexcept;
+    // Opens a file in the view `on_doc_id` in place of its document (asking
+    // about unsaved changes), or in a new tab if there is no such view.
+    DocumentView *
+    OpenFile(const QString &filename, int on_doc_id = -1,
+             const CallbackFn &callback = {},
+             const DocumentView::OpenOptions &options = {}) noexcept;
     bool OpenFileDWIM(const QString &filename    = {},
                       const CallbackFn &callback = {}) noexcept;
     bool OpenFileInContainer(DocumentContainer *container,
