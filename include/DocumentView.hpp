@@ -1395,6 +1395,19 @@ private:
     bool pageRenderIsCurrent(int pageno,
                              const PageRenderKey &key) const noexcept;
     QHash<int, PageRenderKey> m_page_render_keys;
+    // The point relayoutTrimmedPages() held on to last, and the view it left.
+    // The view scrolls by whole pixels, so measuring the point again for every
+    // one of a series of updates would add up to a drift.
+    struct TrimAnchor
+    {
+        int pageno = -1;
+        QPointF point; // in the coordinates of the page item
+        QPoint scroll;
+        QSize viewport;
+        LayoutMode layout = LayoutMode::VERTICAL;
+        PageRenderKey look; // zoom, rotation, ...
+    };
+    TrimAnchor m_trim_anchor;
     // Pages that must be rendered again even with unchanged settings: a render
     // was asked for and has not been applied yet (it may have been cancelled),
     // or repositionPages() removed their links and annotations.

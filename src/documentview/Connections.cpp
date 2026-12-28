@@ -1026,6 +1026,7 @@ DocumentView::CloseFile() noexcept
     clearDocumentItems();
     resetConnections();
     m_model->close();
+    m_trim_anchor = {};
     m_trim_boxes.clear();
     m_new_trim_boxes.clear();
     emit searchBarSpinnerShow(false); // a search going on was cancelled

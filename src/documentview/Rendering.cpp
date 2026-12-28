@@ -2122,8 +2122,22 @@ DocumentView::relayoutTrimmedPages() noexcept
         anchorPage = nearestPageToScenePos(middle);
         item       = m_page_items_hash.value(anchorPage, nullptr);
     }
-    const bool onPage = item && !m_placeholder_pages.contains(anchorPage);
-    const QPointF anchor = onPage ? item->mapFromScene(middle) : QPointF();
+    bool onPage    = item && !m_placeholder_pages.contains(anchorPage);
+    QPointF anchor = onPage ? item->mapFromScene(middle) : QPointF();
+
+    // Still where the last update left it: hold on to the same point
+    if (const TrimAnchor &last = m_trim_anchor;
+        last.pageno >= 0
+        && last.scroll == QPoint(m_hscroll->value(), m_vscroll->value())
+        && last.viewport == m_gview->viewport()->size()
+        && last.layout == m_layout_mode && last.look == currentPageRenderKey()
+        && m_page_items_hash.value(last.pageno, nullptr)
+        && !m_placeholder_pages.contains(last.pageno))
+    {
+        anchorPage = last.pageno;
+        anchor     = last.point;
+        onPage     = true;
+    }
     const QPointF anchorSlot = anchorPage >= 0 ? pageScenePos(anchorPage)
                                                : QPointF();
 
@@ -2199,6 +2213,14 @@ DocumentView::relayoutTrimmedPages() noexcept
                               ? page->mapToScene(anchor)
                               : middle + pageScenePos(anchorPage) - anchorSlot);
     }
+    m_trim_anchor          = {};
+    m_trim_anchor.pageno   = onPage ? anchorPage : -1;
+    m_trim_anchor.point    = anchor;
+    m_trim_anchor.scroll   = {m_hscroll->value(), m_vscroll->value()};
+    m_trim_anchor.viewport = m_gview->viewport()->size();
+    m_trim_anchor.layout   = m_layout_mode;
+    m_trim_anchor.look     = currentPageRenderKey();
+
     // The scene rect may have changed the scroll values while their signals
     // were blocked, and the view only learns of it through them. Not before
     // the view is back in place, or it would pass by other pages.
