@@ -46,6 +46,8 @@
 - A crash while saving a redacted file can no longer leave you without the file, and its permissions are kept
 - Fix the view drifting when going through pages with next/previous page
 - Scrolling no longer renders preloaded pages again when nothing changed
+- Animated JPEG XL images open faster and no longer freeze the window while their first frame is read a second time
+- Opening an image no longer loads djvulibre, or reports it as missing when it is not installed
 - Fix password-protected files staying blank after the password is entered, and edits to them not being saved
 - Fix edits made right after a save being lost
 - Fix pages and new annotations no longer being drawn after a save with `behavior.auto_reload = false`, after a failed save and after applying redactions

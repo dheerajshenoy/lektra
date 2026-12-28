@@ -411,9 +411,11 @@ Model::getFileType(const QString &path) noexcept
     if (name == "application/x-fictionbook+xml"
         || name == "application/x-fictionbook")
         return FileType::FB2;
-    if (DjVuLib::get().ok
-        && (name == "image/vnd.djvu" || name == "image/vnd.djvu+multipage"
-            || name == "image/x-djvu"))
+    // The name goes first: DjVuLib::get() loads djvulibre, which other files
+    // have no use for.
+    if ((name == "image/vnd.djvu" || name == "image/vnd.djvu+multipage"
+         || name == "image/x-djvu")
+        && DjVuLib::get().ok)
         return FileType::DJVU;
 
     // Images

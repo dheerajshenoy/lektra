@@ -1015,19 +1015,25 @@ Model::openAsync_image(const QString &canonPath) noexcept
 
         if (m_filetype == FileType::JXL)
         {
-            QImage img = JxlAnimation::decodeFirstFrame(canonPath);
+            // Shared, not unique: the lambda below has to be copyable for
+            // older Qt versions.
+            std::shared_ptr<JxlAnimation> jxl = JxlAnimation::load(canonPath);
+            int delayMs                       = 100;
+            QImage img = jxl ? jxl->nextFrame(&delayMs) : QImage();
             if (img.isNull())
             {
                 QMetaObject::invokeMethod(this, &Model::openFileFailed,
                                           Qt::QueuedConnection);
                 return;
             }
-            const float fw      = static_cast<float>(img.width());
-            const float fh      = static_cast<float>(img.height());
-            const bool animated = JxlAnimation::isAnimated(canonPath);
+            const float fw = static_cast<float>(img.width());
+            const float fh = static_cast<float>(img.height());
+            // Only an animation needs the decoder (and the file) from here on
+            if (!jxl->isAnimated())
+                jxl.reset();
             QMetaObject::invokeMethod(this,
-                                      [this, canonPath, img = std::move(img),
-                                       fw, fh, animated]() mutable
+                                      [this, img = std::move(img), fw, fh,
+                                       jxl = std::move(jxl), delayMs]() mutable
             {
                 waitForPendingRenders();
                 cleanup_image();
@@ -1038,13 +1044,13 @@ Model::openAsync_image(const QString &canonPath) noexcept
                 m_default_page_dim = {fw * 72.0f / m_dpi, fh * 72.0f / m_dpi};
                 m_page_dim_cache.dimensions.assign(1, m_default_page_dim);
                 m_page_dim_cache.known.assign(1, true);
-                if (animated)
+                if (jxl)
                 {
-                    m_movie       = ImageAnimation::open(canonPath, this);
-                    m_is_animated = m_movie != nullptr;
+                    m_movie = ImageAnimation::fromJxl(
+                        std::move(jxl), std::move(img), delayMs, this);
+                    m_is_animated = true;
                 }
-                // Not animated, or could not be played: show the first frame
-                if (!m_movie)
+                else
                     m_image_cache = std::move(img);
                 emit openFileFinished();
             },

@@ -251,47 +251,6 @@ JxlAnimation::load(const QString &path)
     return a;
 }
 
-bool
-JxlAnimation::isAnimated(const QString &path)
-{
-    auto &jxl = Lib::get();
-    if (!jxl.ok)
-        return false;
-
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return false;
-    // The basic info is at the very start of the file.
-    const QByteArray head = file.read(64 * 1024);
-    if (head.isEmpty())
-        return false;
-
-    void *dec = jxl.create(nullptr);
-    if (!dec)
-        return false;
-
-    bool animated = false;
-    if (jxl.subscribe(dec, DEC_BASIC_INFO) == DEC_SUCCESS
-        && jxl.set_input(dec, reinterpret_cast<const uint8_t *>(head.constData()),
-                         static_cast<size_t>(head.size()))
-               == DEC_SUCCESS
-        && jxl.process(dec) == DEC_BASIC_INFO)
-    {
-        BasicInfo info{};
-        if (jxl.get_info(dec, &info) == DEC_SUCCESS)
-            animated = info.haveAnimation();
-    }
-    jxl.destroy(dec);
-    return animated;
-}
-
-QImage
-JxlAnimation::decodeFirstFrame(const QString &path)
-{
-    auto a = load(path);
-    return a ? a->nextFrame() : QImage();
-}
-
 QImage
 JxlAnimation::nextFrame(int *delayMs, bool *wrapped)
 {
@@ -318,7 +277,8 @@ JxlAnimation::nextFrame(int *delayMs, bool *wrapped)
                     return {};
                 m_w = info.xsize();
                 m_h = info.ysize();
-                if (info.haveAnimation())
+                m_animated = info.haveAnimation();
+                if (m_animated)
                 {
                     m_tps_num = std::max<uint32_t>(1, info.tpsNum());
                     m_tps_den = std::max<uint32_t>(1, info.tpsDen());

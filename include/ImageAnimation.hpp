@@ -16,8 +16,13 @@ class ImageAnimation : public QObject
 {
     Q_OBJECT
 public:
-    // Opens the file; null if it cannot be played.
+    // Opens a GIF, WebP or APNG file; null if it cannot be played.
     static ImageAnimation *open(const QString &path, QObject *parent = nullptr);
+    // Plays on from an open JPEG XL whose first frame, shown for delayMs, has
+    // already been read.
+    static ImageAnimation *fromJxl(std::shared_ptr<JxlAnimation> jxl,
+                                   QImage first, int delayMs,
+                                   QObject *parent = nullptr);
     // Whether the file is an APNG with several frames. (For GIF and WebP,
     // QImageReader::imageCount() says so.)
     static bool isApng(const QString &path);
@@ -40,7 +45,7 @@ private:
 
     QMovie *m_movie = nullptr;
     std::unique_ptr<ApngDecoder> m_apng;
-    std::unique_ptr<JxlAnimation> m_jxl;
+    std::shared_ptr<JxlAnimation> m_jxl;
     QTimer m_timer;
     QImage m_frame;
     int m_delayMs    = 100;

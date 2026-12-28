@@ -30,23 +30,6 @@ ImageAnimation::open(const QString &path, QObject *parent)
         return animation;
     }
 
-    if (JxlAnimation::isAnimated(path))
-    {
-        animation->m_jxl = JxlAnimation::load(path);
-        if (animation->m_jxl)
-        {
-            animation->m_timer.setSingleShot(true);
-            connect(&animation->m_timer, &QTimer::timeout, animation,
-                    &ImageAnimation::advance);
-            animation->m_frame
-                = animation->m_jxl->nextFrame(&animation->m_delayMs);
-            if (!animation->m_frame.isNull())
-                return animation;
-        }
-        delete animation;
-        return nullptr;
-    }
-
     animation->m_movie = new QMovie(path, QByteArray(), animation);
     if (!animation->m_movie->isValid())
     {
@@ -57,6 +40,20 @@ ImageAnimation::open(const QString &path, QObject *parent)
     animation->m_movie->setCacheMode(QMovie::CacheNone);
     connect(animation->m_movie, &QMovie::frameChanged, animation,
             [animation](int) { emit animation->frameChanged(); });
+    return animation;
+}
+
+ImageAnimation *
+ImageAnimation::fromJxl(std::shared_ptr<JxlAnimation> jxl, QImage first,
+                        int delayMs, QObject *parent)
+{
+    auto *animation      = new ImageAnimation(parent);
+    animation->m_jxl     = std::move(jxl);
+    animation->m_frame   = std::move(first);
+    animation->m_delayMs = delayMs;
+    animation->m_timer.setSingleShot(true);
+    connect(&animation->m_timer, &QTimer::timeout, animation,
+            &ImageAnimation::advance);
     return animation;
 }
 

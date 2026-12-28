@@ -91,6 +91,7 @@
 
 ### Performance and efficiency
 
+- [ ] Animated GIF, WebP and APNG files have their first frame decoded twice, the second time on the GUI thread (`ImageAnimation::open`).
 - [ ] Searching or starting caret mode in a scanned document freezes the window while every page is checked for text (`hasTextLayer`).
 - [ ] Inverted colours with images kept: the whole page is drawn again for each image, and cannot be cancelled (`Render.cpp:504`). Merge the areas and pass the cookie.
 - [ ] Only the first page is measured at open, so documents with mixed page sizes shift while scrolling. Measure the rest in the background.
@@ -102,7 +103,6 @@
 - [ ] Load SyncTeX data on the first jump instead of at open.
 - [ ] Move page export, writer export and signature lookup off the GUI thread, with progress and cancel.
 - [ ] The recent files store resolves every stored path on each update, which is slow with network mounts.
-- [ ] Opening a plain image loads djvulibre first (`getFileType`); animated JXL files are decoded twice.
 - [ ] Try link-time optimisation for release builds.
 
 ### Maintainability
