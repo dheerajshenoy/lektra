@@ -55,9 +55,12 @@ static const luaL_Reg TabMethods[]
         auto *lektra = qobject_cast<Lektra *>(tab->widget->window());
         if (!lektra || lektra->confirmCloseTabs({tab->index}))
         {
+            int index = tab->index;
             if (lektra)
-                lektra->rememberTabPages(tab->index);
-            tab->widget->removeTab(tab->index);
+                lektra->rememberTabPages(index);
+            tab->widget->removeTab(index);
+            if (lektra)
+                lektra->dispatchLuaEvent(DispatchType::OnTabRemoved, &index);
         }
     }
     return 0;

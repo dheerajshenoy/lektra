@@ -48,6 +48,7 @@
 - A crash while saving a redacted file can no longer leave you without the file, and its permissions are kept
 - Fix the view drifting when going through pages with next/previous page
 - Scrolling no longer renders preloaded pages again when nothing changed
+- Lua: `OnTabRemoved` is now also sent when a tab is closed with the `tab_close` or `file_close` command, from the menus or from Lua
 - Closing a tab with the `tab_close` or `file_close` command, from the menus or from Lua now remembers its page and adds it to the recent files, as its close button does
 - Opening or closing a file no longer hangs because another recent file is on a network mount that is gone
 - Animated images (GIF, WebP, APNG, JPEG XL) open faster and play without holding up the window: the frames are decoded in the background

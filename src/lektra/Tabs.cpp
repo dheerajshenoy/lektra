@@ -980,16 +980,19 @@ Lektra::Tab_close(int tabno) noexcept
         }
     }
     else
-    {
         setCurrentDocumentView(nullptr);
+
+#ifdef WITH_LUA
+    dispatchLuaEvent(DispatchType::OnTabRemoved, &indexToClose);
+#endif
+
+    // (Unless a script has just opened another one)
+    if (m_tab_widget->count() == 0)
+    {
         if (m_config.behavior.close_on_last_tab)
-        {
             close();
-        }
         else
-        {
             showStartupWidget();
-        }
     }
 
     updateUiEnabledState();
