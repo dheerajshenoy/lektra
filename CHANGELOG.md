@@ -35,6 +35,7 @@
 - A bookmarks file that cannot be read is kept as `bookmarks.json.bak` instead of being overwritten
 - Fix a crash at startup when an entry in the bookmarks file has an invalid location; such entries are skipped
 - Fix a freeze when searching on a single-core machine, or in many tabs at once
+- Selecting, highlighting or underlining a lot of text on a dense page no longer leaves out the end of it
 - PDFs that are damaged and had to be repaired when opened can now be saved
 - Fix saving a PDF twice damaging the file and losing annotations when it was not reloaded in between (`behavior.auto_reload = false`, or a password-protected file)
 - A crash while saving a redacted file can no longer leave you without the file, and its permissions are kept

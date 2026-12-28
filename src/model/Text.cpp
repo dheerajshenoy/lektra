@@ -2,6 +2,7 @@
 #include "Commands/TextHighlightAnnotationCommand.hpp"
 #include "Config.hpp"
 #include "Model.hpp"
+#include "TextSelection.hpp"
 #include "utils.hpp"
 
 #include <QFile>
@@ -16,7 +17,6 @@
 #include <QThreadPool>
 #include <QtConcurrent/QtConcurrent>
 #include <algorithm>
-#include <array>
 #include <cctype>
 #include <limits>
 #include <map>
@@ -274,10 +274,11 @@ is_near(float hfuzz, float vfuzz, const fz_point &hdir, const fz_point &end,
 
 // Main selection function - uses character index-based selection
 // which properly handles multi-column layouts
-static int
-highlight_selection(fz_stext_page *stext_page, fz_point a, fz_point b,
-                    fz_quad *quads, int max_quads)
+std::vector<fz_quad>
+highlight_selection(fz_stext_page *stext_page, fz_point a, fz_point b)
 {
+    std::vector<fz_quad> quads;
+
     // Find character indices closest to points a and b
     int start = find_closest_in_page(stext_page, a);
     int end   = find_closest_in_page(stext_page, b);
@@ -287,10 +288,9 @@ highlight_selection(fz_stext_page *stext_page, fz_point a, fz_point b,
         std::swap(start, end);
 
     if (start == end)
-        return 0;
+        return quads;
 
     // Enumerate characters between start and end, collecting quads
-    int count   = 0;
     int idx     = 0;
     bool inside = false;
 
@@ -321,9 +321,9 @@ highlight_selection(fz_stext_page *stext_page, fz_point a, fz_point b,
                         const float char_hfuzz = hfuzz * ch->size;
 
                         // Try to merge with the previous quad
-                        if (count > 0)
+                        if (!quads.empty())
                         {
-                            fz_quad &prev = quads[count - 1];
+                            fz_quad &prev = quads.back();
                             if (is_near(char_hfuzz, char_vfuzz, line->dir,
                                         prev.lr, ch->quad.ll, ch->quad.lr)
                                 && is_near(char_hfuzz, char_vfuzz, line->dir,
@@ -334,25 +334,23 @@ highlight_selection(fz_stext_page *stext_page, fz_point a, fz_point b,
                                 prev.lr = ch->quad.lr;
                                 ++idx;
                                 if (idx == end)
-                                    return count;
+                                    return quads;
                                 continue;
                             }
                         }
 
-                        // Add new quad if we have space
-                        if (count < max_quads)
-                            quads[count++] = ch->quad;
+                        quads.push_back(ch->quad);
                     }
                 }
 
                 ++idx;
                 if (idx == end)
-                    return count;
+                    return quads;
             }
         }
     }
 
-    return count;
+    return quads;
 }
 
 std::vector<QPolygonF>
@@ -363,11 +361,9 @@ Model::computeTextSelectionQuad(int pageno, QPointF devStart,
         return {};
 
     std::vector<QPolygonF> out;
-    constexpr int MAX_HITS = 1024;
-    thread_local std::array<fz_quad, MAX_HITS> hits;
+    std::vector<fz_quad> hits;
     const float scale = logicalScale();
 
-    int count     = 0;
     fz_rect page_bounds;
     fz_matrix page_to_dev;
 
@@ -396,7 +392,7 @@ Model::computeTextSelectionQuad(int pageno, QPointF devStart,
             std::swap(a, b);
         }
 
-        count = highlight_selection(stext_page, a, b, hits.data(), MAX_HITS);
+        hits = highlight_selection(stext_page, a, b);
     }
     fz_always(m_ctx)
     {
@@ -408,12 +404,10 @@ Model::computeTextSelectionQuad(int pageno, QPointF devStart,
         return out;
     }
 
-    out.reserve(count);
+    out.reserve(hits.size());
 
-    for (int i = 0; i < count; ++i)
+    for (const fz_quad &q : hits)
     {
-        const fz_quad &q = hits[i];
-
         auto toDev = [&](const fz_point &p0) -> QPointF
         {
             const fz_point p = fz_transform_point(p0, page_to_dev);
@@ -489,13 +483,11 @@ Model::selectAtHelper(int pageno, fz_point pt, int snapMode) noexcept
     if (m_is_image || m_filetype == FileType::DJVU)
         return out;
 
-    constexpr int MAX_HITS = 1024;
-    thread_local std::array<fz_quad, MAX_HITS> hits;
+    std::vector<fz_quad> hits;
     const float scale = logicalScale();
     fz_matrix page_to_dev = fz_identity;
     fz_var(page_to_dev);
 
-    int count = 0;
     fz_stext_page *stext_page = nullptr;
     fz_var(stext_page);
     fz_try(m_ctx)
@@ -512,7 +504,7 @@ Model::selectAtHelper(int pageno, fz_point pt, int snapMode) noexcept
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to load stext page");
 
         fz_snap_selection(m_ctx, stext_page, &a, &b, snapMode);
-        count = highlight_selection(stext_page, a, b, hits.data(), MAX_HITS);
+        hits = highlight_selection(stext_page, a, b);
     }
     fz_always(m_ctx)
     {
@@ -524,16 +516,15 @@ Model::selectAtHelper(int pageno, fz_point pt, int snapMode) noexcept
         return out;
     }
 
-    out.reserve(count);
+    out.reserve(hits.size());
     auto toDev = [&](const fz_point &p0) -> QPointF
     {
         const fz_point p = fz_transform_point(p0, page_to_dev);
         return QPointF(p.x, p.y);
     };
 
-    for (int i = 0; i < count; ++i)
+    for (const fz_quad &q : hits)
     {
-        const fz_quad &q = hits[i];
         QPolygonF poly;
         poly.reserve(4);
         poly << toDev(q.ll) << toDev(q.lr) << toDev(q.ur) << toDev(q.ul);
@@ -563,8 +554,6 @@ Model::selectParagraphAt(int pageno, fz_point pt) noexcept
     if (m_is_image || m_filetype == FileType::DJVU)
         return out;
 
-    constexpr int MAX_HITS = 1024;
-    thread_local std::array<fz_quad, MAX_HITS> hits;
     const float scale = logicalScale();
 
     fz_stext_page *stext_page = nullptr;
@@ -592,8 +581,8 @@ Model::selectParagraphAt(int pageno, fz_point pt) noexcept
                 fz_point blockStart = {block->bbox.x0, block->bbox.y0};
                 fz_point blockEnd   = {block->bbox.x1, block->bbox.y1};
 
-                int count = highlight_selection(
-                    stext_page, blockStart, blockEnd, hits.data(), MAX_HITS);
+                const std::vector<fz_quad> hits
+                    = highlight_selection(stext_page, blockStart, blockEnd);
 
                 auto toDev = [&](const fz_point &p0) -> QPointF
                 {
@@ -601,10 +590,9 @@ Model::selectParagraphAt(int pageno, fz_point pt) noexcept
                     return QPointF(p.x, p.y);
                 };
 
-                out.reserve(count);
-                for (int i = 0; i < count; ++i)
+                out.reserve(hits.size());
+                for (const fz_quad &q : hits)
                 {
-                    const fz_quad &q = hits[i];
                     QPolygonF poly;
                     poly.reserve(4);
                     poly << toDev(q.ll) << toDev(q.lr) << toDev(q.ur)

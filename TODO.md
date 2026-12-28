@@ -84,7 +84,6 @@
 
 ### Bugs: wrong behaviour
 
-- [ ] Selections stop at 1024 quads without saying so.
 - [ ] LLM streaming: responses using `\r\n\r\n` separators never stream, a last event without a blank line is lost, and requests have no timeout (`src/llm/HTTPClient.cpp`).
 - [ ] Lua sandbox: it accepts precompiled bytecode, and scripts can modify the real nested `lektra.*` tables because only the top level is copied.
 - [ ] Windows: paths with non-ANSI characters fail when detaching and in the crash handler (`CreateProcessA`).
@@ -92,7 +91,6 @@
 
 ### Performance and efficiency
 
-- [ ] The page backdrop is rendered on the GUI thread, so slow pages stutter (`updatePageBackdrop`).
 - [ ] Trim margins runs every page of the document on the GUI thread to find its content box, and turns off viewport clipping, so deep zoom renders whole pages. Compute boxes in the background, nearest pages first.
 - [ ] Searching or starting caret mode in a scanned document freezes the window while every page is checked for text (`hasTextLayer`).
 - [ ] Inverted colours with images kept: the whole page is drawn again for each image, and cannot be cancelled (`Render.cpp:504`). Merge the areas and pass the cookie.
@@ -114,7 +112,7 @@
 - [ ] Add CI: build on Linux and Windows, run the config schema test and `tests/pixmap_post_test.cpp`.
 - [ ] Add tests for saving, encryption, search and annotations, including corrupt, repaired and CMYK files, and run them with ASan and TSan.
 - [ ] Add one RAII-safe wrapper for "lock, `fz_try`, catch" and use it everywhere.
-- [ ] Share the DjVu loader (three copies: `Model.cpp`, `PageCache.cpp`, `Lifecycle.cpp`) and the duplicated colour, transform and selection helpers.
+- [ ] Share the DjVu loader (three copies: `Model.cpp`, `PageCache.cpp`, `Lifecycle.cpp`) and the duplicated colour and transform helpers.
 
 ### Feature ideas
 
