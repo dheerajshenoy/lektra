@@ -843,16 +843,20 @@ Model::cleanup_djvu() noexcept
     // itself — doing so would leave m_render_cancelled=true across the
     // caller's reset and every subsequent render would bail on the flag.
     // Any direct caller (e.g. Model::close) must run the barrier itself.
-    auto &djvu = DjVuLib::get();
-    if (djvu.ok)
     {
-        if (m_ddjvu_doc)
-            djvu.job_release(m_ddjvu_doc);
-        if (m_ddjvu_ctx)
-            djvu.ctx_release(m_ddjvu_ctx);
+        std::lock_guard<std::mutex> lock(m_doc_mutex);
+        clearDjvuPages(); // they belong to the document
+        auto &djvu = DjVuLib::get();
+        if (djvu.ok)
+        {
+            if (m_ddjvu_doc)
+                djvu.job_release(m_ddjvu_doc);
+            if (m_ddjvu_ctx)
+                djvu.ctx_release(m_ddjvu_ctx);
+        }
+        m_ddjvu_doc = nullptr;
+        m_ddjvu_ctx = nullptr;
     }
-    m_ddjvu_doc = nullptr;
-    m_ddjvu_ctx = nullptr;
 
     {
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);

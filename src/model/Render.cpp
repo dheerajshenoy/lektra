@@ -576,6 +576,34 @@ Model::createRenderJob(int pageno) const noexcept
     return job;
 }
 
+// A page that would be an enormous bitmap (deep zoom) is rendered only where it
+// is being looked at. Memory and time then depend on the window size rather
+// than on the zoom level.
+QRect
+Model::RenderJob::regionToRender(int fullW, int fullH) const noexcept
+{
+    constexpr double MAX_FULL_PAGE_PIXELS = 16.0 * 1024.0 * 1024.0;
+    constexpr int REGION_ALIGN            = 64;
+    if (!has_clip || fullW <= 0 || fullH <= 0
+        || static_cast<double>(fullW) * fullH <= MAX_FULL_PAGE_PIXELS)
+        return {};
+
+    const auto alignDown = [](double v)
+    { return (static_cast<int>(std::floor(v)) / REGION_ALIGN) * REGION_ALIGN; };
+    const auto alignUp = [](double v)
+    {
+        return ((static_cast<int>(std::ceil(v)) + REGION_ALIGN - 1)
+                / REGION_ALIGN)
+               * REGION_ALIGN;
+    };
+    const int x0 = alignDown(clip_frac.left() * fullW);
+    const int y0 = alignDown(clip_frac.top() * fullH);
+    const int x1 = alignUp(clip_frac.right() * fullW);
+    const int y1 = alignUp(clip_frac.bottom() * fullH);
+    return QRect(x0, y0, x1 - x0, y1 - y0)
+        .intersected(QRect(0, 0, fullW, fullH));
+}
+
 QImage
 Model::requestImageRender(bool highQuality) noexcept
 {
@@ -767,7 +795,7 @@ Model::requestPageRender(const RenderJob &job,
             return {};
 
         if (m_filetype == FileType::DJVU)
-            djvuPageImage(job); // draws the page into the cache
+            ensureDjvuPageDecoded(job.pageno);
         else
             ensurePageCached(job.pageno, cancel ? &cancel->cookie : nullptr);
         const double cachedAt = rtrace::nowMs();
@@ -817,38 +845,10 @@ Model::renderPageWithExtrasAsync(
 
     if (m_filetype == FileType::DJVU)
     {
-        QImage image = djvuPageImage(job);
-        if (image.isNull())
-        {
+        // No links or annotations: those stay empty
+        result = renderDjvuPage(job, cancel);
+        if (result.image.isNull() && !result.cancelled)
             qWarning() << "DjVu page could not be drawn:" << job.pageno;
-            return result;
-        }
-
-        if (job.invert_color)
-            image.invertPixels();
-
-        if (job.flip_h || job.flip_v)
-        {
-            Qt::Orientations o;
-            if (job.flip_h)
-                o |= Qt::Horizontal;
-            if (job.flip_v)
-                o |= Qt::Vertical;
-
-#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
-            image = image.flipped(o);
-#else
-            image = image.mirrored(o == Qt::Horizontal, o == Qt::Vertical);
-#endif
-        }
-
-        image.setDotsPerMeterX(static_cast<int>((job.dpi * 1000) / 25.4));
-        image.setDotsPerMeterY(static_cast<int>((job.dpi * 1000) / 25.4));
-        image.setDevicePixelRatio(job.dpr);
-
-        result.image = std::move(image);
-        // DjVu has no links or annotations — result.links/annotations stay
-        // empty
         return result;
     }
 
@@ -933,44 +933,16 @@ Model::renderPageWithExtrasAsync(
         const fz_irect fullBox = fz_round_rect(transformed);
         fz_irect bbox          = fullBox;
 
-        // A page that would be an enormous bitmap (deep zoom) is rendered
-        // only where it is being looked at. Memory and time then depend on
-        // the window size rather than on the zoom level.
-        constexpr double MAX_FULL_PAGE_PIXELS = 16.0 * 1024.0 * 1024.0;
-        constexpr int REGION_ALIGN            = 64;
-        const int fullW                       = fullBox.x1 - fullBox.x0;
-        const int fullH                       = fullBox.y1 - fullBox.y0;
-        bool partial                          = false;
-        if (job.has_clip && fullW > 0 && fullH > 0
-            && static_cast<double>(fullW) * fullH > MAX_FULL_PAGE_PIXELS)
+        const int fullW        = fullBox.x1 - fullBox.x0;
+        const int fullH        = fullBox.y1 - fullBox.y0;
+        const QRect region     = job.regionToRender(fullW, fullH);
+        const bool partial     = !region.isEmpty();
+        if (partial)
         {
-            auto alignDown = [](int v)
-            {
-                return (v / REGION_ALIGN) * REGION_ALIGN;
-            };
-            auto alignUp = [](int v)
-            {
-                return ((v + REGION_ALIGN - 1) / REGION_ALIGN) * REGION_ALIGN;
-            };
-            fz_irect r;
-            r.x0 = fullBox.x0
-                   + alignDown(static_cast<int>(
-                       std::floor(job.clip_frac.left() * fullW)));
-            r.y0 = fullBox.y0
-                   + alignDown(static_cast<int>(
-                       std::floor(job.clip_frac.top() * fullH)));
-            r.x1 = fullBox.x0
-                   + alignUp(static_cast<int>(
-                       std::ceil(job.clip_frac.right() * fullW)));
-            r.y1 = fullBox.y0
-                   + alignUp(static_cast<int>(
-                       std::ceil(job.clip_frac.bottom() * fullH)));
-            r    = fz_intersect_irect(r, fullBox);
-            if (!fz_is_empty_irect(r))
-            {
-                bbox    = r;
-                partial = true;
-            }
+            bbox.x0 = fullBox.x0 + region.x();
+            bbox.y0 = fullBox.y0 + region.y();
+            bbox.x1 = bbox.x0 + region.width();
+            bbox.y1 = bbox.y0 + region.height();
         }
 
         // // --- Render page to QImage ---
@@ -1282,10 +1254,12 @@ Model::renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
 {
     fz_cookie *const cookie = cancel ? &cancel->cookie : nullptr;
 
-    // For raster sources (images, DjVu) there is no display list to re-render
-    // from — return a null image so the caller can fall back to upscaling.
-    if (m_is_image || m_filetype == FileType::DJVU)
+    // For images there is no display list to re-render from — return a null
+    // image so the caller can fall back to upscaling.
+    if (m_is_image)
         return {};
+    if (m_filetype == FileType::DJVU)
+        return renderDjvuPtsRegion(pageno, ptsRect, targetDPI, cancel);
 
     // The page may never have been shown (e.g. the target of a link).
     ensurePageCached(pageno, cookie);

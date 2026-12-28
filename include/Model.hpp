@@ -217,6 +217,9 @@ public:
         // render in one go.
         QRectF clip_frac;
         bool has_clip = false;
+        // The part to draw (pixels) of a page that is `fullW` x `fullH` pixels
+        // as shown, or an empty rect to draw all of it.
+        [[nodiscard]] QRect regionToRender(int fullW, int fullH) const noexcept;
         // Antialiasing bits for this render only; -1 uses the configured level.
         int aa_bits   = -1;
     };
@@ -579,6 +582,7 @@ public:
     // drawn. Lowering a capacity frees the pages that no longer fit.
     void setCacheCapacity(const int n) noexcept
     {
+        m_djvu_page_capacity.store(qMax(1, n));
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
         m_page_lru_cache.setCapacity(static_cast<size_t>(qMax(1, n)));
     }
@@ -663,7 +667,7 @@ public:
     // Renders a rectangle of a page, given in page-space points (an empty one
     // is the whole page), at the given DPI (with the document's current
     // rotation, flips and colours). Loads the page if needed and uses its own
-    // MuPDF context, so it may run off the GUI thread. Null for image/DjVu
+    // MuPDF context, so it may run off the GUI thread. Null for image
     // documents, and when it is stopped with `cancel` (optional), which also
     // ends a render that is already drawing.
     [[nodiscard]] QImage
@@ -1168,7 +1172,32 @@ private:
     [[nodiscard]] std::pair<fz_matrix, fz_matrix>
     buildPageTransforms(int pageno) const noexcept;
     void buildPageCache(int pageno, fz_cookie *cookie = nullptr) noexcept;
-    QImage djvuPageImage(const RenderJob &job) noexcept;
+
+    // A decoded DjVu page, which can be drawn at any size and rotation.
+    struct DjvuPage
+    {
+        std::shared_ptr<void> page; // ddjvu_page_t, released with the last copy
+        int dpi    = 0;
+        int width  = 0; // pixels at `dpi`, not rotated
+        int height = 0;
+    };
+    // DjVuLibre is not thread-safe: the next three need m_doc_mutex held.
+    // Decodes the page unless it is kept from before; `page` is null if it
+    // cannot be decoded.
+    DjvuPage djvuPage(int pageno) noexcept;
+    // Draws `region` of the page when it is `full` pixels large (after the
+    // rotation), in the configured colours.
+    QImage drawDjvuPage(const DjvuPage &page, int rotation, QSize full,
+                        const QRect &region) noexcept;
+    void clearDjvuPages() noexcept;
+
+    void ensureDjvuPageDecoded(int pageno) noexcept;
+    PageRenderResult
+    renderDjvuPage(const RenderJob &job,
+                   const std::shared_ptr<RenderCancel> &cancel) noexcept;
+    QImage
+    renderDjvuPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
+                        const std::shared_ptr<RenderCancel> &cancel) noexcept;
     [[nodiscard]] int addRectAnnotation(const int pageno, const fz_rect &rect,
                                         const QString &content = {}) noexcept;
     // A mark for the area to redact; nothing is removed until applyRedactions
@@ -1397,6 +1426,10 @@ private:
 
     void *m_ddjvu_ctx = nullptr;
     void *m_ddjvu_doc = nullptr;
+    // Decoded pages, kept when the zoom, rotation or colours change. Guarded by
+    // m_doc_mutex; must be empty before m_ddjvu_doc is released.
+    LRUCache<int, DjvuPage> m_djvu_pages;
+    std::atomic<int> m_djvu_page_capacity{1};
 
     // For use with visual line mode
     struct VisualLineInfo

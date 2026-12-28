@@ -95,7 +95,6 @@
 - [ ] Inverted colours with images kept: the whole page is drawn again for each image, and cannot be cancelled (`Render.cpp:504`). Merge the areas and pass the cookie.
 - [ ] Only the first page is measured at open, so documents with mixed page sizes shift while scrolling. Measure the rest in the background.
 - [ ] Search and grep copy every page's characters (36 bytes each); share them instead. Evicting a page also drops its text, so repeated searches extract it again. Grep uses one thread.
-- [ ] DjVu renders the full page at every zoom (up to 2 GB) and clears its cache; add partial rendering and keep decoded pages.
 - [ ] Limit the page cache by bytes rather than page count.
 - [ ] Render ahead in the scroll direction instead of a fixed 3x3 window area, which is large on 4K screens.
 - [ ] Load SyncTeX data on the first jump instead of at open.

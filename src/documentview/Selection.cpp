@@ -1632,7 +1632,7 @@ DocumentView::CopyRegionAsImageAtDPI(QRectF area) noexcept
 
     if (img.isNull())
     {
-        // Raster / DjVu fallback: crop the existing render (physical pixels)
+        // Raster fallback: crop the existing render (physical pixels)
         // and upscale.
         img = pageItem->imageRegion(pixelRect);
         if (!img.isNull())

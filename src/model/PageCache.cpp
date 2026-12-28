@@ -404,164 +404,165 @@ Model::ensurePageCached(int pageno, fz_cookie *cookie) noexcept
     buildPageCache(pageno, cookie);
 }
 
-// The page as drawn for `job`, from the cache or drawn and added to it. Takes
-// the scale and rotation from the job: the view may have changed since.
-QImage
-Model::djvuPageImage(const RenderJob &job) noexcept
-{
-    const int pageno     = job.pageno;
-    const int rotation   = ((job.rotation % 360) + 360) % 360;
-    const auto findImage = [&]() -> QImage
-    {
-        std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
-        const PageCacheEntry *entry = m_page_lru_cache.get(pageno);
-        // The cache may hold a picture of another zoom or rotation, stored by
-        // a render that was still running when the view changed.
-        if (entry && entry->image_dpi == job.zoom
-            && entry->image_rotation == rotation)
-            return entry->cached_image;
-        return {};
-    };
+// Limits for one drawing; a bogus DPI or zoom could otherwise
+// overflow the buffer size.
+static constexpr int MAX_DJVU_RENDER_PX = 32768;
+static constexpr qint64 MAX_DJVU_BYTES  = std::numeric_limits<int>::max();
 
-    if (QImage image = findImage(); !image.isNull())
+// The rotation of a render as 0, 90, 180 or 270
+static int
+rightAngle(float rotation) noexcept
+{
+    return ((static_cast<int>(rotation) % 360) + 360) % 360;
+}
+
+static QImage
+flippedImage(const QImage &image, bool flip_h, bool flip_v) noexcept
+{
+    if (!flip_h && !flip_v)
         return image;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    Qt::Orientations o;
+    o.setFlag(Qt::Horizontal, flip_h);
+    o.setFlag(Qt::Vertical, flip_v);
+    return image.flipped(o);
+#else
+    return image.mirrored(flip_h, flip_v);
+#endif
+}
+
+// Flips are applied after drawing, so what is shown in `region` is drawn from
+// the mirrored place.
+static QRect
+unflippedRegion(QRect region, QSize full, bool flip_h, bool flip_v) noexcept
+{
+    if (flip_h)
+        region.moveLeft(full.width() - region.x() - region.width());
+    if (flip_v)
+        region.moveTop(full.height() - region.y() - region.height());
+    return region;
+}
+
+// Pixels of the whole page at `dpi` after the rotation; empty if there are none
+// or too many to count.
+static QSize
+djvuSizeAt(int width, int height, int page_dpi, double dpi,
+           int rotation) noexcept
+{
+    const double scale = dpi / page_dpi;
+    double w           = width * scale;
+    double h           = height * scale;
+    if (rotation == 90 || rotation == 270)
+        std::swap(w, h);
+    constexpr double MAX_SIDE = 1 << 24;
+    if (!(w >= 1.0 && h >= 1.0 && w <= MAX_SIDE && h <= MAX_SIDE))
+        return {};
+    return {static_cast<int>(w), static_cast<int>(h)};
+}
+
+void
+Model::clearDjvuPages() noexcept
+{
+    m_djvu_pages.clear();
+}
+
+void
+Model::ensureDjvuPageDecoded(int pageno) noexcept
+{
+    std::lock_guard<std::mutex> lock(m_doc_mutex);
+    djvuPage(pageno);
+}
+
+Model::DjvuPage
+Model::djvuPage(int pageno) noexcept
+{
+    m_djvu_pages.setCapacity(
+        static_cast<size_t>(m_djvu_page_capacity.load()));
+    if (const DjvuPage *kept = m_djvu_pages.get(pageno))
+        return *kept;
 
     auto &djvu = DjVuLib::get();
-    if (!djvu.ok || !m_ddjvu_doc || m_ddjvu_ctx == nullptr)
+    if (!djvu.ok || !m_ddjvu_doc || !m_ddjvu_ctx)
         return {};
 
-    // DjVuLibre is NOT thread-safe for the same context — serialize
-    std::lock_guard<std::mutex> lock(m_doc_mutex);
-
-    // Another render may have drawn it while this one waited
-    if (QImage image = findImage(); !image.isNull())
-        return image;
-
-    void *page = djvu.page_create(m_ddjvu_doc, pageno);
-    if (!page)
+    void *raw = djvu.page_create(m_ddjvu_doc, pageno);
+    if (!raw)
         return {};
+    DjvuPage page;
+    page.page = std::shared_ptr<void>(
+        raw, [](void *p) { DjVuLib::get().job_release(p); });
 
-    // Pump until page is ready (DDJVU_JOB_OK = 2)
-    DjVuMsg *msg;
-    while (djvu.job_status(djvu.page_job(page)) < DJVU_JOB_OK)
+    // Pump until the page is decoded
+    while (djvu.job_status(djvu.page_job(raw)) < DJVU_JOB_OK)
     {
-        msg = djvu.msg_wait(m_ddjvu_ctx);
-        if (!msg || msg->m_any.tag == DJVU_MSG_ERROR)
-        {
-            djvu.job_release(page);
+        const DjVuMsg *msg = djvu.msg_wait(m_ddjvu_ctx);
+        if (!msg)
             return {};
-        }
+        const bool failed = msg->m_any.tag == DJVU_MSG_ERROR;
+        // Also after an error: left in the queue it would fail the next page
         djvu.msg_pop(m_ddjvu_ctx);
+        if (failed)
+            return {};
     }
-
-    if (djvu.job_status(djvu.page_job(page)) != DJVU_JOB_OK)
-    {
-        djvu.job_release(page);
+    if (djvu.job_status(djvu.page_job(raw)) != DJVU_JOB_OK)
         return {};
-    }
 
-    const int djvu_rot = [&]() -> int
-    {
-        switch (rotation)
-        {
-            case 90:
-                return DJVU_ROTATE_90;
-            case 180:
-                return DJVU_ROTATE_180;
-            case 270:
-                return DJVU_ROTATE_270;
-            default:
-                return DJVU_ROTATE_0;
-        }
-    }();
-    // Read pre-rotation dimensions first so the cache stores them consistently
-    // with the MuPDF path (pre-rotation). Post-rotation values are used only
-    // for the render buffer below.
-    const int native_dpi = djvu.page_dpi(page);
-    const int orig_pw_px = djvu.page_width(page);
-    const int orig_ph_px = djvu.page_height(page);
-
-    if (native_dpi <= 0 || orig_pw_px <= 0 || orig_ph_px <= 0)
-    {
-        djvu.job_release(page);
+    // Before drawDjvuPage() rotates it
+    page.dpi    = djvu.page_dpi(raw);
+    page.width  = djvu.page_width(raw);
+    page.height = djvu.page_height(raw);
+    if (page.dpi <= 0 || page.width <= 0 || page.height <= 0)
         return {};
-    }
 
-    const float w_pts = static_cast<float>(orig_pw_px) / native_dpi * 72.0f;
-    const float h_pts = static_cast<float>(orig_ph_px) / native_dpi * 72.0f;
+    m_djvu_pages.put(pageno, page);
+    return page;
+}
 
-    {
-        std::lock_guard<std::mutex> dimlock(m_page_dim_mutex);
-        m_page_dim_cache.set(pageno, w_pts, h_pts);
-    }
-
-    djvu.page_setrot(page, djvu_rot);
-
-    // Post-rotation pixel dimensions drive the render buffer size.
-    const int pw_px = djvu.page_width(page);
-    const int ph_px = djvu.page_height(page);
-
-    if (pw_px <= 0 || ph_px <= 0)
-    {
-        djvu.job_release(page);
+QImage
+Model::drawDjvuPage(const DjvuPage &page, int rotation, QSize full,
+                    const QRect &region) noexcept
+{
+    if (region.isEmpty() || region.width() > MAX_DJVU_RENDER_PX
+        || region.height() > MAX_DJVU_RENDER_PX
+        || qint64(region.width()) * region.height() * 4 > MAX_DJVU_BYTES)
         return {};
-    }
 
-    // job.zoom is zoom * dpi * dpr — same scale logic as the MuPDF path
-    const float render_dpi = static_cast<float>(job.zoom);
-    const float scale      = render_dpi / native_dpi;
+    auto &djvu = DjVuLib::get();
+    // DjVuLibre turns counter-clockwise, `rotation` is clockwise
+    int turns = DJVU_ROTATE_0;
+    if (rotation == 90)
+        turns = DJVU_ROTATE_270;
+    else if (rotation == 180)
+        turns = DJVU_ROTATE_180;
+    else if (rotation == 270)
+        turns = DJVU_ROTATE_90;
+    djvu.page_setrot(page.page.get(), turns);
 
-    // Clamp pixel dimensions to keep the render buffer bounded. 32k×32k×4B
-    // is ~4 GiB — well past any sane viewport; a bogus DPI or scale here
-    // could otherwise overflow int and produce an undersized or negative
-    // buffer that page_render happily writes past.
-    static constexpr int MAX_RENDER_PX = 32768;
-    const int rw_raw                   = static_cast<int>(pw_px * scale);
-    const int rh_raw                   = static_cast<int>(ph_px * scale);
-    if (rw_raw <= 0 || rh_raw <= 0 || rw_raw > MAX_RENDER_PX
-        || rh_raw > MAX_RENDER_PX)
-    {
-        djvu.job_release(page);
+    // The masks match QImage::Format_RGB32
+    QImage image(region.size(), QImage::Format_RGB32);
+    if (image.isNull())
         return {};
-    }
-    const int rw = rw_raw;
-    const int rh = rh_raw;
 
-    DjVuRect prect{0, 0, static_cast<unsigned>(rw), static_cast<unsigned>(rh)};
-    DjVuRect rrect = prect;
+    const DjVuRect prect{0, 0, static_cast<unsigned>(full.width()),
+                         static_cast<unsigned>(full.height())};
+    // DjVuLibre counts y from the bottom of the page
+    const DjVuRect rrect{region.x(),
+                         full.height() - region.y() - region.height(),
+                         static_cast<unsigned>(region.width()),
+                         static_cast<unsigned>(region.height())};
 
-    // BGRA format maps cleanly to QImage::Format_RGB32.
-    // Use 64-bit arithmetic for the buffer size so a large page cannot
-    // overflow int (e.g. 25000 * 4 * 25000 = 2.5e9 wraps int).
-    const int stride         = rw * 4;
-    const qint64 buf_bytes64 = static_cast<qint64>(stride) * rh;
-    if (buf_bytes64 <= 0
-        || buf_bytes64 > static_cast<qint64>(std::numeric_limits<int>::max()))
-    {
-        djvu.job_release(page);
+    unsigned int masks[3] = {0x00FF0000, 0x0000FF00, 0x000000FF};
+    void *fmt             = djvu.fmt_create(DJVU_FMT_RGBMASK32, 3, masks);
+    if (!fmt)
         return {};
-    }
-    QByteArray buf(static_cast<int>(buf_bytes64), 0);
-
-    void *fmt                   = nullptr;
-    // DjVuLibre RGBMASK32: specify R/G/B masks and white background
-    const unsigned int masks[3] = {0x00FF0000, 0x0000FF00, 0x000000FF};
-    fmt = djvu.fmt_create(DJVU_FMT_RGBMASK32, 3,
-                          const_cast<unsigned int *>(masks));
     djvu.fmt_roworder(fmt, 1); // top-to-bottom
-
-    const int render_ok = djvu.page_render(page, DJVU_RENDER_COLOR, &prect,
-                                           &rrect, fmt, stride, buf.data());
-
+    const int ok = djvu.page_render(
+        page.page.get(), DJVU_RENDER_COLOR, &prect, &rrect, fmt,
+        static_cast<unsigned long>(image.bytesPerLine()),
+        reinterpret_cast<char *>(image.bits()));
     djvu.fmt_release(fmt);
-    djvu.job_release(page);
-
-    if (!render_ok)
+    if (!ok)
         return {};
-
-    QImage image(reinterpret_cast<const uchar *>(buf.constData()), rw, rh,
-                 stride, QImage::Format_RGB32);
-    image = image.copy(); // detach from buf's lifetime
 
     // Apply the same page.bg / page.fg tint the MuPDF path applies via
     // fz_tint_pixmap so DjVu pages honour the config colours too. Drop
@@ -579,26 +580,161 @@ Model::djvuPageImage(const RenderJob &job) noexcept
                                 m_config.behavior.high_contrast.black_point,
                                 m_config.behavior.high_contrast.white_point);
     }
+    return image;
+}
 
-    image.setDotsPerMeterX(static_cast<int>(render_dpi * 1000.0 / 25.4));
-    image.setDotsPerMeterY(static_cast<int>(render_dpi * 1000.0 / 25.4));
-    image.setDevicePixelRatio(job.dpr);
+// Draws the page for a render job. Takes the scale and rotation from the job:
+// the view may have changed since. A whole page is kept in the page cache; a
+// part of one is drawn again when it is needed, from the decoded page.
+Model::PageRenderResult
+Model::renderDjvuPage(const RenderJob &job,
+                      const std::shared_ptr<RenderCancel> &cancel) noexcept
+{
+    PageRenderResult result;
+    const int pageno   = job.pageno;
+    const int rotation = rightAngle(job.rotation);
 
-    // DjVu has no PDF links or annotations — build a minimal cache entry
-    // with the pre-rendered image stored as a display-list substitute.
-    // We abuse PageCacheEntry by storing the image directly.
-    PageCacheEntry entry;
-    entry.pageno         = pageno;
-    entry.bounds         = {0, 0, w_pts, h_pts};
-    entry.display_list   = nullptr;
-    entry.cached_image   = image;
-    entry.image_dpi      = job.zoom;
-    entry.image_rotation = rotation;
-
+    QImage image;
     {
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
-        m_page_lru_cache.put(pageno, std::move(entry)); // replaces an old one
+        const PageCacheEntry *entry = m_page_lru_cache.get(pageno);
+        // The cache may hold a picture of another zoom or rotation, stored by
+        // a render that was still running when the view changed.
+        if (entry && entry->image_dpi == job.zoom
+            && entry->image_rotation == rotation)
+            image = entry->cached_image;
     }
+
+    if (image.isNull())
+    {
+        std::lock_guard<std::mutex> lock(m_doc_mutex);
+
+        // Given up on while it waited for another page
+        if (m_render_cancelled.load(std::memory_order_acquire)
+            || (cancel && cancel->cancelled()))
+        {
+            result.cancelled = true;
+            return result;
+        }
+
+        const DjvuPage page = djvuPage(pageno);
+        if (!page.page)
+            return result;
+
+        const float w_pts = static_cast<float>(page.width) / page.dpi * 72.0f;
+        const float h_pts = static_cast<float>(page.height) / page.dpi * 72.0f;
+        {
+            std::lock_guard<std::mutex> dimlock(m_page_dim_mutex);
+            m_page_dim_cache.set(pageno, w_pts, h_pts);
+        }
+
+        // job.zoom is zoom * dpi * dpr — same scale logic as the MuPDF path
+        const QSize full = djvuSizeAt(page.width, page.height, page.dpi,
+                                      job.zoom, rotation);
+        if (full.isEmpty())
+            return result;
+
+        const QRect region = job.regionToRender(full.width(), full.height());
+        if (!region.isEmpty())
+        {
+            image = drawDjvuPage(
+                page, rotation, full,
+                unflippedRegion(region, full, job.flip_h, job.flip_v));
+            result.partial   = true;
+            result.full_size = full;
+            result.region    = region;
+        }
+        else
+        {
+            image = drawDjvuPage(page, rotation, full, QRect({0, 0}, full));
+            if (!image.isNull())
+            {
+                // The image stands in for the display list of other documents.
+                // DjVu has no PDF links or annotations.
+                PageCacheEntry entry;
+                entry.pageno         = pageno;
+                entry.bounds         = {0, 0, w_pts, h_pts};
+                entry.cached_image   = image;
+                entry.image_dpi      = job.zoom;
+                entry.image_rotation = rotation;
+
+                std::lock_guard<std::recursive_mutex> cache(m_page_cache_mutex);
+                m_page_lru_cache.put(pageno, std::move(entry));
+            }
+        }
+    }
+
+    if (image.isNull())
+        return {};
+
+    if (job.invert_color)
+        image.invertPixels();
+    image = flippedImage(image, job.flip_h, job.flip_v);
+
+    image.setDotsPerMeterX(static_cast<int>((job.dpi * 1000) / 25.4));
+    image.setDotsPerMeterY(static_cast<int>((job.dpi * 1000) / 25.4));
+    image.setDevicePixelRatio(job.dpr);
+    result.image = std::move(image);
+    return result;
+}
+
+// renderPtsRegion() for DjVu
+QImage
+Model::renderDjvuPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
+                           const std::shared_ptr<RenderCancel> &cancel) noexcept
+{
+    const int rotation = rightAngle(m_rotation);
+    const bool flip_h  = m_flip_h;
+    const bool flip_v  = m_flip_v;
+
+    QImage image;
+    {
+        std::lock_guard<std::mutex> lock(m_doc_mutex);
+        if (cancel && cancel->cancelled())
+            return {};
+
+        const DjvuPage page = djvuPage(pageno);
+        if (!page.page)
+            return {};
+        const QSize full = djvuSizeAt(page.width, page.height, page.dpi,
+                                      targetDPI, rotation);
+        if (full.isEmpty())
+            return {};
+
+        QRect region({0, 0}, full);
+        if (!ptsRect.isEmpty())
+        {
+            // Where the rectangle is on the page as shown
+            const fz_rect bounds
+                = {0, 0, static_cast<float>(page.width) / page.dpi * 72.0f,
+                   static_cast<float>(page.height) / page.dpi * 72.0f};
+            const fz_matrix ctm = buildRenderTransform(
+                bounds, targetDPI, static_cast<float>(rotation), flip_h,
+                flip_v);
+            const fz_rect all  = fz_transform_rect(bounds, ctm);
+            const fz_rect part = fz_transform_rect(
+                {float(ptsRect.left()), float(ptsRect.top()),
+                 float(ptsRect.right()), float(ptsRect.bottom())},
+                ctm);
+            const double sx = full.width() / double(all.x1 - all.x0);
+            const double sy = full.height() / double(all.y1 - all.y0);
+            const QRectF px(QPointF((part.x0 - all.x0) * sx,
+                                    (part.y0 - all.y0) * sy),
+                            QPointF((part.x1 - all.x0) * sx,
+                                    (part.y1 - all.y0) * sy));
+            region = px.intersected(QRectF(region)).toRect();
+        }
+        image = drawDjvuPage(page, rotation, full,
+                             unflippedRegion(region, full, flip_h, flip_v));
+    }
+    if (image.isNull())
+        return {};
+
+    if (m_invert_color)
+        image.invertPixels();
+    image = flippedImage(image, flip_h, flip_v);
+    image.setDotsPerMeterX(static_cast<int>((targetDPI * 1000.0f) / 25.4f));
+    image.setDotsPerMeterY(static_cast<int>((targetDPI * 1000.0f) / 25.4f));
     return image;
 }
 
@@ -609,7 +745,7 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
         return;
 
     if (m_filetype == FileType::DJVU)
-        return; // drawn for a render job, see djvuPageImage()
+        return; // drawn for a render job, see renderDjvuPage()
 
     PageCacheEntry entry;
     std::vector<CachedLink> links;
