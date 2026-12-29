@@ -584,7 +584,9 @@ Model::cleanup_mupdf() noexcept
         m_doc     = nullptr;
         m_pdf_doc = nullptr;
     }
-    m_saved_since_load = false;
+    m_saved_since_load  = false;
+    m_needs_password    = false;
+    m_pdf_write_options = pdf_default_write_options;
 
     // m_layout_w/h/em are per-document layout state tracked purely to
     // skip a redundant fz_layout_document call in relayoutForViewport();
@@ -1169,7 +1171,7 @@ Model::openAsync_mupdf(const QString &canonPath) noexcept
 
         // --- normal path ---
         g.committed = true;
-        _continueOpen(bg_ctx, doc);
+        _continueOpen(bg_ctx, doc, false);
     });
 }
 
@@ -1245,7 +1247,7 @@ Model::submitPassword(const QString &password) noexcept
             QMetaObject::invokeMethod(this, [this]
             { m_cached_password.clear(); }, Qt::QueuedConnection);
 
-        _continueOpen(ctx, doc);
+        _continueOpen(ctx, doc, true);
     });
 
     trackOpen(future);
@@ -1253,7 +1255,8 @@ Model::submitPassword(const QString &password) noexcept
 }
 
 void
-Model::_continueOpen(fz_context *ctx, fz_document *doc) noexcept
+Model::_continueOpen(fz_context *ctx, fz_document *doc,
+                     bool needsPassword) noexcept
 {
     int page_count = 0;
     float w = 0, h = 0;
@@ -1292,7 +1295,7 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc) noexcept
     }
 
     auto owned = std::make_shared<OpenedDoc>(m_base_ctx, ctx, doc);
-    QMetaObject::invokeMethod(this, [this, owned, page_count, w, h]
+    QMetaObject::invokeMethod(this, [this, owned, page_count, w, h, needsPassword]
     {
         owned->taken     = true;
         fz_context *ctx  = owned->ctx;
@@ -1309,6 +1312,8 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc) noexcept
         m_pdf_doc    = pdf_specifics(m_ctx, m_doc);
         m_page_count = page_count;
         m_success    = true;
+
+        m_needs_password = needsPassword;
 
         {
             std::lock_guard<std::mutex> lk(m_page_dim_mutex);
@@ -1349,38 +1354,27 @@ Model::close() noexcept
     cleanup_mupdf();
 }
 
-bool
-Model::needsPassword() const noexcept
-{
-    if (!m_ctx || !m_doc)
-        return false;
-    bool needs = false;
-    fz_var(needs);
-    std::lock_guard<std::mutex> lock(m_doc_mutex);
-    fz_try(m_ctx)
-    {
-        needs = fz_needs_password(m_ctx, m_doc) != 0;
-    }
-    fz_catch(m_ctx)
-    {
-        qWarning() << "needsPassword() failed:" << fz_caught_message(m_ctx);
-    }
-    return needs;
-}
-
+// Checked on a document of its own: trying a password replaces the key that
+// the open document is read with, and a wrong one would leave it unreadable.
 bool
 Model::authenticate(const QString &password) noexcept
 {
-    if (!m_ctx || !m_doc)
+    if (!m_ctx || !m_pdf_doc)
         return false;
-    const QByteArray bytes = password.toLatin1();
+    const QByteArray path  = m_filepath.toUtf8();
+    const QByteArray bytes = password.toUtf8();
+    fz_document *doc       = nullptr;
     bool accepted          = false;
+    fz_var(doc);
     fz_var(accepted);
-    std::lock_guard<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
-        accepted
-            = fz_authenticate_password(m_ctx, m_doc, bytes.constData()) != 0;
+        doc      = open_document_any(m_ctx, path.constData());
+        accepted = fz_authenticate_password(m_ctx, doc, bytes.constData()) != 0;
+    }
+    fz_always(m_ctx)
+    {
+        fz_drop_document(m_ctx, doc);
     }
     fz_catch(m_ctx)
     {
@@ -1389,32 +1383,69 @@ Model::authenticate(const QString &password) noexcept
     return accepted;
 }
 
+// Saves the file with the encryption that `opts` asks for. The options stay in
+// use until the document is read again, so that no save in between undoes it.
+bool
+Model::saveWithEncryption(const pdf_write_options &opts) noexcept
+{
+    // MuPDF changes the encryption entry of the open document before it writes
+    // the file, so it has to be put back if that fails.
+    pdf_obj *entry = nullptr;
+    fz_var(entry);
+    {
+        std::lock_guard<std::mutex> lock(m_doc_mutex);
+        fz_try(m_ctx)
+        {
+            entry = pdf_keep_obj(
+                m_ctx, pdf_dict_get(m_ctx, pdf_trailer(m_ctx, m_pdf_doc),
+                                    PDF_NAME(Encrypt)));
+        }
+        fz_catch(m_ctx)
+        {
+            qWarning() << "Could not read the encryption entry:"
+                       << fz_caught_message(m_ctx);
+            return false;
+        }
+    }
+
+    const pdf_write_options previous = m_pdf_write_options;
+    m_pdf_write_options              = opts;
+    const bool saved                 = SaveChanges();
+
+    if (!saved)
+    {
+        m_pdf_write_options = previous;
+        std::lock_guard<std::mutex> lock(m_doc_mutex);
+        fz_try(m_ctx)
+        {
+            pdf_obj *trailer = pdf_trailer(m_ctx, m_pdf_doc);
+            if (entry)
+                pdf_dict_put(m_ctx, trailer, PDF_NAME(Encrypt), entry);
+            else
+                pdf_dict_del(m_ctx, trailer, PDF_NAME(Encrypt));
+        }
+        fz_catch(m_ctx)
+        {
+            qWarning() << "Could not restore the encryption entry:"
+                       << fz_caught_message(m_ctx);
+        }
+    }
+    pdf_drop_obj(m_ctx, entry);
+    return saved;
+}
+
 bool
 Model::decrypt() noexcept
 {
     if (!m_ctx || !m_doc || !m_pdf_doc)
         return false;
 
-    // Outside fz_try, see SaveChanges()
-    std::lock_guard<std::mutex> lock(m_doc_mutex);
-    fz_try(m_ctx)
-    {
-        pdf_write_options opts = m_pdf_write_options;
-        opts.do_encrypt        = PDF_ENCRYPT_NONE;
-
-        if (m_pdf_doc)
-        {
-            const QByteArray filePathBytes = m_filepath.toUtf8();
-            const std::string filePathStr(filePathBytes.constData(),
-                                          filePathBytes.size());
-            pdf_save_document(m_ctx, m_pdf_doc, filePathStr.c_str(), &opts);
-        }
-    }
-    fz_catch(m_ctx)
-    {
-        qWarning() << "Cannot decrypt file: " << fz_caught_message(m_ctx);
+    pdf_write_options opts = m_pdf_write_options;
+    opts.do_encrypt        = PDF_ENCRYPT_NONE;
+    if (!saveWithEncryption(opts))
         return false;
-    }
+
+    m_cached_password.clear();
     return true;
 }
 
@@ -1424,33 +1455,31 @@ Model::encrypt(const EncryptInfo &info) noexcept
     if (!m_ctx || !m_doc || !m_pdf_doc)
         return false;
 
-    fz_try(m_ctx)
-    {
+    pdf_write_options opts = m_pdf_write_options;
+    opts.do_encrypt        = PDF_ENCRYPT_AES_256;
 
-        pdf_write_options opts = m_pdf_write_options;
-        opts.do_encrypt        = PDF_ENCRYPT_AES_256;
-
-        QByteArray userPwdBytes = info.user_password.toUtf8();
-        strncpy(opts.upwd_utf8, userPwdBytes.constData(),
-                sizeof(opts.upwd_utf8) - 1);
-
-        // Set owner password (required for full access/editing)
-        strncpy(opts.opwd_utf8, userPwdBytes.constData(),
-                sizeof(opts.opwd_utf8) - 1);
-
-        opts.permissions = PDF_PERM_PRINT | PDF_PERM_COPY | PDF_PERM_ANNOTATE
-                           | PDF_PERM_FORM | PDF_PERM_MODIFY | PDF_PERM_ASSEMBLE
-                           | PDF_PERM_PRINT_HQ;
-
-        m_pdf_write_options = opts;
-        SaveChanges();
-    }
-    fz_catch(m_ctx)
-    {
-        qWarning() << "Encryption failed:" << fz_caught_message(m_ctx);
+    static_assert(sizeof(opts.upwd_utf8) == MAX_PASSWORD_BYTES + 1
+                  && sizeof(opts.opwd_utf8) == MAX_PASSWORD_BYTES + 1);
+    const QByteArray password = info.user_password.toUtf8();
+    if (password.isEmpty() || password.size() > MAX_PASSWORD_BYTES)
         return false;
-    }
 
+    // The owner password is required for full access/editing
+    qstrncpy(opts.upwd_utf8, password.constData(), sizeof(opts.upwd_utf8));
+    qstrncpy(opts.opwd_utf8, password.constData(), sizeof(opts.opwd_utf8));
+
+    opts.permissions = PDF_PERM_PRINT | PDF_PERM_COPY | PDF_PERM_ANNOTATE
+                       | PDF_PERM_FORM | PDF_PERM_MODIFY | PDF_PERM_ASSEMBLE
+                       | PDF_PERM_PRINT_HQ;
+
+    if (!saveWithEncryption(opts))
+        return false;
+
+    m_reload_password = info.user_password;
+    if (m_config.behavior.cache_password)
+        m_cached_password = info.user_password;
+    else
+        m_cached_password.clear();
     return true;
 }
 
@@ -1472,23 +1501,29 @@ Model::reloadDocument() noexcept
     // (a lock_guard would stay locked) and an early return would leave the
     // try frame on MuPDF's stack.
     fz_document *volatile new_doc = nullptr;
-    bool needsPassword            = false;
+    bool needsPassword            = false; // and it is not known
+    bool isProtected              = false;
+    fz_var(isProtected);
     {
         const QByteArray filePathBytes = m_filepath.toUtf8();
         const std::string filePathStr(filePathBytes.constData(),
                                       filePathBytes.size());
-        const bool canAuth
-            = m_config.behavior.cache_password && !m_cached_password.isEmpty();
-        const std::string cachedPassword = m_cached_password.toStdString();
+        // After encrypting, the new password is known even if it is not cached
+        QString password = std::exchange(m_reload_password, {});
+        if (password.isEmpty() && m_config.behavior.cache_password)
+            password = m_cached_password;
+        const bool canAuth              = !password.isEmpty();
+        const std::string knownPassword = password.toStdString();
 
         std::lock_guard<std::mutex> lock(m_doc_mutex);
         fz_try(m_ctx)
         {
-            new_doc = open_document_any(m_ctx, filePathStr.c_str());
-            if (new_doc && fz_needs_password(m_ctx, new_doc)
+            new_doc     = open_document_any(m_ctx, filePathStr.c_str());
+            isProtected = new_doc && fz_needs_password(m_ctx, new_doc);
+            if (isProtected
                 && !(canAuth
                      && fz_authenticate_password(m_ctx, new_doc,
-                                                 cachedPassword.c_str())))
+                                                 knownPassword.c_str())))
                 needsPassword = true;
         }
         fz_catch(m_ctx)
@@ -1555,6 +1590,8 @@ Model::reloadDocument() noexcept
     m_pdf_doc    = pdf_specifics(m_ctx, m_doc);
     m_page_count = page_count;
     m_success    = true;
+
+    m_needs_password = isProtected;
 
     {
         std::lock_guard<std::mutex> lk(m_page_dim_mutex);
@@ -1630,8 +1667,10 @@ Model::SaveChanges() noexcept
 
         // MuPDF cannot save a repaired file incrementally. An incremental save
         // is also only right if the file is still what was loaded: after an
-        // earlier save without a reload it would damage the file.
+        // earlier save without a reload it would damage the file. Nor can the
+        // encryption be changed that way.
         if (m_redacted || m_saved_since_load
+            || opts.do_encrypt != PDF_ENCRYPT_KEEP
             || !pdf_can_be_saved_incrementally(m_ctx, m_pdf_doc))
         {
             // Without garbage collection the objects keep their numbers, which

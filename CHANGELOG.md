@@ -69,6 +69,9 @@
 - DjVu: rotating a page now turns it the right way; clockwise and counter-clockwise were swapped
 - DjVu: any page can now be exported, at the resolution asked for, not only the current one as it is on screen
 - Fix password-protected files staying blank after the password is entered, and edits to them not being saved
+- Fix encrypting a document: it did nothing, without saying so, and later saves of the document failed too
+- Decrypting a document now accepts passwords with any characters, no longer puts the file at risk if it is interrupted, and reports when it fails
+- Fix pages of a password-protected file staying blank after opening its properties or entering a wrong password when decrypting it
 - Fix edits made right after a save being lost
 - Fix pages and new annotations no longer being drawn after a save with `behavior.auto_reload = false`, after a failed save and after applying redactions
 - Fix the reload command doing nothing

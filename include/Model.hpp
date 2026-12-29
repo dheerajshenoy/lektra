@@ -803,12 +803,17 @@ public:
     QFuture<void> openAsync_djvu(const QString &canonicalPath) noexcept;
     QFuture<void> openAsync_image(const QString &canonicalPath) noexcept;
     void cleanup_image() noexcept;
-    void _continueOpen(fz_context *ctx, fz_document *doc) noexcept;
+    void _continueOpen(fz_context *ctx, fz_document *doc,
+                       bool needsPassword) noexcept;
 
     QFuture<void> submitPassword(const QString &password) noexcept;
     void close() noexcept;
     void cleanup_mupdf() noexcept;
     void cleanup_djvu() noexcept;
+    // The longest password (as UTF-8) that MuPDF can encrypt with.
+    static constexpr int MAX_PASSWORD_BYTES = 127;
+    // Both write the file, with any unsaved changes. The document should be
+    // reloaded after that.
     bool decrypt() noexcept;
     bool encrypt(const EncryptInfo &info) noexcept;
     void setPopupColor(const QColor &color) noexcept;
@@ -1156,6 +1161,8 @@ private:
 
     QString m_filepath;
     QString m_cached_password;
+    QString m_reload_password; // for the next reload only, after encrypting
+    bool m_needs_password = false;
     int m_page_count     = 0;
     int m_has_text_layer = -1; // -1 unknown, 0 no, 1 yes
     float m_dpr = 1.0f, m_dpi = 96.0f, m_zoom = 1.0f, m_rotation = 0.0f,
@@ -1286,8 +1293,14 @@ private:
     // fz_always): the cache can drop it at any time, from another thread.
     [[nodiscard]] fz_stext_page *get_or_build_stext_page(fz_context *ctx,
                                                          int pageno) noexcept;
-    [[nodiscard]] bool needsPassword() const noexcept;
+    // Whether the file asked for a password when it was read. Asking MuPDF
+    // again would try an empty password and lose the key of the document.
+    [[nodiscard]] bool needsPassword() const noexcept
+    {
+        return m_needs_password;
+    }
     [[nodiscard]] bool authenticate(const QString &password) noexcept;
+    bool saveWithEncryption(const pdf_write_options &opts) noexcept;
     void populatePDFProperties(Properties &props) noexcept;
     void populateCBZProperties(Properties &props) noexcept;
     void populateSignatureProperties(Properties &props) noexcept;

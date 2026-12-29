@@ -836,6 +836,7 @@ signals:
 private slots:
     void handle_password_required() noexcept;
     void handle_wrong_password() noexcept;
+    bool finishEncryptionChange(bool saved) noexcept;
     void handleLinkCtrlClickRequested(QPointF scenePos) noexcept;
     void handleLinkPreviewRequested(QPointF scenePos) noexcept;
     void handleLinkMiddleClickRequested(QPointF scenePos) noexcept;

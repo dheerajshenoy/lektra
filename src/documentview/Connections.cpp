@@ -1211,8 +1211,38 @@ DocumentView::EncryptDocument() noexcept
         QLineEdit::Password, QString(), &ok);
     if (!ok || password.isEmpty())
         return false;
+    if (password.toUtf8().size() > Model::MAX_PASSWORD_BYTES)
+    {
+        QMessageBox::warning(this, tr("Encrypt Document"),
+                             tr("The password is too long."));
+        return false;
+    }
     encryptInfo.user_password = password;
-    return m_model->encrypt(encryptInfo);
+    stopPendingRenders();
+    return finishEncryptionChange(m_model->encrypt(encryptInfo));
+}
+
+// The file was written with other encryption, or could not be.
+bool
+DocumentView::finishEncryptionChange(bool saved) noexcept
+{
+    if (!saved)
+    {
+        invalidateVisiblePagesCache();
+        renderPages();
+        QMessageBox::critical(this, tr("Saving failed"),
+                              tr("Could not change the encryption of the file. "
+                                 "It was left as it was."));
+        return false;
+    }
+
+    noteOwnSave();
+    (void)m_model->takeReloadAfterSave(); // reloaded in any case
+    reloadFile();
+#ifdef WITH_LUA
+    dispatchLuaEvent(DispatchType::OnFileSaved);
+#endif
+    return true;
 }
 
 bool
@@ -1235,7 +1265,10 @@ DocumentView::DecryptDocument() noexcept
                 return false;
 
             if (m_model->authenticate(password))
-                return m_model->decrypt();
+            {
+                stopPendingRenders();
+                return finishEncryptionChange(m_model->decrypt());
+            }
         }
     }
     return true;
