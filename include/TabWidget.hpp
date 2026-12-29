@@ -118,6 +118,7 @@ signals:
     void openInExplorerRequested(int index);
     void filePropertiesRequested(int index);
     void tabDataRequested(int index, TabBar::TabData *outData);
+    void tabFilesRequested(int index, QStringList *outFiles);
     void tabDropReceived(const TabBar::TabData &data);
     void tabDetached(int index, const QPoint &globalPos);
     void tabDetachedToNewWindow(int index, const TabBar::TabData &data);

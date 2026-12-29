@@ -12,6 +12,7 @@
 #include <QSet>
 #include <QStyle>
 #include <QElapsedTimer>
+#include <QStringList>
 #include <QStyleOptionTab>
 #include <QTabBar>
 #include <QTimer>
@@ -114,12 +115,15 @@ public:
 
 signals:
     void tabDataRequested(int index, TabData *outData);
+    // The files that a tab shows, for its tooltip; none for no tooltip
+    void tabFilesRequested(int index, QStringList *outFiles);
     void tabDropReceived(const TabData &data);
     void tabDetached(int index, const QPoint &globalPos);
     void tabDetachedToNewWindow(int index, const TabData &data);
     void contextMenuRequested(int index, const QPoint &globalPos);
 
 protected:
+    bool event(QEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
@@ -142,6 +146,9 @@ private:
     // Where the title of tab `index` goes (without the tab's icon and buttons).
     QRect tabTextRect(int index) const noexcept;
     void updateHoveredTab(const QPoint &pos) noexcept;
+    // Shows the path and the size of the files of the tab at `pos`. Returns
+    // false if there is no such tab or it has no files.
+    bool showFileToolTip(const QPoint &pos, const QPoint &globalPos) noexcept;
     void paintTabsWithScrollingText(int scrolling) noexcept;
     // Re-applies m_close_button_mode's per-tab button placement. A no-op
     // unless mode == Current — All/Hidden are handled entirely by Qt's own
@@ -156,6 +163,10 @@ private:
     QHash<int, QString> m_custom_titles; // keyed by the tab id (tabData)
     QSet<int> m_selected_tabs;
     int m_selection_anchor = -1;
+
+    // The files in the tooltip that is shown, and the text it has now
+    QStringList m_tooltip_files;
+    QString m_tooltip_text;
 
     bool m_scroll_text_on_hover = false;
     int m_min_tab_width         = 0;

@@ -26,6 +26,7 @@
 - Very large images now stay sharp at any zoom and no longer lag or run out of memory: only the visible part is rendered
 - SVGs stay sharp when zooming in and when printed: they are drawn again for each zoom, in the background
 - List the files attached to a PDF and save one or all of them: `picker_attachments`, or File > Attachments
+- Hovering over a tab shows the path and size of its file, or of each file if it is split
 - Tabs in the background can free their memory after a while: set `tabs.sleep_after` (seconds, 0 for never, the default). The document stays open and the pages are drawn again when you come back
 
 ### Bug Fixes

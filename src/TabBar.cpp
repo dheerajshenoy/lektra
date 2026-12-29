@@ -3,9 +3,16 @@
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
+#include <QFileInfo>
+#include <QFutureWatcher>
+#include <QHelpEvent>
+#include <QLocale>
+#include <QPromise>
 #include <QStylePainter>
+#include <QToolTip>
 #include <algorithm>
 #include <cmath>
+#include <thread>
 
 TabBar::TabBar(QWidget *parent) : QTabBar(parent)
 {
@@ -393,6 +400,90 @@ TabBar::updateHoveredTab(const QPoint &pos) noexcept
         update(tabRect(before)); // back to the normal, shortened title
     if (tab >= 0)
         update(tabRect(tab));
+}
+
+bool
+TabBar::event(QEvent *event)
+{
+    if (event->type() == QEvent::ToolTip)
+    {
+        const auto *help = static_cast<QHelpEvent *>(event);
+        if (showFileToolTip(help->pos(), help->globalPos()))
+            return true;
+    }
+    return QTabBar::event(event);
+}
+
+// `sizes` has the size of each file, -1 for one that is not there. It is empty
+// while they are not known yet.
+static QString
+fileToolTipText(const QStringList &files, const QList<qint64> &sizes)
+{
+    QStringList entries;
+    for (int i = 0; i < files.size(); ++i)
+    {
+        QString entry = files[i].toHtmlEscaped();
+        if (i < sizes.size())
+            entry += u'\n'
+                     + (sizes[i] < 0 ? TabBar::tr("File not found")
+                                     : QLocale().formattedDataSize(sizes[i]))
+                           .toHtmlEscaped();
+        entries.append(entry);
+    }
+    // Always rich text, or Qt would guess it from the name of the file
+    return QStringLiteral("<div style=\"white-space: pre\">%1</div>")
+        .arg(entries.join(QStringLiteral("\n\n")));
+}
+
+bool
+TabBar::showFileToolTip(const QPoint &pos, const QPoint &globalPos) noexcept
+{
+    const int index = tabAt(pos);
+    if (index < 0)
+        return false;
+
+    QStringList files;
+    emit tabFilesRequested(index, &files);
+    if (files.isEmpty())
+        return false;
+
+    const QRect rect = tabRect(index);
+    m_tooltip_files  = files;
+    m_tooltip_text   = fileToolTipText(files, {});
+    QToolTip::showText(globalPos, m_tooltip_text, this, rect);
+
+    // Looking the files up can take very long on a network mount that is gone.
+    // A thread of its own, as the threads of a pool would be used up by that,
+    // and are waited for when quitting.
+    using Sizes   = QList<qint64>;
+    auto *watcher = new QFutureWatcher<Sizes>(this);
+    connect(watcher, &QFutureWatcher<Sizes>::finished, this,
+            [this, watcher, files, globalPos, rect]()
+    {
+        watcher->deleteLater();
+        // Only if the tooltip is still there, and not that of another tab
+        if (files != m_tooltip_files || !QToolTip::isVisible()
+            || QToolTip::text() != m_tooltip_text)
+            return;
+        m_tooltip_text = fileToolTipText(files, watcher->result());
+        QToolTip::showText(globalPos, m_tooltip_text, this, rect);
+    });
+
+    QPromise<Sizes> promise;
+    watcher->setFuture(promise.future());
+    std::thread([files, promise = std::move(promise)]() mutable
+    {
+        promise.start();
+        Sizes sizes;
+        for (const QString &file : files)
+        {
+            const QFileInfo info(file);
+            sizes.append(info.exists() ? info.size() : -1);
+        }
+        promise.addResult(std::move(sizes));
+        promise.finish();
+    }).detach();
+    return true;
 }
 
 void

@@ -302,6 +302,36 @@ Lektra::handleTabDataRequested(int index, TabBar::TabData *outData) noexcept
 }
 
 void
+Lektra::handleTabFilesRequested(int index, QStringList *outFiles) noexcept
+{
+    if (!validTabIndex(index))
+        return;
+
+    // Not looked up on the disk here, see TabBar::showFileToolTip()
+    const auto add = [outFiles](const QString &file)
+    {
+        if (file.isEmpty())
+            return;
+        const QString path
+            = QDir::cleanPath(QFileInfo(file).absoluteFilePath());
+        if (!outFiles->contains(path))
+            outFiles->append(path);
+    };
+
+    if (const DocumentContainer *container = m_tab_widget->container(index))
+    {
+        for (const DocumentView *view : container->getAllViews())
+            add(view->filePath());
+        return;
+    }
+
+    // A tab that is not loaded yet (tabs.lazy_load)
+    const QWidget *widget = m_tab_widget->widget(index);
+    if (widget && widget->property("tabRole").toString() == "lazy")
+        add(widget->property("filePath").toString());
+}
+
+void
 Lektra::handleTabDropReceived(const TabBar::TabData &data) noexcept
 {
     if (data.filePath.isEmpty())

@@ -547,6 +547,7 @@ private:
     // screen reports when none is configured (or 0).
     [[nodiscard]] float effectiveDpr(QScreen *screen) const noexcept;
     void handleTabDataRequested(int index, TabBar::TabData *outData) noexcept;
+    void handleTabFilesRequested(int index, QStringList *outFiles) noexcept;
     void handleTabCloseRequested(int index) noexcept;
     void handleTabDropReceived(const TabBar::TabData &data) noexcept;
     void handleTabDetached(int index, const QPoint &globalPos) noexcept;

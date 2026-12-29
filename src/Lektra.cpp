@@ -307,6 +307,8 @@ Lektra::initConnections() noexcept
     // Tab drag and drop connections for cross-window tab transfer
     connect(m_tab_widget, &TabWidget::tabDataRequested, this,
             &Lektra::handleTabDataRequested);
+    connect(m_tab_widget, &TabWidget::tabFilesRequested, this,
+            &Lektra::handleTabFilesRequested);
     connect(m_tab_widget, &TabWidget::tabDropReceived, this,
             &Lektra::handleTabDropReceived);
     connect(m_tab_widget, &TabWidget::tabDetached, this,

@@ -27,6 +27,8 @@ TabWidget::TabWidget(QWidget *parent) : QWidget(parent)
     // Forward signals from the draggable tab bar
     connect(m_tab_bar, &TabBar::tabDataRequested, this,
             &TabWidget::tabDataRequested);
+    connect(m_tab_bar, &TabBar::tabFilesRequested, this,
+            &TabWidget::tabFilesRequested);
     connect(m_tab_bar, &TabBar::tabDropReceived, this,
             &TabWidget::tabDropReceived);
     connect(m_tab_bar, &TabBar::tabDetached, this, &TabWidget::tabDetached);
