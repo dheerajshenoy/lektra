@@ -614,6 +614,7 @@ Lektra::initMenubar() noexcept
     addCmd(tabsMenu, tr("First Tab"), "tab_first");
     addCmd(tabsMenu, tr("Last Tab"), "tab_last");
     addCmd(tabsMenu, tr("Go to Tab…"), "tab_goto");
+    addCmd(tabsMenu, tr("List Tabs…"), "picker_tabs");
     tabsMenu->addSeparator();
     addCmd(tabsMenu, tr("Move Tab Left"), "tab_move_left");
     addCmd(tabsMenu, tr("Move Tab Right"), "tab_move_right");

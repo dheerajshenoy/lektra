@@ -927,6 +927,7 @@ Lektra::initDefaultKeybinds() noexcept
         {"rotate_anticlock", "<"},
         {"flip_horizontal", "|"},
         {"flip_vertical", "_"},
+        {"picker_tabs", "Shift+T"},
         {"tab_1", "Alt+1"},
         {"tab_2", "Alt+2"},
         {"tab_3", "Alt+3"},

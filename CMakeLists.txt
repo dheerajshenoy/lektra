@@ -541,6 +541,7 @@ qt_add_executable(${PROJECT_NAME}
     src/BookmarkManager.cpp
     src/picker/BookmarkPicker.cpp
     src/picker/AttachmentPicker.cpp
+    src/picker/TabsPicker.cpp
 
     ${LEKTRA_CORE_HEADERS}
     ${LEKTRA_ANNOTATION_HEADERS}

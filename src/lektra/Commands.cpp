@@ -1110,6 +1110,10 @@ Lektra::initCommands() noexcept
         "picker_attachments", tr("List and save the files attached to a PDF"),
         [this](const QStringList &) { Show_attachment_picker(); });
 
+    m_command_manager->reg("picker_tabs",
+                           tr("List the open tabs and switch to one"),
+                           [this](const QStringList &) { Show_tabs_picker(); });
+
     // Search
     m_command_manager->reg("search", tr("Search document"),
                            [this](const QStringList &args) { Search(args); });

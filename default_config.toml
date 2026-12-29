@@ -599,6 +599,8 @@ tab_6 = "Alt+6"
 tab_7 = "Alt+7"
 tab_8 = "Alt+8"
 tab_9 = "Alt+9"
+# List the open tabs and switch to one
+picker_tabs = "Shift+T"
 
 # Splits — Vim-style Ctrl+W chords
 split_horizontal  = "Ctrl+W,s"

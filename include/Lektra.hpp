@@ -28,6 +28,7 @@
 #include "StartupWidget.hpp"
 #include "Statusbar.hpp"
 #include "TabWidget.hpp"
+#include "TabsPicker.hpp"
 #include "argparse.hpp"
 
 #include <QTimer>
@@ -385,6 +386,7 @@ public:
     void Reshow_jump_marker() noexcept;
     void Show_recent_files_picker() noexcept;
     void Show_file_picker() noexcept;
+    void Show_tabs_picker() noexcept;
     void Copy_page_image() noexcept;
     // export_pages [path] [pages] [dpi] [split]: without arguments asks which
     // pages, the format and where to save them.
@@ -803,6 +805,7 @@ private:
     RecentFilesPicker *m_recent_file_picker          = nullptr;
     FilePicker *m_file_picker                        = nullptr;
     BookmarkPicker *m_bookmark_picker                = nullptr;
+    TabsPicker *m_tabs_picker                        = nullptr;
     AttachmentPicker *m_attachment_picker            = nullptr;
     QPointer<DocumentView> m_attachment_view; // whose files are listed
 

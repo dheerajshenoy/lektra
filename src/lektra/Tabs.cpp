@@ -965,6 +965,55 @@ Lektra::Tab_goto(int index) noexcept
         m_message_bar->showMessage(tr("Invalid Tab Number"));
 }
 
+// Lists the tabs of this window, to switch to one of them.
+void
+Lektra::Show_tabs_picker() noexcept
+{
+    if (m_tab_widget->count() == 0)
+    {
+        m_message_bar->showMessage(tr("No tabs are open"));
+        return;
+    }
+
+    if (!m_tabs_picker)
+    {
+        m_tabs_picker = new TabsPicker(m_config.picker, this);
+        m_tabs_picker->setKeybindings(m_picker_keybinds);
+        connect(m_tabs_picker, &TabsPicker::tabRequested, this,
+                [this](QWidget *page)
+        {
+            const int index = m_tab_widget->indexOf(page);
+            if (index < 0)
+                return;
+            m_tab_widget->setCurrentIndex(index);
+            // Else the picker gives the focus back to what had it before,
+            // which may be the tab bar. A view is disabled while its file
+            // loads and cannot take it, but the page around it can. (`page`
+            // was replaced if the tab is loaded only now.)
+            if (m_doc && m_doc->isEnabled())
+                m_doc->setFocus();
+            else if (QWidget *current = m_tab_widget->widget(index))
+                current->setFocus();
+        });
+    }
+
+    QList<TabsPicker::Tab> tabs;
+    tabs.reserve(m_tab_widget->count());
+    for (int i = 0; i < m_tab_widget->count(); ++i)
+    {
+        TabsPicker::Tab tab;
+        tab.page    = m_tab_widget->widget(i);
+        tab.title   = m_tab_widget->tabText(i);
+        tab.renamed = m_tab_widget->tabBar()->hasCustomTitle(i);
+        handleTabFilesRequested(i, &tab.files);
+        tabs.append(std::move(tab));
+    }
+
+    m_tabs_picker->setTabs(std::move(tabs));
+    m_tabs_picker->launch();
+    m_tabs_picker->selectTab(m_tab_widget->currentIndex());
+}
+
 void
 Lektra::Tab_close(int tabno) noexcept
 {
