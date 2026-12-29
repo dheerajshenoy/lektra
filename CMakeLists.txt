@@ -488,6 +488,7 @@ qt_add_executable(${PROJECT_NAME}
     src/model/Text.cpp
     src/model/Render.cpp
     src/model/Annotations.cpp
+    src/model/Attachments.cpp
     src/model/Reflow.cpp
     src/PropertiesWidget.cpp
     src/dialog/AboutDialog.cpp
@@ -538,6 +539,7 @@ qt_add_executable(${PROJECT_NAME}
     src/Bookmark.cpp
     src/BookmarkManager.cpp
     src/picker/BookmarkPicker.cpp
+    src/picker/AttachmentPicker.cpp
 
     ${LEKTRA_CORE_HEADERS}
     ${LEKTRA_ANNOTATION_HEADERS}

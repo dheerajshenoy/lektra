@@ -15,6 +15,7 @@
 #include "NoticeBar.hpp"
 #include "TabBar.hpp"
 #include "BookmarkManager.hpp"
+#include "AttachmentPicker.hpp"
 #include "BookmarkPicker.hpp"
 #include "CommandManager.hpp"
 #include "FilePicker.hpp"
@@ -172,6 +173,7 @@ public:
     void Grep(const QStringList &args = {}) noexcept;
     void Show_command_picker() noexcept;
     void Show_bookmark_picker() noexcept;
+    void Show_attachment_picker() noexcept;
     void ToggleCommentMarkers() noexcept;
     void ToggleMinimap() noexcept;
     void ToggleNoneMode() noexcept;
@@ -396,6 +398,9 @@ public:
     void addBookmark(const Bookmark &bookmark) noexcept;
     void RemoveBookmark() noexcept;
     void ensureBookmarkPicker() noexcept;
+    void saveAttachment(const Model::EmbeddedFile &file) noexcept;
+    void saveAllAttachments(
+        const std::vector<Model::EmbeddedFile> &files) noexcept;
     // Write the current bookmark set to a JSON file. Empty path opens a
     // save-file dialog. Format matches the on-disk bookmarks.json layout so
     // exports can be moved to another machine and dropped into place.
@@ -660,6 +665,7 @@ private:
     QAction *m_actionInvertColor                = nullptr;
     QAction *m_actionHighContrast               = nullptr;
     QAction *m_actionFileProperties             = nullptr;
+    QAction *m_actionAttachments                = nullptr;
     QAction *m_actionOpenContainingFolder       = nullptr;
     QAction *m_actionSaveFile                   = nullptr;
     QAction *m_actionSaveAsFile                 = nullptr;
@@ -794,6 +800,8 @@ private:
     RecentFilesPicker *m_recent_file_picker          = nullptr;
     FilePicker *m_file_picker                        = nullptr;
     BookmarkPicker *m_bookmark_picker                = nullptr;
+    AttachmentPicker *m_attachment_picker            = nullptr;
+    QPointer<DocumentView> m_attachment_view; // whose files are listed
 
     BookmarkManager m_bookmark_manager;
 

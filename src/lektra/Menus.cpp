@@ -74,6 +74,9 @@ Lektra::initMenubar() noexcept
             .arg(m_config.keybinds["file_properties"].join(", ")),
         this, &Lektra::FileProperties);
 
+    m_actionAttachments = addCmd(fileMenu, tr("Attachments"),
+                                 "picker_attachments");
+
     m_actionOpenContainingFolder = fileMenu->addAction(
         tr("Open Containing Folder\t%1")
             .arg(m_config.keybinds["open_containing_folder"].join(", ")),
@@ -679,6 +682,8 @@ Lektra::initMenubar() noexcept
     actionOpenHSplit->setIcon(th("document-open", QStyle::SP_DialogOpenButton));
     m_actionFileProperties->setIcon(
         th("document-properties", QStyle::SP_FileDialogInfoView));
+    m_actionAttachments->setIcon(
+        th("mail-attachment", QStyle::SP_FileLinkIcon));
     m_actionOpenContainingFolder->setIcon(
         th("folder-open", QStyle::SP_DirOpenIcon));
     m_recentFilesMenu->setIcon(
@@ -944,6 +949,7 @@ Lektra::updateUiEnabledState() noexcept
     m_actionTextSquiggly->setEnabled(isPDF);
     m_actionTextStrikeOut->setEnabled(isPDF);
     m_actionFileProperties->setEnabled(hasFile);
+    m_actionAttachments->setEnabled(isPDF);
 
     // Undo/Redo reset
     if (!hasFile)

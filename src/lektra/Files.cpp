@@ -33,6 +33,7 @@
 #include <QStyleHints>
 #include <QWheelEvent>
 #include <QWindow>
+#include <algorithm>
 #include <variant>
 
 // "Do what I mean": reuse an empty or split pane, otherwise open a new tab.
@@ -601,6 +602,165 @@ Lektra::FileProperties() noexcept
         return;
 
     m_doc->FileProperties();
+}
+
+void
+Lektra::Show_attachment_picker() noexcept
+{
+    if (!m_doc || !m_doc->model())
+        return;
+
+    std::vector<Model::EmbeddedFile> files = m_doc->model()->embeddedFiles();
+    if (files.empty())
+    {
+        m_message_bar->showMessage(tr("This document has no attachments"));
+        return;
+    }
+
+    if (!m_attachment_picker)
+    {
+        m_attachment_picker = new AttachmentPicker(m_config.picker, this);
+        m_attachment_picker->setKeybindings(m_picker_keybinds);
+        // Queued, so that the picker is closed before the dialog opens
+        connect(m_attachment_picker, &AttachmentPicker::saveRequested, this,
+                &Lektra::saveAttachment, Qt::QueuedConnection);
+        connect(m_attachment_picker, &AttachmentPicker::saveAllRequested, this,
+                &Lektra::saveAllAttachments, Qt::QueuedConnection);
+    }
+
+    m_attachment_view = m_doc;
+    m_attachment_picker->setFiles(std::move(files));
+    m_attachment_picker->launch();
+}
+
+void
+Lektra::saveAttachment(const Model::EmbeddedFile &file) noexcept
+{
+    if (!m_attachment_view)
+        return;
+
+    const QDir folder
+        = QFileInfo(m_attachment_view->filePath()).absoluteDir();
+    // The dialog asks before an existing file is replaced
+    const QString path = QFileDialog::getSaveFileName(
+        this, tr("Save Attachment"), folder.filePath(file.name));
+    if (path.isEmpty() || !m_attachment_view) // closed in the meantime
+        return;
+
+    // The document may have been reloaded while the dialog was open
+    Model *model       = m_attachment_view->model();
+    const auto current = model->embeddedFiles();
+    auto result        = Model::EmbeddedFileResult::Failed;
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    if (std::find(current.begin(), current.end(), file) != current.end())
+        result = model->saveEmbeddedFile(file, path);
+    QGuiApplication::restoreOverrideCursor();
+
+    switch (result)
+    {
+        case Model::EmbeddedFileResult::Saved:
+            m_message_bar->showMessage(tr("Attachment saved to %1").arg(path),
+                                       4.0f);
+            break;
+        case Model::EmbeddedFileResult::Damaged:
+            QMessageBox::warning(
+                this, tr("Save Attachment"),
+                tr("The attachment was saved, but it seems to be damaged:\n%1")
+                    .arg(path));
+            break;
+        case Model::EmbeddedFileResult::Failed:
+            QMessageBox::critical(
+                this, tr("Save Attachment"),
+                tr("Could not save the attachment to:\n%1").arg(path));
+            break;
+    }
+}
+
+void
+Lektra::saveAllAttachments(
+    const std::vector<Model::EmbeddedFile> &files) noexcept
+{
+    if (!m_attachment_view)
+        return;
+
+    const QString chosen = QFileDialog::getExistingDirectory(
+        this, tr("Save All Attachments"),
+        QFileInfo(m_attachment_view->filePath()).absolutePath());
+    if (chosen.isEmpty() || !m_attachment_view)
+        return;
+
+    // The document may have been reloaded while the dialog was open
+    Model *model = m_attachment_view->model();
+    if (model->embeddedFiles() != files)
+    {
+        QMessageBox::warning(
+            this, tr("Save All Attachments"),
+            tr("The document has changed. Open the list of attachments again "
+               "to save them."));
+        return;
+    }
+
+    const QDir folder(chosen);
+    int saved = 0;
+    QStringList damaged, failed;
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    for (const Model::EmbeddedFile &file : files)
+    {
+        // Never replaces a file: "name.txt", "name (2).txt", ...
+        const QFileInfo info(file.name);
+        const QString suffix = info.suffix().isEmpty()
+                                   ? QString()
+                                   : QLatin1Char('.') + info.suffix();
+        QString path = folder.filePath(file.name);
+        for (int n = 2; QFileInfo::exists(path) || QFileInfo(path).isSymLink();
+             ++n)
+            path = folder.filePath(QStringLiteral("%1 (%2)%3")
+                                       .arg(info.completeBaseName())
+                                       .arg(n)
+                                       .arg(suffix));
+
+        switch (model->saveEmbeddedFile(file, path))
+        {
+            case Model::EmbeddedFileResult::Damaged:
+                damaged << QFileInfo(path).fileName();
+                [[fallthrough]];
+            case Model::EmbeddedFileResult::Saved:
+                ++saved;
+                break;
+            case Model::EmbeddedFileResult::Failed:
+                failed << file.name;
+                break;
+        }
+    }
+    QGuiApplication::restoreOverrideCursor();
+
+    if (failed.isEmpty() && damaged.isEmpty())
+    {
+        m_message_bar->showMessage(
+            tr("%1 attachments saved to %2").arg(saved).arg(chosen), 4.0f);
+        return;
+    }
+
+    // A PDF can have thousands of them
+    const auto list = [](const QStringList &names)
+    {
+        constexpr qsizetype MAX = 10;
+        QString text            = names.mid(0, MAX).join(QLatin1Char('\n'));
+        if (names.size() > MAX)
+            text += QStringLiteral("\n…");
+        return text;
+    };
+    QString text = tr("%1 of %2 attachments were saved to:\n%3")
+                       .arg(saved)
+                       .arg(files.size())
+                       .arg(chosen);
+    if (!failed.isEmpty())
+        text += QStringLiteral("\n\n") + tr("Could not be saved:")
+                + QLatin1Char('\n') + list(failed);
+    if (!damaged.isEmpty())
+        text += QStringLiteral("\n\n") + tr("Seem to be damaged:")
+                + QLatin1Char('\n') + list(damaged);
+    QMessageBox::warning(this, tr("Save All Attachments"), text);
 }
 
 void

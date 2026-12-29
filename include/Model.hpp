@@ -736,6 +736,31 @@ public:
         bool isHeading; // has children
     };
     const std::vector<OutlineEntry> &outlineEntries() noexcept;
+
+    // A file that is attached to a PDF.
+    struct EmbeddedFile
+    {
+        QString name; // without a path, and safe to use as a file name
+        qint64 size;  // as the PDF states it, -1 if it does not
+        int page;     // 0-based, -1 if it belongs to the whole document
+        int stream;   // number of the object with the contents
+
+        bool operator==(const EmbeddedFile &) const = default;
+    };
+    enum class EmbeddedFileResult
+    {
+        Saved,
+        Damaged, // saved, but it is not what the PDF says it should be
+        Failed,
+    };
+    // Both take m_doc_mutex. The file to save must be one of embeddedFiles()
+    // of the document as it is now: after a reload its number can belong to
+    // another object.
+    std::vector<EmbeddedFile> embeddedFiles() noexcept;
+    EmbeddedFileResult saveEmbeddedFile(const EmbeddedFile &file,
+                                        const QString &path) noexcept;
+    static QString safeFileName(const QString &name) noexcept;
+
     // Loads the embedded outline and builds the entries on a worker thread, so
     // opening the outline picker later is instant and the GUI is never held up.
     // Does nothing if they are already built or being built.

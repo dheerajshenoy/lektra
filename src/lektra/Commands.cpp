@@ -1106,6 +1106,10 @@ Lektra::initCommands() noexcept
         "picker_annot_comment_search", tr("Search annotation comments"),
         [this](const QStringList &) { Show_annot_comment_search(); });
 
+    m_command_manager->reg(
+        "picker_attachments", tr("List and save the files attached to a PDF"),
+        [this](const QStringList &) { Show_attachment_picker(); });
+
     // Search
     m_command_manager->reg("search", tr("Search document"),
                            [this](const QStringList &args) { Search(args); });
