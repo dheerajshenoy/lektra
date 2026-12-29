@@ -820,6 +820,17 @@ Model::searchHelper(int pageno, const std::vector<CachedTextChar> &text,
     return results;
 }
 
+// Adds a character without making a string of it first. The byte order mark is
+// invisible and left out, as it would keep a word from matching.
+static void
+appendRune(QString &text, uint32_t rune)
+{
+    if (rune == 0xFEFF)
+        return;
+    for (const char16_t unit : QChar::fromUcs4(rune))
+        text.append(QChar(unit));
+}
+
 std::vector<Model::SearchHit>
 Model::searchHelperRegex(int pageno, const std::vector<CachedTextChar> &text,
                          const QRegularExpression &re) noexcept
@@ -836,14 +847,8 @@ Model::searchHelperRegex(int pageno, const std::vector<CachedTextChar> &text,
 
     for (int i = 0; i < n; ++i)
     {
-        const char32_t r = text[i].rune;
-        const QString ch
-            = (r == '\n') ? QStringLiteral("\n") : QString::fromUcs4(&r, 1);
-        for (QChar qc : ch)
-        {
-            flat.append(qc);
-            strToChar.push_back(i);
-        }
+        appendRune(flat, text[i].rune);
+        strToChar.resize(static_cast<size_t>(flat.size()), i);
     }
 
     // Match and map back to quads
@@ -904,34 +909,36 @@ Model::grep(const QString &pattern, bool caseSensitive,
         return hits;
     re.optimize();
 
+    // Kept from line to line, so that their memory is used again. One thread is
+    // faster than several here: extracting text is one page at a time anyway,
+    // and matching with a shared expression in parallel is slower.
+    QString line;
+    std::vector<int> lineChars; // index in the text of each QChar of `line`
+
     const int pages = numPages();
     for (int pageno = 0; pageno < pages; ++pageno)
     {
         if (cancelled && cancelled())
             return hits;
 
-        const std::vector<CachedTextChar> text = textCharsForPage(pageno);
+        const PageChars text = textCharsForPage(pageno);
 
         // The cache puts a '\n' after every line of the page
-        QString line;
-        std::vector<int> lineChars; // index in `text` of each QChar of `line`
+        line.resize(0);
+        lineChars.clear();
         for (int i = 0; i <= static_cast<int>(text.size()); ++i)
         {
             const bool end
                 = i == static_cast<int>(text.size()) || text[i].rune == U'\n';
             if (!end)
             {
-                const char32_t r = text[i].rune;
-                for (QChar qc : QString::fromUcs4(&r, 1))
-                {
-                    line.append(qc);
-                    lineChars.push_back(i);
-                }
+                appendRune(line, text[i].rune);
+                lineChars.resize(static_cast<size_t>(line.size()), i);
                 continue;
             }
 
-            const QRegularExpressionMatch m = re.match(line);
-            if (m.hasMatch())
+            // (Gone before the line is cleared, which would copy it otherwise.)
+            if (const QRegularExpressionMatch m = re.match(line); m.hasMatch())
             {
                 // Mark the matched part, or the whole line for an empty match
                 int from     = m.capturedLength() > 0 ? m.capturedStart() : 0;
@@ -946,7 +953,7 @@ Model::grep(const QString &pattern, bool caseSensitive,
                     hits.push_back(
                         {pageno, fz_quad_from_rect(bbox), line.trimmed()});
             }
-            line.clear();
+            line.resize(0);
             lineChars.clear();
         }
     }
@@ -1021,8 +1028,10 @@ Model::getTextInArea(const int pageno, QPointF start, QPointF end) noexcept
 fz_stext_page *
 Model::get_or_build_stext_page(fz_context *ctx, int pageno) noexcept
 {
+    quint64 generation = 0;
     {
         std::lock_guard lock(m_page_cache_mutex);
+        generation = m_text_generation;
         if (m_stext_page_cache.has(pageno))
             return fz_keep_stext_page(ctx, *m_stext_page_cache.get(pageno));
     }
@@ -1066,7 +1075,8 @@ Model::get_or_build_stext_page(fz_context *ctx, int pageno) noexcept
             return fz_keep_stext_page(ctx, *m_stext_page_cache.get(pageno));
         }
         // One reference for the cache, one for the caller
-        m_stext_page_cache.put(pageno, fz_keep_stext_page(ctx, stext));
+        if (generation == m_text_generation)
+            m_stext_page_cache.put(pageno, fz_keep_stext_page(ctx, stext));
     }
     return stext;
 }
@@ -1209,20 +1219,39 @@ Model::hasTextLayer() noexcept
     return found;
 }
 
-std::vector<Model::CachedTextChar>
+void
+Model::forgetPageText(int pageno) noexcept
+{
+    ++m_text_generation;
+    m_text_cache.remove(pageno);
+    m_stext_page_cache.remove(pageno); // the text is made from this
+}
+
+void
+Model::forgetText() noexcept
+{
+    ++m_text_generation;
+    m_text_cache.clear();
+    m_stext_page_cache.clear();
+    m_has_text_layer = -1;
+}
+
+Model::PageChars
 Model::textCharsForPage(int pageno) noexcept
 {
+    quint64 generation = 0;
     {
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
-        if (const CachedTextPage *cached = m_text_cache.get(pageno))
-            return cached->chars;
+        if (const PageChars *cached = m_text_cache.get(pageno))
+            return *cached;
+        generation = m_text_generation;
     }
 
     fz_context *ctx = cloneContext();
     if (!ctx)
         return {};
 
-    CachedTextPage page;
+    PageChars result;
     bool failed          = false;
     fz_stext_page *stext = nullptr;
     fz_var(stext);
@@ -1237,7 +1266,8 @@ Model::textCharsForPage(int pageno) noexcept
 
     if (!failed && stext)
     {
-        page.chars.reserve(4096); // pre-reserve to reduce reallocations
+        std::vector<CachedTextChar> chars;
+        chars.reserve(4096); // pre-reserve to reduce reallocations
 
         for (fz_stext_block *b = stext->first_block; b; b = b->next)
         {
@@ -1247,23 +1277,24 @@ Model::textCharsForPage(int pageno) noexcept
             for (fz_stext_line *l = b->u.t.first_line; l; l = l->next)
             {
                 for (fz_stext_char *c = l->first_char; c; c = c->next)
-                    page.chars.push_back(
-                        {static_cast<uint32_t>(c->c), c->quad});
+                    chars.push_back({static_cast<uint32_t>(c->c), c->quad});
 
                 // logical line break (prevents cross-line matches)
-                page.chars.push_back({'\n', {}});
+                chars.push_back({'\n', {}});
             }
         }
 
-        // Return this copy whatever happens to the cached one: it may be
-        // evicted at any time, by other text or along with the page.
+        chars.shrink_to_fit(); // it can stay for long
+        result = PageChars(std::move(chars));
+
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
-        m_text_cache.put(pageno, page);
+        if (generation == m_text_generation)
+            m_text_cache.put(pageno, result);
     }
 
     fz_drop_stext_page(ctx, stext);
     fz_drop_context(ctx);
-    return std::move(page.chars);
+    return result;
 }
 
 std::string
@@ -1279,7 +1310,9 @@ Model::getTextInPage(const int pageno, bool formatted) noexcept
         // The lines can be stored in any order, and a selection from corner to
         // corner would leave out those before the first and after the last.
         QString text;
-        for (const CachedTextChar &c : textCharsForPage(pageno))
+        const PageChars chars = textCharsForPage(pageno);
+        for (const CachedTextChar &c :
+             static_cast<const std::vector<CachedTextChar> &>(chars))
         {
             const char32_t rune = c.rune;
             text += QString::fromUcs4(&rune, 1);

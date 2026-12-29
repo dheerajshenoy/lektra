@@ -1299,7 +1299,7 @@ private:
     // Set only while extending a selection (Shift+caret move); -1 otherwise.
     int m_caret_anchor_index              = -1;
     int m_caret_anchor_pageno             = -1;
-    std::vector<Model::CachedTextChar> m_caret_chars;
+    Model::PageChars m_caret_chars;
     QGraphicsPathItem *m_caret_item  = nullptr;
     QTimer *m_caret_blink_timer      = nullptr;
     QGraphicsEllipseItem *m_caret_locate_item = nullptr;

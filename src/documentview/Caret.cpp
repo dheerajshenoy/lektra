@@ -961,13 +961,9 @@ DocumentView::updateCaretSelection() noexcept
         return;
     }
 
-    std::vector<Model::CachedTextChar> anchorChars;
-    const std::vector<Model::CachedTextChar> *anchorSrc = &m_caret_chars;
-    if (!samePage)
-    {
-        anchorChars = m_model->textCharsForPage(m_caret_anchor_pageno);
-        anchorSrc   = &anchorChars;
-    }
+    const Model::PageChars anchorChars
+        = samePage ? m_caret_chars
+                   : m_model->textCharsForPage(m_caret_anchor_pageno);
 
     int anchorIdx = m_caret_anchor_index;
     int focusIdx  = m_caret_index;
@@ -981,7 +977,7 @@ DocumentView::updateCaretSelection() noexcept
               || (samePage && m_caret_anchor_index <= m_caret_index);
 
         int aStart, aEnd, fStart, fEnd;
-        lineRangeIn(*anchorSrc, anchorIdx, aStart, aEnd);
+        lineRangeIn(anchorChars, anchorIdx, aStart, aEnd);
         lineRangeIn(m_caret_chars, focusIdx, fStart, fEnd);
 
         anchorIdx = anchorFirst ? aStart : aEnd;
@@ -991,7 +987,7 @@ DocumentView::updateCaretSelection() noexcept
     // The selection engine takes the text between the character boundaries
     // nearest to the two points, so use the caret edges.
     QPointF anchorPos, focusPos;
-    if (!caretSelectionPoint(*anchorSrc, m_caret_anchor_pageno, anchorIdx,
+    if (!caretSelectionPoint(anchorChars, m_caret_anchor_pageno, anchorIdx,
                              anchorPos)
         || !caretSelectionPoint(m_caret_chars, m_caret_pageno, focusIdx,
                                 focusPos))

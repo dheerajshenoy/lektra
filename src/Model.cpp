@@ -70,14 +70,11 @@ Model::Model(const Config &config, QObject *parent) noexcept
     setCacheCapacity(m_config.behavior.cache_pages);
     m_page_lru_cache.setCallback([this](PageCacheEntry &entry)
     {
-        const int pageno = entry.pageno;
         if (entry.display_list)
         {
             fz_drop_display_list(m_ctx, entry.display_list);
             entry.display_list = nullptr;
         }
-
-        m_text_cache.remove(pageno);
     });
 
     setStextPageCacheCapacity(m_config.behavior.stext_page_cache_size);

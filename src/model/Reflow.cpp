@@ -437,9 +437,7 @@ Model::relayoutForViewport(float widthPts, float heightPts,
             {
                 std::lock_guard<std::recursive_mutex> lk(m_page_cache_mutex);
                 m_page_lru_cache.clear();
-                m_text_cache.clear();
-                m_has_text_layer = -1;
-                m_stext_page_cache.clear();
+                forgetText();
             }
             {
                 std::lock_guard<std::mutex> lk(m_page_dim_mutex);

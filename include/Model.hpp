@@ -1136,16 +1136,45 @@ private:
         fz_quad quad;
     };
 
-    struct CachedTextPage
+    // The characters of one page. They never change once extracted, so copies
+    // of this share them, and stay valid when the cache drops the page.
+    class PageChars
     {
-        std::vector<CachedTextChar> chars;
+    public:
+        PageChars() = default;
+        explicit PageChars(std::vector<CachedTextChar> chars)
+            : m_chars(std::make_shared<const std::vector<CachedTextChar>>(
+                  std::move(chars)))
+        {
+        }
+
+        operator const std::vector<CachedTextChar> &() const noexcept
+        {
+            static const std::vector<CachedTextChar> none;
+            return m_chars ? *m_chars : none;
+        }
+        [[nodiscard]] size_t size() const noexcept
+        {
+            return m_chars ? m_chars->size() : 0;
+        }
+        [[nodiscard]] bool empty() const noexcept
+        {
+            return size() == 0;
+        }
+        const CachedTextChar &operator[](size_t index) const noexcept
+        {
+            return (*m_chars)[index];
+        }
+
+    private:
+        std::shared_ptr<const std::vector<CachedTextChar>> m_chars;
     };
 
     // The text of one page, as handed to a search worker
     struct PageText
     {
         int pageno;
-        std::vector<CachedTextChar> chars;
+        PageChars chars;
     };
 
     // Used for hit-testing images on a page
@@ -1372,8 +1401,12 @@ private:
 
     mutable std::recursive_mutex m_page_cache_mutex;
     LRUCache<int, PageCacheEntry> m_page_lru_cache;
-    LRUCache<int, CachedTextPage> m_text_cache;
+    LRUCache<int, PageChars> m_text_cache;
     LRUCache<int, fz_stext_page *> m_stext_page_cache;
+    // Goes up when cached text is dropped because it is not right any more, so
+    // that text extracted before is not added afterwards. Guarded by
+    // m_page_cache_mutex, like the caches.
+    quint64 m_text_generation = 0;
 
     PageDimensionCache m_page_dim_cache;
     mutable std::mutex m_page_dim_mutex;
@@ -1491,8 +1524,11 @@ private:
     // the text cache, or extracted and added to it. Used for search, grep and
     // caret mode's character-level keyboard navigation. Empty if the page has
     // no text or cannot be read.
-    [[nodiscard]] std::vector<CachedTextChar>
-    textCharsForPage(int pageno) noexcept;
+    [[nodiscard]] PageChars textCharsForPage(int pageno) noexcept;
+    // Drops the text of a page whose content changed, or of all pages. Call
+    // with m_page_cache_mutex held.
+    void forgetPageText(int pageno) noexcept;
+    void forgetText() noexcept;
 
     friend class TextHighlightAnnotationCommand;
     friend class RectAnnotationCommand;

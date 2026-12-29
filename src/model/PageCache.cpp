@@ -1216,7 +1216,7 @@ Model::invalidatePageCache(int pageno) noexcept
 {
     std::lock_guard<std::recursive_mutex> cache_lock(m_page_cache_mutex);
     m_page_lru_cache.remove(pageno);
-    m_text_cache.remove(pageno);
+    forgetPageText(pageno);
     forgetUrlLinks(pageno);
 }
 
@@ -1231,9 +1231,7 @@ Model::invalidatePageCaches() noexcept
     if (m_filetype == FileType::DJVU)
         return;
 
-    m_text_cache.clear();
-    m_has_text_layer = -1;
-    m_stext_page_cache.clear();
+    forgetText();
 
     std::lock_guard<std::mutex> lk(m_page_dim_mutex);
     m_page_dim_cache.reset(m_page_count);
