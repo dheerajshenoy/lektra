@@ -114,4 +114,41 @@ apply(const fz_pixmap *pix, const unsigned char lut[3][256]) noexcept
         }
     }
 }
+
+// Build a 256-entry lookup table for the high-contrast tone stretch.
+// Pixels ≤ black become 0, pixels ≥ white become 255, midtones linearly
+// stretched. Applied to every sample-byte (each colour channel is treated
+// the same way) — for scanned / grayish pages this cleans up the paper
+// background and sharpens text; on already-black-on-white PDFs it is a
+// near no-op. Caller checks the identity case (black=0, white=255) and
+// skips the whole thing.
+inline void
+buildHighContrastLUT(unsigned char lut[256], int black, int white) noexcept
+{
+    if (black < 0)
+        black = 0;
+    if (white > 255)
+        white = 255;
+    if (white <= black)
+    {
+        // Degenerate config — fall back to a hard threshold at the midpoint
+        // between the two bounds so the setting is not silently a no-op.
+        const int cut = (black + white) / 2;
+        for (int i = 0; i < 256; ++i)
+            lut[i] = (i <= cut) ? 0 : 255;
+        return;
+    }
+    const int span = white - black;
+    for (int i = 0; i < 256; ++i)
+    {
+        int v;
+        if (i <= black)
+            v = 0;
+        else if (i >= white)
+            v = 255;
+        else
+            v = ((i - black) * 255 + span / 2) / span;
+        lut[i] = static_cast<unsigned char>(v);
+    }
+}
 } // namespace pixmap_post

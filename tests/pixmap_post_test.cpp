@@ -15,35 +15,6 @@
 #include <random>
 #include <vector>
 
-static void
-highContrastLut(unsigned char lut[256], int black, int white)
-{
-    // The same table the renderer builds (see buildHighContrastLUT).
-    if (black < 0)
-        black = 0;
-    if (white > 255)
-        white = 255;
-    if (white <= black)
-    {
-        const int cut = (black + white) / 2;
-        for (int i = 0; i < 256; ++i)
-            lut[i] = (i <= cut) ? 0 : 255;
-        return;
-    }
-    const int span = white - black;
-    for (int i = 0; i < 256; ++i)
-    {
-        int v;
-        if (i <= black)
-            v = 0;
-        else if (i >= white)
-            v = 255;
-        else
-            v = ((i - black) * 255 + span / 2) / span;
-        lut[i] = static_cast<unsigned char>(v);
-    }
-}
-
 int
 main()
 {
@@ -88,7 +59,8 @@ main()
                                 std::memcpy(b->samples, a->samples, bytes);
 
                                 unsigned char hc[256];
-                                highContrastLut(hc, hcp[0], hcp[1]);
+                                pixmap_post::buildHighContrastLUT(
+                                    hc, hcp[0], hcp[1]);
 
                                 // reference: MuPDF's passes one by one
                                 if (tint)

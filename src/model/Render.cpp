@@ -3,6 +3,7 @@
 #include "Config.hpp"
 #include "ImageAnimation.hpp"
 #include "Model.hpp"
+#include "PageTransform.hpp"
 #include "PixmapPost.hpp"
 #include "RenderTrace.hpp"
 #include "utils.hpp"
@@ -65,61 +66,6 @@ needsTint(int fg, int bg) noexcept
     if (fg == 0 && bg == 0)
         return false;
     return !(fg == 0x000000 && bg == 0xFFFFFF);
-}
-
-// Same but starting from fz_transform_page (render path sites).
-static fz_matrix
-buildRenderTransform(fz_rect bounds, float zoom, float rotation, bool flip_h,
-                     bool flip_v) noexcept
-{
-    fz_matrix m = fz_transform_page(bounds, zoom, rotation);
-    if (flip_h || flip_v)
-    {
-        if (flip_h)
-            m = fz_concat(m, fz_scale(-1.0f, 1.0f));
-        if (flip_v)
-            m = fz_concat(m, fz_scale(1.0f, -1.0f));
-        const fz_rect dev_bounds = fz_transform_rect(bounds, m);
-        m = fz_concat(m, fz_translate(-dev_bounds.x0, -dev_bounds.y0));
-    }
-    return m;
-}
-
-// Build a 256-entry lookup table for the high-contrast tone stretch.
-// Pixels ≤ black become 0, pixels ≥ white become 255, midtones linearly
-// stretched. Applied to every sample-byte (each colour channel is treated
-// the same way) — for scanned / grayish pages this cleans up the paper
-// background and sharpens text; on already-black-on-white PDFs it is a
-// near no-op. Caller checks the identity case (black=0, white=255) and
-// skips the whole thing.
-static void
-buildHighContrastLUT(unsigned char lut[256], int black, int white) noexcept
-{
-    if (black < 0)
-        black = 0;
-    if (white > 255)
-        white = 255;
-    if (white <= black)
-    {
-        // Degenerate config — fall back to a hard threshold at the midpoint
-        // between the two bounds so the setting is not silently a no-op.
-        const int cut = (black + white) / 2;
-        for (int i = 0; i < 256; ++i)
-            lut[i] = (i <= cut) ? 0 : 255;
-        return;
-    }
-    const int span = white - black;
-    for (int i = 0; i < 256; ++i)
-    {
-        int v;
-        if (i <= black)
-            v = 0;
-        else if (i >= white)
-            v = 255;
-        else
-            v = ((i - black) * 255 + span / 2) / span;
-        lut[i] = static_cast<unsigned char>(v);
-    }
 }
 
 // Apply the high-contrast tone stretch to a raw sample buffer. Works for
@@ -1021,7 +967,7 @@ Model::renderPageWithExtrasAsync(
         {
             unsigned char hc[256];
             if (high_contrast_active)
-                buildHighContrastLUT(
+                pixmap_post::buildHighContrastLUT(
                     hc, m_config.behavior.high_contrast.black_point,
                     m_config.behavior.high_contrast.white_point);
 
@@ -1925,7 +1871,7 @@ Model::imageAt(int pageno, QPointF logicalPt) noexcept
                 if (m_config.behavior.high_contrast.enabled)
                 {
                     unsigned char lut[256];
-                    buildHighContrastLUT(
+                    pixmap_post::buildHighContrastLUT(
                         lut, m_config.behavior.high_contrast.black_point,
                         m_config.behavior.high_contrast.white_point);
                     const size_t nbytes

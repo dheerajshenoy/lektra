@@ -1,8 +1,10 @@
 #include "BrowseLinkItem.hpp"
 #include "Commands/TextHighlightAnnotationCommand.hpp"
 #include "Config.hpp"
-#include "DynLib.hpp"
+#include "DjVuLib.hpp"
 #include "Model.hpp"
+#include "PageTransform.hpp"
+#include "PixmapPost.hpp"
 #include "utils.hpp"
 
 #include <QFile>
@@ -10,7 +12,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLibrary>
 #include <QMovie>
 #include <QPainter>
 #include <QSvgRenderer>
@@ -51,84 +52,14 @@
     #include <archive_entry.h>
 #endif
 
-// Build scale→rotate→[flip]→translate-to-origin matrix (manual pattern sites).
-static fz_matrix
-buildPageToDevMatrix(fz_rect bounds, float scale, float rotation, bool flip_h,
-                     bool flip_v) noexcept
-{
-    fz_matrix m = fz_scale(scale, scale);
-    m           = fz_pre_rotate(m, rotation);
-    if (flip_h)
-        m = fz_concat(m, fz_scale(-1.0f, 1.0f));
-    if (flip_v)
-        m = fz_concat(m, fz_scale(1.0f, -1.0f));
-    const fz_rect dev_bounds = fz_transform_rect(bounds, m);
-    return fz_concat(m, fz_translate(-dev_bounds.x0, -dev_bounds.y0));
-}
-
-// Same but starting from fz_transform_page (render path sites).
-static fz_matrix
-buildRenderTransform(fz_rect bounds, float zoom, float rotation, bool flip_h,
-                     bool flip_v) noexcept
-{
-    fz_matrix m = fz_transform_page(bounds, zoom, rotation);
-    if (flip_h || flip_v)
-    {
-        if (flip_h)
-            m = fz_concat(m, fz_scale(-1.0f, 1.0f));
-        if (flip_v)
-            m = fz_concat(m, fz_scale(1.0f, -1.0f));
-        const fz_rect dev_bounds = fz_transform_rect(bounds, m);
-        m = fz_concat(m, fz_translate(-dev_bounds.x0, -dev_bounds.y0));
-    }
-    return m;
-}
-
-// Build a 256-entry lookup table for the high-contrast tone stretch.
-// Pixels ≤ black become 0, pixels ≥ white become 255, midtones linearly
-// stretched. Applied to every sample-byte (each colour channel is treated
-// the same way) — for scanned / grayish pages this cleans up the paper
-// background and sharpens text; on already-black-on-white PDFs it is a
-// near no-op. Caller checks the identity case (black=0, white=255) and
-// skips the whole thing.
-static void
-buildHighContrastLUT(unsigned char lut[256], int black, int white) noexcept
-{
-    if (black < 0)
-        black = 0;
-    if (white > 255)
-        white = 255;
-    if (white <= black)
-    {
-        // Degenerate config — fall back to a hard threshold at the midpoint
-        // between the two bounds so the setting is not silently a no-op.
-        const int cut = (black + white) / 2;
-        for (int i = 0; i < 256; ++i)
-            lut[i] = (i <= cut) ? 0 : 255;
-        return;
-    }
-    const int span = white - black;
-    for (int i = 0; i < 256; ++i)
-    {
-        int v;
-        if (i <= black)
-            v = 0;
-        else if (i >= white)
-            v = 255;
-        else
-            v = ((i - black) * 255 + span / 2) / span;
-        lut[i] = static_cast<unsigned char>(v);
-    }
-}
-
-// Same helper for the DjVu / QImage render path.
+// The high-contrast tone stretch for the DjVu / QImage render path.
 static void
 applyHighContrastQImage(QImage &img, int black, int white) noexcept
 {
     if (black == 0 && white == 255)
         return;
     unsigned char lut[256];
-    buildHighContrastLUT(lut, black, white);
+    pixmap_post::buildHighContrastLUT(lut, black, white);
     const int h = img.height();
     const int w = img.width();
     for (int y = 0; y < h; ++y)
@@ -177,225 +108,6 @@ tintQImageRGB(QImage &img, uint32_t fg_rgb, uint32_t bg_rgb) noexcept
 }
 namespace
 {
-
-// ---- DjVu dynamic-loader support ----------------------------------------
-// Minimal type definitions matching libdjvulibre ABI (stable since 3.5.x)
-
-// miniexp_t is struct miniexp_s* in libdjvulibre; use void* for opaque handle
-using djvu_miniexp_t = void *;
-static const djvu_miniexp_t DJVU_MINIEXP_DUMMY
-    = reinterpret_cast<void *>(static_cast<uintptr_t>(2));
-static constexpr int DJVU_MSG_ERROR     = 0; // DDJVU_ERROR
-static constexpr int DJVU_ROTATE_0      = 0;
-static constexpr int DJVU_ROTATE_90     = 1;
-static constexpr int DJVU_ROTATE_180    = 2;
-static constexpr int DJVU_ROTATE_270    = 3;
-static constexpr int DJVU_FMT_RGBMASK32 = 3; // DDJVU_FORMAT_RGBMASK32
-static constexpr int DJVU_RENDER_COLOR  = 0;
-// ddjvu_status_t: NOTSTARTED=0, STARTED=1, OK=2, FAILED=3, STOPPED=4.
-// Anything >= OK means the job has terminated; only OK is success.
-static constexpr int DJVU_JOB_OK        = 2;
-
-struct DjVuPageInfo
-{
-    int width, height, dpi, rotation, version;
-};
-struct DjVuRect
-{
-    int x, y;
-    unsigned w, h;
-};
-
-// Memory layout matches libdjvulibre ddjvu_message_s union
-struct DjVuMsgAny
-{
-    int tag;
-    void *ctx, *doc, *page, *job;
-};
-struct DjVuMsgErr
-{
-    DjVuMsgAny any;
-    const char *message;
-    int lineno;
-    const char *file, *func;
-};
-union DjVuMsg
-{
-    DjVuMsgAny m_any;
-    DjVuMsgErr m_error;
-};
-
-using PFN_djvu_ctx_create   = void *(*)(const char *);
-using PFN_djvu_ctx_release  = void (*)(void *);
-using PFN_djvu_doc_create   = void *(*)(void *, const char *, int);
-using PFN_djvu_job_release  = void (*)(void *);
-using PFN_djvu_doc_job      = void *(*)(void *);
-using PFN_djvu_doc_pagenum  = int (*)(void *);
-using PFN_djvu_doc_pageinfo = int (*)(void *, int, DjVuPageInfo *);
-using PFN_djvu_doc_anno     = djvu_miniexp_t (*)(void *, int);
-using PFN_djvu_anno_keys    = djvu_miniexp_t *(*)(djvu_miniexp_t);
-using PFN_djvu_anno_meta    = const char *(*)(djvu_miniexp_t, djvu_miniexp_t);
-using PFN_djvu_anno_xmp     = const char *(*)(djvu_miniexp_t);
-using PFN_djvu_mexp_release = void (*)(void *, djvu_miniexp_t);
-using PFN_djvu_msg_wait     = DjVuMsg *(*)(void *);
-using PFN_djvu_msg_peek     = const DjVuMsg *(*)(void *);
-using PFN_djvu_msg_pop      = void (*)(void *);
-using PFN_djvu_page_create  = void *(*)(void *, int);
-using PFN_djvu_job_status   = int (*)(void *);
-using PFN_djvu_page_job     = void *(*)(void *);
-using PFN_djvu_page_setrot  = void (*)(void *, int);
-using PFN_djvu_page_dpi     = int (*)(void *);
-using PFN_djvu_page_width   = int (*)(void *);
-using PFN_djvu_page_height  = int (*)(void *);
-using PFN_djvu_page_render
-    = int (*)(void *, int, const DjVuRect *, const DjVuRect *, void *,
-              unsigned long, char *);
-using PFN_djvu_fmt_create   = void *(*)(int, int, unsigned int *);
-using PFN_djvu_fmt_roworder = void (*)(void *, int);
-using PFN_djvu_fmt_release  = void (*)(void *);
-using PFN_mexp_symbol       = djvu_miniexp_t (*)(const char *);
-using PFN_mexp_to_name      = const char *(*)(djvu_miniexp_t);
-using PFN_djvu_doc_text     = djvu_miniexp_t (*)(void *, int, const char *);
-using PFN_djvu_doc_pageinfo_full
-    = int (*)(void *, int, DjVuPageInfo *, unsigned int);
-using PFN_mexp_stringp      = int (*)(djvu_miniexp_t);
-using PFN_mexp_to_str       = const char *(*)(djvu_miniexp_t);
-using PFN_djvu_version      = const char *(*)();
-
-struct DjVuLib
-{
-    PFN_djvu_ctx_create ctx_create     = nullptr;
-    PFN_djvu_ctx_release ctx_release   = nullptr;
-    PFN_djvu_doc_create doc_create     = nullptr;
-    // True if doc_create points at ddjvu_document_create_by_filename_utf8
-    // (available since libdjvulibre 3.5.24). Otherwise the plain
-    // ddjvu_document_create_by_filename is loaded, which takes a path in
-    // the OS locale encoding — ANSI on Windows, UTF-8 on modern Linux.
-    bool doc_create_is_utf8            = false;
-    PFN_djvu_job_release job_release   = nullptr;
-    PFN_djvu_doc_job doc_job           = nullptr;
-    PFN_djvu_doc_pagenum doc_pagenum   = nullptr;
-    PFN_djvu_doc_pageinfo doc_pageinfo = nullptr;
-    PFN_djvu_doc_anno doc_anno         = nullptr;
-    PFN_djvu_anno_keys anno_keys       = nullptr;
-    PFN_djvu_anno_meta anno_meta       = nullptr;
-    PFN_djvu_anno_xmp anno_xmp         = nullptr;
-    PFN_djvu_mexp_release mexp_release = nullptr;
-    PFN_djvu_msg_wait msg_wait         = nullptr;
-    PFN_djvu_msg_peek msg_peek         = nullptr;
-    PFN_djvu_msg_pop msg_pop           = nullptr;
-    PFN_djvu_page_create page_create   = nullptr;
-    PFN_djvu_job_status job_status     = nullptr;
-    PFN_djvu_page_job page_job         = nullptr;
-    PFN_djvu_page_setrot page_setrot   = nullptr;
-    PFN_djvu_page_dpi page_dpi         = nullptr;
-    PFN_djvu_page_width page_width     = nullptr;
-    PFN_djvu_page_height page_height   = nullptr;
-    PFN_djvu_page_render page_render   = nullptr;
-    PFN_djvu_fmt_create fmt_create     = nullptr;
-    PFN_djvu_fmt_roworder fmt_roworder = nullptr;
-    PFN_djvu_fmt_release fmt_release   = nullptr;
-    PFN_mexp_symbol mexp_symbol        = nullptr;
-    PFN_mexp_to_name mexp_to_name      = nullptr;
-    // Only for the text of pages; null in a library without them
-    PFN_djvu_doc_pageinfo_full doc_pageinfo_full = nullptr;
-    PFN_djvu_doc_text doc_text         = nullptr;
-    PFN_mexp_stringp mexp_stringp      = nullptr;
-    PFN_mexp_to_str mexp_to_str        = nullptr;
-    PFN_djvu_version version_str       = nullptr;
-    bool ok                            = false;
-
-    // miniexp_dummy is a macro in miniexp.h, value = (miniexp_t)(size_t)2
-    static djvu_miniexp_t dummy() noexcept
-    {
-        return DJVU_MINIEXP_DUMMY;
-    }
-
-    static DjVuLib &get() noexcept
-    {
-        static DjVuLib s;
-        return s;
-    }
-
-private:
-    QLibrary lib;
-
-    DjVuLib() noexcept
-    {
-        if (!DynLib::load(lib, "LEKTRA_LIB_DJVU", "djvulibre", {"21"}))
-        {
-            qCritical() << "Unable to load djvulibre";
-            return;
-        }
-
-#define DJLOADSYM(field, sym)                                                  \
-    field = reinterpret_cast<decltype(field)>(lib.resolve(sym));               \
-    if (!field)                                                                \
-    {                                                                          \
-        qWarning() << "Missing symbol" << sym;                                 \
-        return;                                                                \
-    }
-
-        DJLOADSYM(ctx_create, "ddjvu_context_create")
-        DJLOADSYM(ctx_release, "ddjvu_context_release")
-        // Prefer the UTF-8 variant so non-ASCII paths work on Windows too.
-        // Fall back to the plain (locale-encoded) entry point for very old
-        // libdjvulibre (< 3.5.24, ~2011); if only the plain one is
-        // available the call site must encode the path in the OS locale.
-        doc_create = reinterpret_cast<PFN_djvu_doc_create>(
-            lib.resolve("ddjvu_document_create_by_filename_utf8"));
-        if (doc_create)
-        {
-            doc_create_is_utf8 = true;
-        }
-        else
-        {
-            DJLOADSYM(doc_create, "ddjvu_document_create_by_filename")
-        }
-        DJLOADSYM(job_release, "ddjvu_job_release")
-        DJLOADSYM(doc_job, "ddjvu_document_job")
-        DJLOADSYM(doc_pagenum, "ddjvu_document_get_pagenum")
-        DJLOADSYM(doc_pageinfo, "ddjvu_document_get_pageinfo")
-        DJLOADSYM(doc_anno, "ddjvu_document_get_anno")
-        DJLOADSYM(anno_keys, "ddjvu_anno_get_metadata_keys")
-        DJLOADSYM(anno_meta, "ddjvu_anno_get_metadata")
-        DJLOADSYM(anno_xmp, "ddjvu_anno_get_xmp")
-        DJLOADSYM(mexp_release, "ddjvu_miniexp_release")
-        DJLOADSYM(msg_wait, "ddjvu_message_wait")
-        DJLOADSYM(msg_peek, "ddjvu_message_peek")
-        DJLOADSYM(msg_pop, "ddjvu_message_pop")
-        DJLOADSYM(page_create, "ddjvu_page_create_by_pageno")
-        DJLOADSYM(job_status, "ddjvu_job_status")
-        DJLOADSYM(page_job, "ddjvu_page_job")
-        DJLOADSYM(page_setrot, "ddjvu_page_set_rotation")
-        DJLOADSYM(page_dpi, "ddjvu_page_get_resolution")
-        DJLOADSYM(page_width, "ddjvu_page_get_width")
-        DJLOADSYM(page_height, "ddjvu_page_get_height")
-        DJLOADSYM(page_render, "ddjvu_page_render")
-        DJLOADSYM(fmt_create, "ddjvu_format_create")
-        DJLOADSYM(fmt_roworder, "ddjvu_format_set_row_order")
-        DJLOADSYM(fmt_release, "ddjvu_format_release")
-        DJLOADSYM(mexp_symbol, "miniexp_symbol")
-        DJLOADSYM(mexp_to_name, "miniexp_to_name")
-#undef DJLOADSYM
-
-        // version_str is informational; failure doesn't disable DjVu support
-        version_str = reinterpret_cast<PFN_djvu_version>(
-            lib.resolve("ddjvu_get_version_string"));
-
-        // Neither does missing text support
-        doc_pageinfo_full = reinterpret_cast<PFN_djvu_doc_pageinfo_full>(
-            lib.resolve("ddjvu_document_get_pageinfo_imp"));
-        doc_text = reinterpret_cast<PFN_djvu_doc_text>(
-            lib.resolve("ddjvu_document_get_pagetext"));
-        mexp_stringp
-            = reinterpret_cast<PFN_mexp_stringp>(lib.resolve("miniexp_stringp"));
-        mexp_to_str
-            = reinterpret_cast<PFN_mexp_to_str>(lib.resolve("miniexp_to_str"));
-
-        ok = true;
-    }
-}; // namespace
 
 // The inline functions of miniexp.h: the two low bits tell what it is.
 bool

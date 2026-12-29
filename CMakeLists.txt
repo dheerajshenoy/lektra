@@ -480,6 +480,7 @@ qt_add_executable(${PROJECT_NAME}
     src/JxlDecoder.cpp
     src/Statusbar.cpp
     src/StatusbarLayout.cpp
+    src/DjVuLib.cpp
     src/Model.cpp
     src/model/Lifecycle.cpp
     src/model/Export.cpp

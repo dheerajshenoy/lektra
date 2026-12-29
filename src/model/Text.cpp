@@ -2,6 +2,7 @@
 #include "Commands/TextHighlightAnnotationCommand.hpp"
 #include "Config.hpp"
 #include "Model.hpp"
+#include "PageTransform.hpp"
 #include "TextSelection.hpp"
 #include "utils.hpp"
 
@@ -50,21 +51,6 @@
 #ifdef HAVE_LIBARCHIVE
     #include <archive_entry.h>
 #endif
-
-// Build scale→rotate→[flip]→translate-to-origin matrix (manual pattern sites).
-static fz_matrix
-buildPageToDevMatrix(fz_rect bounds, float scale, float rotation, bool flip_h,
-                     bool flip_v) noexcept
-{
-    fz_matrix m = fz_scale(scale, scale);
-    m           = fz_pre_rotate(m, rotation);
-    if (flip_h)
-        m = fz_concat(m, fz_scale(-1.0f, 1.0f));
-    if (flip_v)
-        m = fz_concat(m, fz_scale(1.0f, -1.0f));
-    const fz_rect dev_bounds = fz_transform_rect(bounds, m);
-    return fz_concat(m, fz_translate(-dev_bounds.x0, -dev_bounds.y0));
-}
 
 // Helper: compute signed distance along a direction from origin to point
 static float
