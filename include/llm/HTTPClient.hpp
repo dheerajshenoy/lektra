@@ -34,6 +34,12 @@ public:
     {
         m_maxHistoryTurns = turns;
     }
+    // Give up on a request after this long without any data from the server
+    // (0 = never).
+    void setTimeout(int seconds)
+    {
+        m_timeoutSeconds = seconds;
+    }
     // Text for a "system" message sent first with every request. Called on
     // each send(), so it can reflect the current state (e.g. the commands
     // that exist right now). It is not part of the stored conversation.
@@ -108,6 +114,9 @@ signals:
 private:
     void dispatch();
     void mergeToolCallDelta(const QJsonObject &delta);
+    // Handles the complete lines in m_sseBuffer and keeps the rest.
+    void parseStreamLines();
+    void parseStreamLine(const QByteArray &line);
 
     QNetworkAccessManager m_networkManager;
     QUrl m_url;
@@ -116,11 +125,13 @@ private:
     std::function<QString()> m_systemPrompt;
     QJsonObject m_extraBodyFields;
     int m_maxHistoryTurns = 0;
+    int m_timeoutSeconds  = 0;
     QJsonArray m_tools;
     // Tool calls being assembled from streamed fragments, by their index.
     QMap<int, QJsonObject> m_streamToolCalls;
     QNetworkReply *m_activeReply = nullptr;
     bool m_cancelled             = false;
+    bool m_closing               = false; // closeConnection() is aborting
     // Server-Sent-Events parsing state for the in-flight streamed request.
     QByteArray m_sseBuffer;
     QString m_streamedText;

@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QSet>
+#include <utility>
 
 HTTPClient::HTTPClient(QObject *parent) : QObject(parent) {}
 
@@ -139,6 +140,42 @@ HTTPClient::mergeToolCallDelta(const QJsonObject &delta)
 }
 
 void
+HTTPClient::parseStreamLines()
+{
+    qsizetype end;
+    while ((end = m_sseBuffer.indexOf('\n')) != -1)
+    {
+        const QByteArray line = m_sseBuffer.left(end);
+        m_sseBuffer.remove(0, end + 1);
+        parseStreamLine(line);
+    }
+}
+
+void
+HTTPClient::parseStreamLine(const QByteArray &line)
+{
+    if (!line.startsWith("data:"))
+        return;
+
+    // trimmed() also removes the '\r' of servers that end lines with "\r\n".
+    const QByteArray payload = line.mid(5).trimmed();
+    if (payload.isEmpty() || payload == "[DONE]")
+        return;
+
+    const auto chunk = QJsonDocument::fromJson(payload);
+    const QJsonArray toolDeltas
+        = chunk["choices"][0]["delta"]["tool_calls"].toArray();
+    for (const QJsonValue &toolDelta : toolDeltas)
+        mergeToolCallDelta(toolDelta.toObject());
+    const QString delta = chunk["choices"][0]["delta"]["content"].toString();
+    if (!delta.isEmpty())
+    {
+        m_streamedText += delta;
+        emit streamChunkReceived(delta);
+    }
+}
+
+void
 HTTPClient::send(const QString &userText, const QStringList &imageUrls)
 {
     if (imageUrls.isEmpty())
@@ -167,6 +204,7 @@ HTTPClient::dispatch()
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setRawHeader("Authorization",
                          QString("Bearer %1").arg(m_apiKey).toUtf8());
+    request.setTransferTimeout(m_timeoutSeconds * 1000); // 0: no timeout
 
     QJsonArray messages;
     if (m_systemPrompt)
@@ -220,37 +258,13 @@ HTTPClient::dispatch()
     {
         connect(reply, &QNetworkReply::readyRead, this, [this, reply]
         {
+            // An error page is not a stream: leave it for the error message.
+            if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute)
+                    .toInt()
+                >= 400)
+                return;
             m_sseBuffer += reply->readAll();
-
-            int idx;
-            while ((idx = m_sseBuffer.indexOf("\n\n")) != -1)
-            {
-                const QByteArray event = m_sseBuffer.left(idx);
-                m_sseBuffer.remove(0, idx + 2);
-
-                for (const QByteArray &line : event.split('\n'))
-                {
-                    if (!line.startsWith("data:"))
-                        continue;
-
-                    const QByteArray payload = line.mid(5).trimmed();
-                    if (payload.isEmpty() || payload == "[DONE]")
-                        continue;
-
-                    const auto chunk = QJsonDocument::fromJson(payload);
-                    const QJsonArray toolDeltas
-                        = chunk["choices"][0]["delta"]["tool_calls"].toArray();
-                    for (const QJsonValue &toolDelta : toolDeltas)
-                        mergeToolCallDelta(toolDelta.toObject());
-                    const QString delta
-                        = chunk["choices"][0]["delta"]["content"].toString();
-                    if (!delta.isEmpty())
-                    {
-                        m_streamedText += delta;
-                        emit streamChunkReceived(delta);
-                    }
-                }
-            }
+            parseStreamLines();
         });
     }
 
@@ -259,6 +273,16 @@ HTTPClient::dispatch()
         if (reply == m_activeReply)
             m_activeReply = nullptr;
         reply->deleteLater();
+
+        // The last event may come without a line end after it.
+        if (streaming
+            && (m_cancelled || reply->error() == QNetworkReply::NoError))
+        {
+            if (reply->isOpen()) // not after an abort
+                m_sseBuffer += reply->readAll();
+            parseStreamLines();
+            parseStreamLine(std::exchange(m_sseBuffer, {}));
+        }
 
         if (m_cancelled)
         {
@@ -281,7 +305,18 @@ HTTPClient::dispatch()
             if (!m_messages.isEmpty()
                 && m_messages.last().toObject().value("role") == "user")
                 m_messages.removeLast();
-            emit errorOccurred(reply->errorString() + "\n" + reply->readAll());
+            // Depending on its version, Qt reports a transfer timeout as a
+            // timeout or as a cancelled operation.
+            const auto error = reply->error();
+            if (m_timeoutSeconds > 0 && !m_closing
+                && (error == QNetworkReply::TimeoutError
+                    || error == QNetworkReply::OperationCanceledError))
+                emit errorOccurred(
+                    tr("The LLM server did not respond in time, so the request "
+                       "was stopped. The limit is set with llm_view.timeout."));
+            else
+                emit errorOccurred(reply->errorString() + "\n"
+                                   + reply->readAll());
             return;
         }
 
@@ -341,11 +376,13 @@ HTTPClient::cancel() noexcept
 void
 HTTPClient::closeConnection() noexcept
 {
+    m_closing = true;
     if (m_activeReply)
         m_activeReply->abort(); // triggers the finished lambda above, which
                                 // clears m_activeReply and deletes the reply
     if (m_probeReply)
         m_probeReply->abort();
+    m_closing = false;
 }
 
 void

@@ -3,26 +3,49 @@
 .\"
 .TH "LEKTRA" "1" "October 2026" "lektra 0.8.1" "User Manual"
 .SH NAME
-\f[B]lektra\f[R] \(em a high\-performance, keyboard\-driven document
-viewer that prioritizes screen space and control.
+\f[B]lektra\f[R] \(em a high\-performance, keyboard\-driven document and
+image viewer that prioritizes screen space and control.
 .SH SYNOPSIS
 .IP
 .EX
 lektra [OPTIONS] [FILE_PATH(s)...]
 .EE
 .SH DESCRIPTION
-\f[B]lektra\f[R] is a fast, keyboard\-driven document viewer.
+\f[B]lektra\f[R] is a fast, keyboard\-driven document and image viewer.
 By default, it detaches from the terminal immediately after, so your
 shell prompt returns right away.
 Use \f[CR]\-\-foreground\f[R] to suppress this and keep lektra attached
 to the terminal \(em useful for debugging or capturing log output.
 .PP
-Supported file formats: PDF, XPS, OpenXPS, CBZ (Comic Book Zip),
-FictionBook 2.0 (FBZ), EPUB, MOBI, PNG, JPEG, TIFF, SVG, DjVu (only if
-compiled with djvu support)
+Supported file formats:
+.TP
+Documents
+PDF (and Adobe Illustrator \f[CR].ai\f[R]), XPS and OpenXPS, EPUB,
+FictionBook 2 (\f[CR].fb2\f[R], \f[CR].fbz\f[R]), MOBI, DjVu (only if
+compiled with djvu support), and the comic book archives CBZ, CBR, CB7
+and CBT (CBR and CB7 need libarchive).
+HTML, Markdown, plain text (\f[CR].txt\f[R], \f[CR].log\f[R]), and
+Microsoft Office DOCX, XLSX and PPTX files are laid out like an e\-book.
+.TP
+Images
+JPEG, PNG, APNG, BMP, GIF, WebP, TIFF, ICO, TGA, SVG, PPM, PGM, PBM,
+PAM, PSD (Photoshop, the flattened image) and JPEG 2000
+(\f[CR].jp2\f[R], \f[CR].j2k\f[R], \f[CR].jpx\f[R]).
+JPEG XL (\f[CR].jxl\f[R]) needs libjxl.
+Which of the formats Qt reads (all but PAM, PSD and JPEG 2000, which
+MuPDF reads) depends on the installed Qt image plugins.
 .PP
 Multiple files may be opened at once, optionally arranged in a
 split\-view layout.
+.PP
+A file path of \f[CR]\-\f[R] reads a document from standard input, for
+example \f[CR]curl \-s URL | lektra \-\f[R].
+lektra reads all of the input before detaching and saves it to a
+temporary file, which is deleted when lektra quits.
+Such documents are not added to recent files or sessions; use \(lqSave
+As\(rq to keep one.
+The type is detected from the content, so Markdown is shown as plain
+text.
 .PP
 Command line options are described below:
 .TP
@@ -89,6 +112,11 @@ Open the supplied file(s) in a \f[B]vertical\f[R] split view.
 \f[CR]\-\-hsplit\f[R]
 Open the supplied file(s) in a \f[B]horizontal\f[R] split view.
 .TP
+\f[CR]\-\-sync\-views\f[R]
+Sync zoom and scroll of all views of the tab once the files are open.
+Meant for \f[CR]\-\-vsplit\f[R] or \f[CR]\-\-hsplit\f[R] with the same
+file twice.
+.TP
 \f[CR]\-s SESSION_NAME\f[R], \f[CR]\-\-session SESSION_NAME\f[R]
 Load a named session on startup.
 See \f[B]lektra\-config(5)\f[R] for how sessions are stored.
@@ -101,6 +129,11 @@ configuration (compiled\-in defaults otherwise, no \f[CR]init.lua\f[R]),
 a \f[CR].lua\f[R] path loads just that script (no
 \f[CR]config.toml\f[R]).
 See \f[B]lektra\-config(5)\f[R] for the full configuration reference.
+.TP
+\f[CR]\-\-no\-config\f[R]
+Start with the default configuration, loading neither
+\f[CR]config.toml\f[R] nor \f[CR]init.lua\f[R].
+Cannot be combined with \f[CR]\-c\f[R].
 .TP
 \f[CR]\-\-about\f[R]
 Show the \f[I]About Lektra\f[R] dialog and exit.
@@ -145,6 +178,78 @@ The re\-executed grandchild always receives the implicit
 Pass \f[CR]\-\-foreground\f[R] explicitly to skip the fork entirely \(em
 useful when running lektra from a compositor script, systemd user unit,
 or test harness.
+.SS TEXT WEIGHT
+Thin text, especially serif fonts in inverted mode, can be hard to read
+when zoomed out.
+The \f[CR]behavior.text_weight\f[R] options thicken page text while
+rendering:
+.TP
+\f[CR]enabled\f[R]
+Turn the effect on (default \f[CR]false\f[R]).
+Toggle at runtime with the \f[CR]text_weight\f[R] command.
+.TP
+\f[CR]strength\f[R]
+Extra stroke width in screen pixels (default \f[CR]0.3\f[R]).
+It looks the same at any zoom level.
+.TP
+\f[CR]only_inverted\f[R]
+Only thicken text while colours are inverted (default \f[CR]false\f[R]).
+.SS IMAGE SIZE LIMIT
+The \f[CR]behavior.max_image_size_mb\f[R] option sets the maximum size,
+in megabytes, of an image that lektra will load.
+Larger images are not loaded, which avoids running out of memory.
+The default is \f[CR]4096\f[R] (4 GB); \f[CR]0\f[R] means no limit.
+.SS ADAPTIVE ANTIALIASING
+Very large or complex pages can be slow to redraw while zooming or
+scrolling.
+With \f[CR]rendering.antialiasing.adaptive\f[R] enabled (default
+\f[CR]false\f[R]), a page whose last render took longer than
+\f[CR]rendering.antialiasing.adaptive_threshold_ms\f[R] (default
+\f[CR]200\f[R]) is drawn without antialiasing while the view is
+changing, and redrawn at the normal
+\f[CR]rendering.antialiasing.bits\f[R] quality once it settles.
+Pages that render quickly are not affected.
+.SS PIXEL RATIO AND MEMORY
+\f[CR]rendering.dpr\f[R] sets the device pixel ratio pages are rendered
+at: a number for every screen, or a table keyed by screen name.
+The default, \f[CR]0\f[R], uses the ratio each screen reports, which
+keeps text sharp on HiDPI screens.
+.PP
+\f[CR]behavior.mupdf_store_size\f[R] is the size, in megabytes, of
+MuPDF\(cqs cache of decoded images, fonts and glyphs (default
+\f[CR]256\f[R]).
+Lower it to save memory.
+.PP
+Each document also keeps recently used pages in memory.
+\f[CR]behavior.cache_pages\f[R] is the number of pages kept ready for
+drawing (default \f[CR]5\f[R]), \f[CR]behavior.text_cache_size\f[R] the
+number of pages whose text is kept for search and text selection
+(default \f[CR]512\f[R]), and \f[CR]behavior.stext_page_cache_size\f[R]
+the number of structured text pages kept for text selection and the
+caret (default \f[CR]10\f[R]).
+At least one page is kept in each.
+Lowering a value while a document is open frees the pages that no longer
+fit.
+.SS LINK HOVER PREVIEW
+With \f[CR]links.hover_preview.enabled\f[R] (default \f[CR]true\f[R]),
+hovering over an internal link shows a small preview of its target after
+\f[CR]links.hover_preview.delay\f[R] milliseconds (default
+\f[CR]350\f[R]), instead of the plain tooltip.
+.SS URL DETECTION
+With \f[CR]links.detect_urls\f[R] enabled (default \f[CR]true\f[R]),
+plain\-text URLs that are not already PDF links become clickable,
+including URLs that wrap across lines.
+The default \f[CR]links.url_regex\f[R] also detects DOIs, with or
+without a \f[CR]doi:\f[R] prefix, and links them to
+\f[CR]https://doi.org/\f[R].
+Set \f[CR]links.url_regex\f[R] to change what is detected.
+.SS LLM REQUEST TIMEOUT
+The \f[CR]llm_view.timeout\f[R] option sets how many seconds the LLM
+panel waits for the server without receiving any data before it gives up
+(default \f[CR]300\f[R]).
+When replies are not streamed, nothing arrives until the whole reply is
+written, so raise it for a slow local model.
+\f[CR]0\f[R] waits forever.
 .SS FILES
 .TP
 \f[CR]$XDG_CONFIG_HOME/lektra/config.toml\f[R]

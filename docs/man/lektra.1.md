@@ -200,6 +200,13 @@ default `links.url_regex` also detects DOIs, with or without a `doi:` prefix,
 and links them to `https://doi.org/`. Set `links.url_regex` to change what is
 detected.
 
+## LLM REQUEST TIMEOUT
+
+The `llm_view.timeout` option sets how many seconds the LLM panel waits for the
+server without receiving any data before it gives up (default `300`). When
+replies are not streamed, nothing arrives until the whole reply is written, so
+raise it for a slow local model. `0` waits forever.
+
 ## FILES
 
 `$XDG_CONFIG_HOME/lektra/config.toml`

@@ -2447,6 +2447,17 @@ struct Config
         // @added 0.8.1
         int max_history_messages = 0;
 
+        // @desc {
+        // Stop waiting for the LLM server after this many seconds without any
+        // data from it. When replies are not streamed, nothing arrives until
+        // the whole reply is written, which can take minutes on a slow local
+        // model. 0 waits forever
+        // }
+        // @type int
+        // @default 300
+        // @added 0.8.3
+        int timeout = 300;
+
     } llm_view;
     // @endsection
 

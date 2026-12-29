@@ -22,6 +22,7 @@
 - DOIs (such as `10.1000/xyz` or `doi:10.1000/xyz`) are now detected as links to doi.org when `links.detect_urls` is on; URL detection is now on by default (`links.detect_urls = false` turns it off)
 - Add `rendering.antialiasing.adaptive` to draw slow pages without antialiasing while zooming or scrolling and sharpen them once the view settles (off by default)
 - DjVu: text can now be searched, selected and copied, also with the keyboard (caret mode), if the file has a text layer
+- LLM panel: a request now fails after 5 minutes without any data from the server instead of waiting forever; change it with `llm_view.timeout` (seconds, 0 for no limit)
 - Very large images now stay sharp at any zoom and no longer lag or run out of memory: only the visible part is rendered
 
 ### Bug Fixes
@@ -62,6 +63,7 @@
 - Windows: `config.toml` and `init.lua` are now loaded from folders with such names too, e.g. when the user name has them
 - Windows: command line arguments with quotes or a trailing backslash are no longer split up or merged
 - LLM panel: scripts written by the assistant can no longer replace functions of the Lua API for your own scripts, and precompiled Lua code is refused. They can also no longer set `synctex.editor_command`, which is run as a program
+- LLM panel: streamed replies now work with servers that end lines with `\r\n`, the end of a reply is no longer lost when the server leaves out the last blank line, and the server's error message is shown when a streamed request fails
 - Lua: the methods of views, tabs, containers, timers and jobs are no longer reachable as `object.__index`; use `getmetatable(object).__index`
 - DjVu: zooming in deep only renders the visible part, which is faster, uses far less memory and no longer leaves the page blank at very high zoom
 - DjVu: rotating a page now turns it the right way; clockwise and counter-clockwise were swapped

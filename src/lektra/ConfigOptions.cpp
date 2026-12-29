@@ -619,6 +619,7 @@ build()
     r.text("api_key", F(llm_view.api_key));
     r.text("api_url", F(llm_view.api_url));
     r.integer("max_history_messages", F(llm_view.max_history_messages)).range(0, 1000);
+    r.integer("timeout", F(llm_view.timeout)).range(0, 86400);
     r.custom("extra_body");
 
     r.section("menubar", Global);

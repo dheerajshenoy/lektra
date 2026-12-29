@@ -107,6 +107,7 @@ LLMView::LLMView(const Config &config, QWidget *parent)
     m_http_client->setExtraBodyFields(
         QJsonObject::fromVariantMap(m_config.llm_view.extra_body));
     m_http_client->setMaxHistoryTurns(m_config.llm_view.max_history_messages);
+    m_http_client->setTimeout(m_config.llm_view.timeout);
 
     connect(m_http_client, &HTTPClient::replyReceived, this,
             &LLMView::displayResponse);

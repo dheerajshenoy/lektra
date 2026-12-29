@@ -3484,6 +3484,11 @@
           "default": 0,
           "description": "Only send the last N of your messages (and the replies and tool calls that follow them) to the model; older ones are dropped from each request. The chat on screen and in the History menu stays complete. 0 sends the whole conversation (since 0.8.1)"
         },
+        "timeout": {
+          "type": "integer",
+          "default": 300,
+          "description": "Stop waiting for the LLM server after this many seconds without any data from it. When replies are not streamed, nothing arrives until the whole reply is written, which can take minutes on a slow local model. 0 waits forever (since 0.8.3)"
+        },
         "extra_body": {
           "type": "object",
           "description": "Extra fields merged into every request body sent to the LLM endpoint.",
