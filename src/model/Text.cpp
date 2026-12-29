@@ -19,12 +19,14 @@
 #include <QtConcurrent/QtConcurrent>
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <limits>
 #include <map>
 #include <qbytearrayview.h>
 #include <qregularexpression.h>
 #include <qstyle.h>
 #include <qtextformat.h>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #ifdef HAVE_FONTCONFIG
@@ -1174,61 +1176,161 @@ Model::visual_line_index_at_pos(
     return closest;
 }
 
-bool
-Model::hasTextLayer() noexcept
+std::optional<bool>
+Model::pageHasText(fz_context *ctx, int pageno) noexcept
 {
-    if (m_has_text_layer >= 0)
-        return m_has_text_layer == 1;
-
-    if (!supports_text_selection())
-        return false;
-
-    fz_context *ctx = cloneContext();
-    if (!ctx)
-        return false;
-
-    bool found  = false;
-    bool failed = false;
-    fz_stext_page *stext = nullptr;
-    fz_var(stext);
-    fz_var(found);
-    fz_try(ctx)
     {
-        for (int p = 0; p < m_page_count && !found; ++p)
+        // A search may have read the page already
+        std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
+        if (const PageChars *cached = m_text_cache.find(pageno))
         {
-            fz_drop_stext_page(ctx, stext); // of the page before
-            stext = nullptr;
-            stext = get_or_build_stext_page(ctx, p);
-            for (const fz_stext_block *b = stext->first_block; b && !found;
-                 b                       = b->next)
-            {
-                if (b->type != FZ_STEXT_BLOCK_TEXT)
-                    continue;
-                for (const fz_stext_line *l = b->u.t.first_line; l && !found;
-                     l                      = l->next)
-                    for (const fz_stext_char *c = l->first_char; c; c = c->next)
-                        if (c->c > ' ')
-                        {
-                            found = true;
-                            break;
-                        }
-            }
+            const std::vector<CachedTextChar> &chars = *cached;
+            return std::any_of(chars.cbegin(), chars.cend(),
+                               [](const CachedTextChar &c)
+            { return c.rune > ' '; });
         }
     }
-    fz_always(ctx)
+
+    fz_stext_page *stext = nullptr;
+    fz_var(stext);
+    fz_try(ctx)
     {
-        fz_drop_stext_page(ctx, stext);
+        stext = get_or_build_stext_page(ctx, pageno);
     }
     fz_catch(ctx)
     {
         fz_ignore_error(ctx);
-        failed = true;
+        return std::nullopt;
     }
 
-    fz_drop_context(ctx);
-    if (!failed)
-        m_has_text_layer = found ? 1 : 0;
+    bool found = false;
+    for (const fz_stext_block *b = stext->first_block; b && !found; b = b->next)
+    {
+        if (b->type != FZ_STEXT_BLOCK_TEXT)
+            continue;
+        for (const fz_stext_line *l = b->u.t.first_line; l && !found;
+             l                      = l->next)
+            for (const fz_stext_char *c = l->first_char; c && !found;
+                 c                      = c->next)
+                found = c->c > ' ';
+    }
+    fz_drop_stext_page(ctx, stext);
     return found;
+}
+
+void
+Model::checkTextLayer() noexcept
+{
+    // (A check that forgetText() asked for can come after the document closed)
+    if (m_text_layer_check != 0 || m_page_count <= 0)
+        return;
+
+    const quint64 id   = ++m_text_layer_check_id;
+    m_text_layer_check = id;
+
+    // No if no page has text, Unknown if some page could not be read either
+    auto *watcher = new QFutureWatcher<TextLayer>(this);
+    connect(watcher, &QFutureWatcher<TextLayer>::finished, this,
+            [this, watcher, id]()
+    {
+        watcher->deleteLater();
+        if (m_text_layer_check != id)
+            return; // the document was closed, or its text changed
+        m_text_layer_check = 0;
+
+        const QFuture<TextLayer> future = watcher->future();
+        const TextLayer result          = future.resultCount() > 0
+                                              ? future.resultAt(0)
+                                              : TextLayer::Unknown;
+        m_text_layer = result;
+        emit textLayerChecked(result == TextLayer::Yes);
+    });
+
+    auto future = QtConcurrent::run(
+        [this, pages = m_page_count](QPromise<TextLayer> &promise)
+    {
+        fz_context *ctx = cloneContext();
+        if (!ctx)
+            return;
+
+        TextLayer result = TextLayer::No;
+        for (int p = 0; p < pages && result != TextLayer::Yes; ++p)
+        {
+            if (promise.isCanceled())
+                break;
+            const std::optional<bool> found = pageHasText(ctx, p);
+            if (!found)
+                result = TextLayer::Unknown;
+            else if (*found)
+                result = TextLayer::Yes;
+
+            // Reading a page locks the document. Locking it again at once
+            // would keep out a window that waits for it, for many pages.
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
+        }
+        fz_drop_context(ctx);
+        promise.addResult(result); // ignored when cancelled
+    });
+    trackWork(QFuture<void>(future));
+    watcher->setFuture(future);
+}
+
+quint64
+Model::textGeneration() const noexcept
+{
+    std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
+    return m_text_generation;
+}
+
+void
+Model::findTextPage(int first, int step) noexcept
+{
+    const quint64 generation = textGeneration();
+    if (m_text_page_search.id != 0)
+    {
+        if (m_text_page_search.first == first
+            && m_text_page_search.step == step
+            && m_text_page_search.generation == generation)
+            return;
+        m_text_page_search.future.cancel();
+    }
+
+    const quint64 id = ++m_text_page_search_id;
+    auto *watcher    = new QFutureWatcher<int>(this);
+    connect(watcher, &QFutureWatcher<int>::finished, this,
+            [this, watcher, id, first, step, generation]()
+    {
+        watcher->deleteLater();
+        if (m_text_page_search.id != id)
+            return; // replaced, or the document was closed
+        m_text_page_search.id = 0;
+
+        const QFuture<int> future = watcher->future();
+        emit textPageFound(first, step,
+                           future.resultCount() > 0 ? future.resultAt(0) : -1,
+                           generation);
+    });
+
+    auto future = QtConcurrent::run(
+        [this, first, step, pages = m_page_count](QPromise<int> &promise)
+    {
+        for (int p = first; p >= 0 && p < pages; p += step)
+        {
+            if (promise.isCanceled())
+                return;
+            if (!textCharsForPage(p).empty())
+            {
+                promise.addResult(p);
+                return;
+            }
+            // As in checkTextLayer()
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
+        }
+        promise.addResult(-1);
+    });
+    m_text_page_search = {id, first, step, generation, future};
+    trackWork(QFuture<void>(future));
+    watcher->setFuture(future);
 }
 
 void
@@ -1245,7 +1347,16 @@ Model::forgetText() noexcept
     ++m_text_generation;
     m_text_cache.clear();
     m_stext_page_cache.clear();
-    m_has_text_layer = -1;
+    m_text_layer = TextLayer::Unknown;
+    if (m_text_layer_check != 0)
+    {
+        // Whoever waits for the running check still gets an answer, but from
+        // the new text. Queued: the caller holds the cache lock, and may be
+        // about to change the page count.
+        m_text_layer_check = 0;
+        QMetaObject::invokeMethod(this, [this] { checkTextLayer(); },
+                                  Qt::QueuedConnection);
+    }
 }
 
 Model::PageChars

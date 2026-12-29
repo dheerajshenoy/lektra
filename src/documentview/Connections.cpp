@@ -438,6 +438,12 @@ DocumentView::initConnections() noexcept
 
         connect(m_model, &Model::searchPartialResultsReady, this,
                 &DocumentView::handlePartialSearchResults);
+
+        connect(m_model, &Model::textLayerChecked, this,
+                &DocumentView::handleTextLayerChecked);
+
+        connect(m_model, &Model::textPageFound, this,
+                &DocumentView::handleTextPageFound);
     }
 
     if (m_model->supports_links())
@@ -1030,6 +1036,10 @@ DocumentView::CloseFile() noexcept
     m_trim_anchor = {};
     m_trim_boxes.clear();
     m_new_trim_boxes.clear();
+    m_search_waiting = false;
+    m_caret_waiting  = false;
+    m_caret_waiting_motion = nullptr;
+    m_caret_text_page      = {};
     emit searchBarSpinnerShow(false); // a search going on was cancelled
     m_awaiting_first_render = false;
     m_save_redirected       = false;
@@ -1422,6 +1432,10 @@ DocumentView::tryReloadLater(int attempt) noexcept
     if (ownSave)
         m_own_save_reloaded = true;
 
+    m_search_waiting = false;
+    m_caret_waiting  = false;
+    m_caret_waiting_motion = nullptr;
+    m_caret_text_page      = {};
     emit searchBarSpinnerShow(false); // a search going on was cancelled
 
     if (m_model->isImage())

@@ -34,6 +34,9 @@
 - Fix the memory of a page drawing not being freed when the drawing was cancelled, and smaller leaks after a part of a document could not be read
 - Fix misleading `UNHANDLED EXCEPTION!` messages in the log
 - Searching, selecting and copying no longer find text that was removed by applying redactions (the saved file was already right)
+- Searching or starting caret mode in a long scanned document no longer freezes the window while it is checked for text, and a page that cannot be read no longer makes the document count as having none
+- Moving the caret past many pages without text (caret mode) no longer freezes the window while the next page with text is looked for
+- Searching for an invalid regular expression now says what is wrong with it instead of showing the search as running forever
 - Searching a document again and grepping are faster: the text of its pages stays in memory (up to `behavior.text_cache_size` pages)
 - Closing a tab, split or file with unsaved changes now asks to save them, however it is closed; it stays open if you cancel or the save fails (also when quitting)
 - Opening another file after closing one in the same view no longer inherits its undo history and unsaved state

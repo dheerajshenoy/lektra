@@ -106,7 +106,6 @@ DocumentView::handleSearchResults(
     if (m_search_dispatched_gen != m_search_gen)
         return;
 
-    emit searchBarSpinnerShow(false);
     clearSearchHits();
     // clearSearchHits bumped m_search_gen; re-align so buildFlatSearchHitIndex
     // below is not itself considered stale.
@@ -114,6 +113,17 @@ DocumentView::handleSearchResults(
 
     QMap<int, std::vector<Model::SearchHit>> filtered = results;
     filterHitsToNarrow(filtered);
+
+    if (filtered.isEmpty()
+        && m_model->textLayer() == Model::TextLayer::Unknown)
+    {
+        // Maybe there is no text at all: handleTextLayerChecked() goes on
+        m_search_waiting = true;
+        m_model->checkTextLayer();
+        return;
+    }
+
+    emit searchBarSpinnerShow(false);
 
     if (filtered.isEmpty())
     {
@@ -684,6 +694,7 @@ DocumentView::clearSearchHits() noexcept
     // Supersede any in-flight search: results whose dispatched-gen does not
     // match this new value will be dropped by the handlers below.
     ++m_search_gen;
+    m_search_waiting = false;
     for (auto *item : m_search_items)
     {
         if (item && item->scene() == m_gscene)
@@ -772,6 +783,14 @@ DocumentView::SearchCancel() noexcept
 }
 
 void
+DocumentView::showNoTextForSearch() noexcept
+{
+    QMessageBox::information(
+        this, tr("Search"),
+        tr("This document has no text layer, so it can't be searched."));
+}
+
+void
 DocumentView::Search(const QString &term, bool useRegex) noexcept
 {
 #ifndef NDEBUG
@@ -780,11 +799,10 @@ DocumentView::Search(const QString &term, bool useRegex) noexcept
     if (!m_model->supports_text_search())
         return;
 
-    if (!m_model->hasTextLayer())
+    // If it is not known yet, handleSearchResults() finds out when needed
+    if (m_model->textLayer() == Model::TextLayer::No)
     {
-        QMessageBox::information(
-            this, tr("Search"),
-            tr("This document has no text layer, so it can't be searched."));
+        showNoTextForSearch();
         return;
     }
 
@@ -794,6 +812,26 @@ DocumentView::Search(const QString &term, bool useRegex) noexcept
         m_current_search_hit_item->setPath(QPainterPath());
         emit searchClearRequested();
         return;
+    }
+
+    if (useRegex)
+    {
+        // The search itself would end without a word
+        const QRegularExpression re(
+            term, QRegularExpression::UseUnicodePropertiesOption);
+        if (!re.isValid())
+        {
+            m_model->searchCancel();
+            m_search_scope = SearchScope::All;
+            m_current_search_hit_item->setPath(QPainterPath());
+            emit searchBarSpinnerShow(false);
+            emit searchCountChanged(-1);
+            emit searchIndexChanged(-1);
+            QMessageBox::information(this, tr("Search"),
+                                     tr("Invalid regular expression: %1")
+                                         .arg(re.errorString()));
+            return;
+        }
     }
 
     // Check if term has atleast one uppercase letter
@@ -844,11 +882,10 @@ DocumentView::SearchInPage(const int pageno, const QString &term) noexcept
     if (!m_model->supports_text_search())
         return;
 
-    if (!m_model->hasTextLayer())
+    // If it is not known yet, handleSearchResults() finds out when needed
+    if (m_model->textLayer() == Model::TextLayer::No)
     {
-        QMessageBox::information(
-            this, tr("Search"),
-            tr("This document has no text layer, so it can't be searched."));
+        showNoTextForSearch();
         return;
     }
 

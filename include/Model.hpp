@@ -336,9 +336,29 @@ public:
         return supports_text_selection();
     }
 
-    // True if at least one page has extractable text. Scans pages until one
-    // is found; the answer is cached until the document changes.
-    [[nodiscard]] bool hasTextLayer() noexcept;
+    // Whether at least one page has text. Unknown until checkTextLayer() has
+    // looked, and again after the document changes.
+    enum class TextLayer
+    {
+        Unknown,
+        No,
+        Yes,
+    };
+    [[nodiscard]] TextLayer textLayer() const noexcept
+    {
+        return m_text_layer;
+    }
+    // Looks through the pages for text on a worker thread, then emits
+    // textLayerChecked(). Does nothing if a check is running already. Closing
+    // or reloading the document cancels it, without a signal. GUI thread only.
+    void checkTextLayer() noexcept;
+    // Goes up whenever the text of a page, or of all, may have changed
+    [[nodiscard]] quint64 textGeneration() const noexcept;
+    // Looks on a worker thread for the nearest page with text, from `first` on
+    // in the direction `step` (1 or -1), then emits textPageFound(). Replaces
+    // a search for another page. Closing or reloading the document cancels it,
+    // without a signal. GUI thread only.
+    void findTextPage(int first, int step) noexcept;
 
     [[nodiscard]] bool supports_outline() const noexcept
     {
@@ -1001,6 +1021,10 @@ signals:
     searchResultsReady(const QMap<int, std::vector<Model::SearchHit>> &results);
     void searchPartialResultsReady(
         const QMap<int, std::vector<Model::SearchHit>> &results);
+    void textLayerChecked(bool found);
+    // `page` is -1 without one; it is right as long as textGeneration() is the
+    // same as `generation`.
+    void textPageFound(int first, int step, int page, quint64 generation);
 
 private:
     struct CachedLink
@@ -1248,7 +1272,22 @@ private:
     QString m_reload_password; // for the next reload only, after encrypting
     bool m_needs_password = false;
     int m_page_count     = 0;
-    int m_has_text_layer = -1; // -1 unknown, 0 no, 1 yes
+    // GUI thread only, like the two below
+    TextLayer m_text_layer = TextLayer::Unknown;
+    // The running check, 0 for none; the result of any other one is ignored
+    quint64 m_text_layer_check    = 0;
+    quint64 m_text_layer_check_id = 0;
+    // The running findTextPage(); id 0 for none. GUI thread only.
+    struct TextPageSearch
+    {
+        quint64 id         = 0;
+        int first          = 0;
+        int step           = 0;
+        quint64 generation = 0;
+        QFuture<int> future;
+    };
+    TextPageSearch m_text_page_search;
+    quint64 m_text_page_search_id = 0;
     float m_dpr = 1.0f, m_dpi = 96.0f, m_zoom = 1.0f, m_rotation = 0.0f,
           m_inv_dpr     = 1.0f;
     bool m_invert_color = false;
@@ -1555,6 +1594,10 @@ private:
     // caret mode's character-level keyboard navigation. Empty if the page has
     // no text or cannot be read.
     [[nodiscard]] PageChars textCharsForPage(int pageno) noexcept;
+    // Whether the page has a visible character; nothing if it cannot be read.
+    // On any thread, with a context of that thread.
+    [[nodiscard]] std::optional<bool> pageHasText(fz_context *ctx,
+                                                  int pageno) noexcept;
     // Drops the text of a page whose content changed, or of all pages. Call
     // with m_page_cache_mutex held.
     void forgetPageText(int pageno) noexcept;

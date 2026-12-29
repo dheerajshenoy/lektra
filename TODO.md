@@ -72,7 +72,6 @@
 
 ### Performance and efficiency
 
-- [ ] Searching or starting caret mode in a scanned document freezes the window while every page is checked for text (`hasTextLayer`).
 - [ ] Only the first page is measured at open, so documents with mixed page sizes shift while scrolling. Measure the rest in the background.
 - [ ] Search and grep copy every page's characters (36 bytes each); share them instead. Evicting a page also drops its text, so repeated searches extract it again. Grep uses one thread.
 - [ ] Limit the page cache by bytes rather than page count.

@@ -51,6 +51,7 @@
 #include <qpoint.h>
 #include <qpolygon.h>
 #include <qstyle.h>
+#include <utility>
 
 void
 DocumentView::visual_line_move(Direction direction) noexcept
@@ -194,6 +195,7 @@ DocumentView::set_visual_line_mode(bool state) noexcept
 
     if (m_visual_line_mode)
     {
+        m_caret_waiting = false;
         if (m_caret_mode)
             ToggleCaretMode();
         m_gview->setMode(GraphicsView::Mode::VisualLine);
@@ -212,6 +214,40 @@ DocumentView::set_visual_line_mode(bool state) noexcept
 }
 
 void
+DocumentView::showNoTextForCaret() noexcept
+{
+    QMessageBox::information(
+        this, tr("Caret Mode"),
+        tr("This document has no text layer, so caret mode isn't "
+           "available."));
+}
+
+// The answer to Model::checkTextLayer(), which a search without hits or caret
+// mode may be waiting for
+void
+DocumentView::handleTextLayerChecked(bool found) noexcept
+{
+    const bool search = std::exchange(m_search_waiting, false);
+    const bool caret  = std::exchange(m_caret_waiting, false);
+
+    if (caret && found && !m_caret_mode)
+        ToggleCaretMode();
+
+    if (search)
+    {
+        emit searchBarSpinnerShow(false);
+        if (found)
+            QMessageBox::information(this, tr("Search"),
+                                     tr("No matches found for "
+                                        "the given term."));
+        else
+            showNoTextForSearch();
+    }
+    else if (caret && !found)
+        showNoTextForCaret();
+}
+
+void
 DocumentView::ToggleCaretMode() noexcept
 {
     if (!m_model->supports_text_selection())
@@ -221,16 +257,34 @@ DocumentView::ToggleCaretMode() noexcept
         return;
     }
 
-    if (!m_caret_mode && !m_model->hasTextLayer())
+    if (m_caret_waiting)
     {
-        QMessageBox::information(
-            this, tr("Caret Mode"),
-            tr("This document has no text layer, so caret mode isn't "
-               "available."));
+        m_caret_waiting = false; // changed their mind before it started
         return;
     }
 
-    m_caret_mode = !m_caret_mode;
+    if (!m_caret_mode)
+    {
+        if (m_model->textLayer() == Model::TextLayer::No)
+        {
+            showNoTextForCaret();
+            return;
+        }
+
+        // Only this one page is read here, which the caret needs anyway.
+        // Looking for text on the others can take long.
+        if (m_model->textLayer() == Model::TextLayer::Unknown
+            && !m_model->pageHasText(m_model->m_ctx, caretInitialPage())
+                    .value_or(false))
+        {
+            m_caret_waiting = true;
+            m_model->checkTextLayer();
+            return;
+        }
+    }
+
+    m_caret_mode           = !m_caret_mode;
+    m_caret_waiting_motion = nullptr;
 
     if (m_caret_mode)
     {
@@ -490,29 +544,80 @@ DocumentView::caretEnterPage(int pageno) noexcept
 bool
 DocumentView::caretEnterAdjacentTextPage(bool next) noexcept
 {
-    const int N    = m_model->numPages();
     const int step = next ? 1 : -1;
-    for (int p = m_caret_pageno + step; p >= 0 && p < N; p += step)
-    {
-        if (!m_model->textCharsForPage(p).empty())
-        {
-            caretEnterPage(p);
-            return true;
-        }
-    }
-    return false;
+    const int page = caretTextPageFrom(m_caret_pageno + step, step);
+    if (page < 0)
+        return false;
+    caretEnterPage(page);
+    return true;
+}
+
+int
+DocumentView::caretTextPageFrom(int first, int step) noexcept
+{
+    if (first < 0 || first >= m_model->numPages())
+        return -1;
+
+    // Only this one page is read here: there can be many without text
+    if (!m_model->textCharsForPage(first).empty())
+        return first;
+
+    const TextPageAnswer &known = m_caret_text_page;
+    if (known.step == step && known.first == first
+        && known.generation == m_model->textGeneration())
+        return known.page;
+
+    m_caret_page_wanted = true;
+    m_model->findTextPage(first, step);
+    return -1;
+}
+
+void
+DocumentView::caretWaitForPage(std::function<void()> motion) noexcept
+{
+    if (std::exchange(m_caret_page_wanted, false))
+        m_caret_waiting_motion = std::move(motion);
+}
+
+void
+DocumentView::handleTextPageFound(int first, int step, int page,
+                                  quint64 generation) noexcept
+{
+    m_caret_text_page = {first, step, page, generation};
+
+    // This time the motion finds the page above. If the text has changed
+    // meanwhile, it looks for it again.
+    if (const auto motion = std::exchange(m_caret_waiting_motion, nullptr))
+        motion();
+}
+
+int
+DocumentView::caretInitialPage() const noexcept
+{
+    if (hasTextSelection())
+        return m_selection_end_page;
+
+    const QRectF visible
+        = m_gview->mapToScene(m_gview->viewport()->rect()).boundingRect();
+    int probePage           = -1;
+    GraphicsImageItem *item = nullptr;
+    if (pageAtScenePos(QPointF(visible.center().x(), visible.top() + 1),
+                       probePage, item))
+        return probePage;
+    return m_pageno;
 }
 
 void
 DocumentView::caretPlaceInitial() noexcept
 {
-    m_caret_index = 0;
+    const int page = caretInitialPage();
+    m_caret_index  = 0;
+    m_caret_pageno = page;
+    ensureCaretCharsLoaded();
 
     // Carry on from a mouse selection, at its end.
     if (hasTextSelection())
     {
-        m_caret_pageno = m_selection_end_page;
-        ensureCaretCharsLoaded();
         m_caret_index
             = caretIndexNear(m_caret_chars, m_caret_pageno, m_selection_end);
         return;
@@ -521,16 +626,6 @@ DocumentView::caretPlaceInitial() noexcept
     // Otherwise the first character visible in the viewport.
     const QRectF visible
         = m_gview->mapToScene(m_gview->viewport()->rect()).boundingRect();
-
-    int page                = m_pageno;
-    int probePage           = -1;
-    GraphicsImageItem *item = nullptr;
-    if (pageAtScenePos(QPointF(visible.center().x(), visible.top() + 1),
-                       probePage, item))
-        page = probePage;
-
-    m_caret_pageno = page;
-    ensureCaretCharsLoaded();
 
     for (int i = 0; i < static_cast<int>(m_caret_chars.size()); ++i)
     {
@@ -778,6 +873,8 @@ DocumentView::caretFollowSearchHit(int pageno, const fz_quad &quad) noexcept
     if (!m_caret_mode)
         return;
 
+    m_caret_waiting_motion = nullptr;
+
     // Single-page layout drops the selection when the page changes.
     if (pageno != m_caret_pageno && m_layout_mode == LayoutMode::SINGLE)
         caretExitVisual();
@@ -813,16 +910,12 @@ DocumentView::caretFollowSearchHit(int pageno, const fz_quad &quad) noexcept
 void
 DocumentView::caretToDocEdge(bool end) noexcept
 {
-    const int N = m_model->numPages();
-    for (int k = 0; k < N; ++k)
-    {
-        const int p = end ? N - 1 - k : k;
-        if (m_model->textCharsForPage(p).empty())
-            continue;
-        caretEnterPage(p);
-        m_caret_index = end ? static_cast<int>(m_caret_chars.size()) : 0;
+    const int page = end ? caretTextPageFrom(m_model->numPages() - 1, -1)
+                         : caretTextPageFrom(0, 1);
+    if (page < 0)
         return;
-    }
+    caretEnterPage(page);
+    m_caret_index = end ? static_cast<int>(m_caret_chars.size()) : 0;
 }
 
 void
@@ -999,6 +1092,9 @@ DocumentView::updateCaretSelection() noexcept
 bool
 DocumentView::caretBeginMotion(bool extend) noexcept
 {
+    m_caret_waiting_motion = nullptr; // this one replaces it
+    m_caret_page_wanted    = false;
+
     const bool ext = extend || m_caret_visual;
     if (ext)
     {
@@ -1026,6 +1122,8 @@ DocumentView::caretRunMotion(const std::function<void()> &motion,
     const bool ext = caretBeginMotion(extend);
     m_caret_pref_x = -1.0;
     motion();
+    caretWaitForPage([this, motion, extend]
+    { caretRunMotion(motion, extend); });
 
     if (ext)
         updateCaretSelection();
@@ -1040,6 +1138,7 @@ DocumentView::caretVerticalMotion(bool up, bool extend) noexcept
 
     const bool ext = caretBeginMotion(extend);
     caretMoveVertical(up);
+    caretWaitForPage([this, up, extend] { caretVerticalMotion(up, extend); });
     if (ext)
         updateCaretSelection();
 }
@@ -1196,6 +1295,8 @@ DocumentView::caretToggleVisual() noexcept
     if (!m_caret_mode)
         return;
 
+    m_caret_waiting_motion = nullptr;
+
     if (m_caret_visual && !m_caret_visual_line)
     {
         caretExitVisual();
@@ -1221,6 +1322,8 @@ DocumentView::caretToggleVisualLine() noexcept
     if (!m_caret_mode)
         return;
 
+    m_caret_waiting_motion = nullptr;
+
     if (m_caret_visual_line)
     {
         caretExitVisual();
@@ -1240,6 +1343,7 @@ DocumentView::caretToggleVisualLine() noexcept
 void
 DocumentView::caretExitVisual() noexcept
 {
+    m_caret_waiting_motion = nullptr;
     if (!m_caret_visual)
         return;
 
@@ -1255,6 +1359,8 @@ DocumentView::caretFindChar(uint32_t rune, bool forward) noexcept
 {
     if (!m_caret_mode || m_caret_chars.empty())
         return;
+
+    m_caret_waiting_motion = nullptr;
 
     m_caret_find_rune    = rune;
     m_caret_find_forward = forward;

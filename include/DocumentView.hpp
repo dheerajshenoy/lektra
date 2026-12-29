@@ -1109,6 +1109,19 @@ private:
     // Nearest page in that direction that has text; false if there is none.
     bool caretEnterAdjacentTextPage(bool next) noexcept;
     void caretPlaceInitial() noexcept;
+    // The page that caretPlaceInitial() puts the caret on
+    int caretInitialPage() const noexcept;
+    // The nearest page with text, from `first` on in the direction `step`; -1
+    // if there is none, or if finding out takes long. In that case it is looked
+    // for in the background, and the caret motion going on is run again after
+    // that (see caretWaitForPage()).
+    int caretTextPageFrom(int first, int step) noexcept;
+    void caretWaitForPage(std::function<void()> motion) noexcept;
+    void handleTextPageFound(int first, int step, int page,
+                             quint64 generation) noexcept;
+    void handleTextLayerChecked(bool found) noexcept;
+    void showNoTextForCaret() noexcept;
+    void showNoTextForSearch() noexcept;
     void caretWordNext() noexcept;
     void caretWordPrev() noexcept;
     void caretWordEnd() noexcept;
@@ -1298,6 +1311,21 @@ private:
     bool m_visual_line_mode               = false;
     // Caret Mode
     bool m_caret_mode                     = false;
+    // Caret mode starts once the document is found to have text
+    bool m_caret_waiting                  = false;
+    // The answer of the last Model::findTextPage()
+    struct TextPageAnswer
+    {
+        int first          = 0;
+        int step           = 0; // 0 for none
+        int page           = -1;
+        quint64 generation = 0;
+    };
+    TextPageAnswer m_caret_text_page;
+    // Set by caretTextPageFrom() when the motion going on has to wait, and the
+    // motion to run once the page is known
+    bool m_caret_page_wanted = false;
+    std::function<void()> m_caret_waiting_motion;
     bool m_caret_visual                   = false;
     bool m_caret_visual_line              = false;
     uint32_t m_caret_find_rune            = 0;
@@ -1459,6 +1487,9 @@ private:
     // and stale "No matches" popups from cancelled searches never fire.
     qint64 m_search_gen            = 0;
     qint64 m_search_dispatched_gen = 0;
+    // A search found nothing, and which message to show depends on whether the
+    // document has text at all. Reset by clearSearchHits().
+    bool m_search_waiting = false;
     QPointF m_selection_start, m_selection_end;
     QPointF m_last_selection_start, m_last_selection_end;
     std::vector<PageLocation> m_loc_history;
