@@ -22,6 +22,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <map>
 #include <new>
@@ -436,68 +437,93 @@ new_image_tracker_device(fz_context *ctx, fz_device *target,
     return reinterpret_cast<fz_device *>(dev);
 }
 
-// Restores the original pixels of each tracked image rect. The image is not
-// re-drawn on its own: that would skip the page's graphics state (clip paths,
-// blend modes, transparency groups) and visibly corrupt images that depend on
-// it. Instead the page's display list is replayed into a pixmap covering just
-// that rect, so every pixel comes out exactly as the plain render produced it.
-static void
-restore_image_regions(fz_context *ctx, fz_pixmap *pix,
-                      fz_image_tracker_device *tracker, fz_display_list *dlist,
-                      fz_matrix transform, fz_colorspace *colorspace)
+// The area of a tracked image that lies inside `box`.
+static fz_irect
+image_area(const ImageRect &image, fz_irect box) noexcept
 {
-    if (tracker->rect_count == 0)
-        return;
+    return fz_intersect_irect(image.bbox, box);
+}
 
-    const int n = fz_pixmap_components(ctx, pix);
-
+// A copy of the part of `pix` that holds all the tracked images, to put them
+// back after the colours of the page were changed. Null if there are none. The
+// pixels are kept rather than the images drawn again, as those depend on the
+// graphics state of the page (clip paths, blend modes, transparency groups).
+static fz_pixmap *
+save_image_regions(fz_context *ctx, fz_pixmap *pix,
+                   const fz_image_tracker_device *tracker)
+{
+    const fz_irect box = fz_pixmap_bbox(ctx, pix);
+    fz_irect all       = fz_empty_irect;
     for (int i = 0; i < tracker->rect_count; ++i)
     {
-        const ImageRect &ir = tracker->rects[i];
-
-        const fz_irect clipped
-            = fz_intersect_irect(ir.bbox, fz_pixmap_bbox(ctx, pix));
-        if (fz_is_empty_irect(clipped))
+        const fz_irect area = image_area(tracker->rects[i], box);
+        if (fz_is_empty_irect(area))
             continue;
+        if (fz_is_empty_irect(all))
+            all = area;
+        else
+            all = {std::min(all.x0, area.x0), std::min(all.y0, area.y0),
+                   std::max(all.x1, area.x1), std::max(all.y1, area.y1)};
+    }
+    if (fz_is_empty_irect(all))
+        return nullptr;
 
-        fz_pixmap *sub      = nullptr;
-        fz_device *draw_dev = nullptr;
+    fz_pixmap *saved      = fz_new_pixmap_with_bbox(ctx, pix->colorspace, all,
+                                                    nullptr, pix->alpha);
+    const size_t rowBytes = static_cast<size_t>(saved->w) * saved->n;
+    for (int y = all.y0; y < all.y1; ++y)
+        std::memcpy(saved->samples + (y - saved->y) * saved->stride,
+                    pix->samples + (y - pix->y) * pix->stride
+                        + static_cast<ptrdiff_t>(all.x0 - pix->x) * pix->n,
+                    rowBytes);
+    return saved;
+}
 
-        fz_try(ctx)
+// Puts the images back from what save_image_regions() returned. Images can
+// overlap, or be cut in thousands of strips: the page is walked in bands
+// between their top and bottom edges, so that each pixel is copied only once.
+static void
+restore_image_regions(fz_context *ctx, fz_pixmap *pix, const fz_pixmap *saved,
+                      const fz_image_tracker_device *tracker) noexcept
+{
+    const fz_irect box = fz_pixmap_bbox(ctx, pix);
+    std::vector<fz_irect> areas;
+    std::vector<int> edges;
+    for (int i = 0; i < tracker->rect_count; ++i)
+    {
+        const fz_irect area = image_area(tracker->rects[i], box);
+        if (fz_is_empty_irect(area))
+            continue;
+        areas.push_back(area);
+        edges.push_back(area.y0);
+        edges.push_back(area.y1);
+    }
+    std::sort(areas.begin(), areas.end(), [](const auto &a, const auto &b)
+    { return a.x0 < b.x0; });
+    std::sort(edges.begin(), edges.end());
+    edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
+
+    for (size_t band = 0; band + 1 < edges.size(); ++band)
+    {
+        const int top    = edges[band];
+        const int bottom = edges[band + 1];
+        int done         = box.x0; // copied up to here in this band
+        for (const fz_irect &area : areas)
         {
-            sub = fz_new_pixmap_with_bbox(ctx, colorspace, clipped, nullptr, 0);
-            fz_clear_pixmap_with_value(ctx, sub, 255);
-
-            draw_dev = fz_new_draw_device(ctx, fz_identity, sub);
-            fz_run_display_list(ctx, dlist, draw_dev, transform,
-                                fz_rect_from_irect(clipped), nullptr);
-            fz_close_device(ctx, draw_dev);
-
-            const int sub_stride       = fz_pixmap_stride(ctx, sub);
-            const int pix_stride       = fz_pixmap_stride(ctx, pix);
-            unsigned char *sub_samples = fz_pixmap_samples(ctx, sub);
-            unsigned char *pix_samples = fz_pixmap_samples(ctx, pix);
-            const int pix_x0           = fz_pixmap_x(ctx, pix);
-            const int pix_y0           = fz_pixmap_y(ctx, pix);
-
-            for (int y = clipped.y0; y < clipped.y1; ++y)
-            {
-                unsigned char *src
-                    = sub_samples + (y - clipped.y0) * sub_stride;
-                unsigned char *dst = pix_samples + (y - pix_y0) * pix_stride
-                                     + (clipped.x0 - pix_x0) * n;
-                std::memcpy(dst, src, (clipped.x1 - clipped.x0) * n);
-            }
-        }
-        fz_always(ctx)
-        {
-            fz_drop_device(ctx, draw_dev);
-            fz_drop_pixmap(ctx, sub);
-        }
-        fz_catch(ctx)
-        {
-            fz_warn(ctx, "Failed to restore image region: %s",
-                    fz_caught_message(ctx));
+            if (area.y0 > top || area.y1 < bottom)
+                continue;
+            const int left = std::max(area.x0, done);
+            if (area.x1 <= left)
+                continue;
+            const size_t bytes = static_cast<size_t>(area.x1 - left) * pix->n;
+            for (int y = top; y < bottom; ++y)
+                std::memcpy(
+                    pix->samples + (y - pix->y) * pix->stride
+                        + static_cast<ptrdiff_t>(left - pix->x) * pix->n,
+                    saved->samples + (y - saved->y) * saved->stride
+                        + static_cast<ptrdiff_t>(left - saved->x) * saved->n,
+                    bytes);
+            done = area.x1;
         }
     }
 }
@@ -864,6 +890,8 @@ Model::renderPageWithExtrasAsync(
     fz_pixmap *pix        = nullptr;
     fz_device *dev        = nullptr;
     fz_device *tracker    = nullptr;
+    fz_pixmap *savedImages = nullptr; // the images before the colour change
+    fz_var(savedImages);
     // The pixels are drawn straight into memory that the QImage then owns, so
     // there is no copy of the whole page afterwards. Freed here only if it
     // was never handed to a QImage.
@@ -963,6 +991,13 @@ Model::renderPageWithExtrasAsync(
         const bool tint_active = needsTint(fg, bg);
         const bool high_contrast_active
             = m_config.behavior.high_contrast.enabled;
+        // Image protection covers both invert and high contrast: if the
+        // user has asked for images to be preserved, their original pixels
+        // are kept here and put back after the pass below.
+        if (tracker)
+            savedImages = save_image_regions(
+                ctx, pix, reinterpret_cast<fz_image_tracker_device *>(tracker));
+
         if (tint_active || job.invert_color || high_contrast_active)
         {
             unsigned char hc[256];
@@ -996,17 +1031,10 @@ Model::renderPageWithExtrasAsync(
             }
         }
 
-        // Image protection covers both invert and high contrast: if the
-        // user has asked for images to be preserved, restore their
-        // original pixels after any post-processing pass has touched them.
-        if ((job.invert_color || high_contrast_active)
-            && m_config.behavior.dont_invert_images && supports_image_blocks()
-            && tracker)
-        {
+        if (savedImages)
             restore_image_regions(
-                ctx, pix, reinterpret_cast<fz_image_tracker_device *>(tracker),
-                dlist, transform, m_colorspace);
-        }
+                ctx, pix, savedImages,
+                reinterpret_cast<fz_image_tracker_device *>(tracker));
 
         const int width  = fz_pixmap_width(ctx, pix);
         const int height = fz_pixmap_height(ctx, pix);
@@ -1139,6 +1167,7 @@ Model::renderPageWithExtrasAsync(
         fz_drop_device(ctx, dev);
 
         fz_drop_link(ctx, head);
+        fz_drop_pixmap(ctx, savedImages);
         fz_drop_pixmap(ctx, pix);
         delete[] pixels; // null once a QImage owns it
         fz_drop_display_list(ctx, dlist);

@@ -114,6 +114,7 @@
 - Fix blurry text appearing while scrolling quickly: pages are now rendered in full up to a much larger size, and the preview shown while a zoomed page sharpens is clearer
 - URLs that wrap across lines are now detected as a single link, and URL detection no longer misplaces links after non-BMP characters
 - Prevent fit mode from scrolling the page
+- Pages with many images render faster with inverted colours or high contrast when `behavior.dont_invert_images` is on, and `behavior.text_weight` now also applies to text over images.
 
 ### Core
 
