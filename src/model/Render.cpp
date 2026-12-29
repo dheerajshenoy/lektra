@@ -6,6 +6,7 @@
 #include "PageTransform.hpp"
 #include "PixmapPost.hpp"
 #include "RenderTrace.hpp"
+#include "SvgSource.hpp"
 #include "utils.hpp"
 
 #include <QFile>
@@ -574,6 +575,88 @@ Model::RenderJob::regionToRender(int fullW, int fullH) const noexcept
         .intersected(QRect(0, 0, fullW, fullH));
 }
 
+// The largest size up to `size` that an image is drawn at, to bound its memory.
+QSize
+Model::cappedImageSize(const QSize &size) noexcept
+{
+    constexpr double MAX_RENDER_EDGE   = 16384.0;
+    constexpr double MAX_RENDER_PIXELS = 64.0 * 1024.0 * 1024.0;
+
+    const double w     = std::max(1, size.width());
+    const double h     = std::max(1, size.height());
+    const double scale = std::min({1.0, MAX_RENDER_EDGE / w,
+                                   MAX_RENDER_EDGE / h,
+                                   std::sqrt(MAX_RENDER_PIXELS / (w * h))});
+    return {std::max(1, static_cast<int>(w * scale)),
+            std::max(1, static_cast<int>(h * scale))};
+}
+
+// `image` as the view shows it: turned, mirrored and inverted.
+static QImage
+orientImage(QImage image, float rotation, bool flipH, bool flipV, bool invert,
+            float dpr) noexcept
+{
+    QTransform transform;
+    transform.rotate(rotation);
+    if (flipH)
+        transform.scale(-1.0, 1.0);
+    if (flipV)
+        transform.scale(1.0, -1.0);
+    if (!transform.isIdentity())
+        image = image.transformed(transform, Qt::SmoothTransformation);
+    if (invert)
+        image.invertPixels();
+    image.setDevicePixelRatio(dpr);
+    return image;
+}
+
+Model::SvgRenderJob
+Model::createSvgRenderJob() const noexcept
+{
+    SvgRenderJob job;
+    if (!m_svg)
+        return job;
+
+    // (Limited first, so that a deep zoom cannot overflow an int)
+    const auto pixels = [this](int length)
+    {
+        return static_cast<int>(
+            std::clamp(static_cast<double>(length) * m_zoom * m_dpr, 1.0, 1e9));
+    };
+    const QSize wanted(pixels(m_svg->size().width()),
+                       pixels(m_svg->size().height()));
+    job.source   = m_svg;
+    job.size     = cappedImageSize(wanted);
+    job.capped   = job.size != wanted;
+    job.rotation = m_rotation;
+    job.dpr      = m_dpr;
+    job.flip_h   = m_flip_h;
+    job.flip_v   = m_flip_v;
+    job.invert   = m_invert_color;
+    return job;
+}
+
+QImage
+Model::renderSvg(const SvgRenderJob &job) noexcept
+{
+    if (!job.source)
+        return {};
+    QImage image = job.source->render(job.size);
+    if (image.isNull())
+        return {};
+    return orientImage(std::move(image), job.rotation, job.flip_h, job.flip_v,
+                       job.invert, job.dpr);
+}
+
+QImage
+Model::svgPreview() const noexcept
+{
+    if (!m_svg || m_image_cache.isNull())
+        return {};
+    return orientImage(m_image_cache, m_rotation, m_flip_h, m_flip_v,
+                       m_invert_color, m_dpr);
+}
+
 QImage
 Model::requestImageRender(bool highQuality) noexcept
 {
@@ -607,6 +690,9 @@ Model::requestImageRender(bool highQuality) noexcept
     if (m_image_cache.isNull())
         return {};
 
+    if (m_svg)
+        return renderSvg(createSvgRenderJob());
+
     // 2. Determine base dimensions after rotation
     // Use QTransform to see how dimensions swap at 90/270 degrees
     QTransform rotationTransform;
@@ -623,31 +709,10 @@ Model::requestImageRender(bool highQuality) noexcept
     int rw = std::max(1, (int)(rotatedWidth * m_zoom * m_dpr));
     int rh = std::max(1, (int)(rotatedHeight * m_zoom * m_dpr));
 
-    // 4. Capping Logic (Remains largely the same, but uses new rw/rh)
-    constexpr int MAX_RENDER_EDGE      = 16384;
-    constexpr double MAX_RENDER_PIXELS = 64.0 * 1024.0 * 1024.0;
-
-    const double pixel_count
-        = static_cast<double>(rw) * static_cast<double>(rh);
-    double cap_scale = 1.0;
-
-    if (rw > MAX_RENDER_EDGE || rh > MAX_RENDER_EDGE)
-    {
-        cap_scale = std::min((double)MAX_RENDER_EDGE / rw,
-                             (double)MAX_RENDER_EDGE / rh);
-    }
-
-    if (pixel_count > MAX_RENDER_PIXELS)
-    {
-        cap_scale
-            = std::min(cap_scale, std::sqrt(MAX_RENDER_PIXELS / pixel_count));
-    }
-
-    if (cap_scale < 1.0)
-    {
-        rw = std::max(1, static_cast<int>(rw * cap_scale));
-        rh = std::max(1, static_cast<int>(rh * cap_scale));
-    }
+    // 4. Limit the size
+    const QSize capped = cappedImageSize(QSize(rw, rh));
+    rw                 = capped.width();
+    rh                 = capped.height();
 
     // 5. Perform Transformation
     const Qt::TransformationMode mode
@@ -1674,10 +1739,18 @@ Model::renderPageForPrint(int pageno, float dpi, bool grayscale,
 
     if (m_is_image)
     {
-        const auto [w, h]   = getPageDimensions(pageno);
-        const QImage source = (m_is_animated && m_movie)
-                                  ? m_movie->currentImage()
-                                  : m_image_cache;
+        const auto [w, h] = getPageDimensions(pageno);
+        QImage source     = (m_is_animated && m_movie) ? m_movie->currentImage()
+                                                       : m_image_cache;
+        // An SVG is drawn anew, as sharp as the printer wants it
+        if (m_svg)
+        {
+            const QSize size(qMax(1, qRound(w * dpi / 72.0)),
+                             qMax(1, qRound(h * dpi / 72.0)));
+            if (printSizeAllowed(size.width(), size.height(), 4))
+                if (QImage sharp = m_svg->render(size); !sharp.isNull())
+                    source = std::move(sharp);
+        }
         return printImage(source, QSizeF(w, h), dpi, grayscale);
     }
 

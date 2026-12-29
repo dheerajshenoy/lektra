@@ -88,7 +88,6 @@
 ### Feature ideas
 
 - [ ] CAD Engineering drawing line width support
-- [ ] Re-render SVGs at each zoom so they stay sharp
 - [ ] OCR for scanned pages
 - [ ] Search options: whole word, ignore accents, match across line breaks and hyphens
 - [ ] Encryption dialog with owner password and permissions

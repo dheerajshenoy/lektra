@@ -75,6 +75,22 @@ PrintJob::requestRender(int index)
         return;
     }
 
+    // The resolution is that of the page at its own size, but paintPage() fits
+    // it to the paper. An SVG is often much smaller than that, and can be drawn
+    // for the size it gets there.
+    auto dpi = m_options.dpi;
+    if (model->svgSource())
+    {
+        const QSizeF page  = model->pageSizePts(m_options.pages[index]);
+        const QSizeF paper = m_printer->pageLayout().paintRectPoints().size();
+        const double pageLong   = qMax(page.width(), page.height());
+        const double pageShort  = qMin(page.width(), page.height());
+        const double paperLong  = qMax(paper.width(), paper.height());
+        const double paperShort = qMin(paper.width(), paper.height());
+        if (pageShort > 0 && paperShort > 0)
+            dpi *= qMin(paperLong / pageLong, paperShort / pageShort);
+    }
+
     auto *watcher = new QFutureWatcher<QImage>(this);
     connect(watcher, &QFutureWatcher<QImage>::finished, this,
             [this, watcher, index]
@@ -84,7 +100,7 @@ PrintJob::requestRender(int index)
         onRendered(index, image);
     });
     watcher->setFuture(model->renderPageForPrintAsync(
-        m_options.pages[index], m_options.dpi, m_options.grayscale, m_cancel));
+        m_options.pages[index], dpi, m_options.grayscale, m_cancel));
 }
 
 void
@@ -129,13 +145,14 @@ PrintJob::onRendered(int index, const QImage &image)
 void
 PrintJob::paintPage(int index, const QImage &image)
 {
-    const int pageno  = m_options.pages[index];
-    const QSizeF pageSize = m_view->model()->pageSizePts(pageno);
-    const double w        = pageSize.width();
-    const double h        = pageSize.height();
+    const int pageno = m_options.pages[index];
+    // Not the size the document gives for the page: it may have been reloaded
+    // since the picture was made.
+    const double w = image.width();
+    const double h = image.height();
 
     // The paper turns to match the page, so a landscape page is not shrunk
-    // onto portrait paper. (The dimensions are known: the page was rendered.)
+    // onto portrait paper.
     m_printer->setPageOrientation(w > h ? QPageLayout::Landscape
                                         : QPageLayout::Portrait);
 
@@ -155,10 +172,7 @@ PrintJob::paintPage(int index, const QImage &image)
 
     // Fit the page to the printable area, keeping its proportions, centred.
     const QSizeF area(m_printer->width(), m_printer->height());
-    const double aspect = (w > 0 && h > 0)
-                              ? w / h
-                              : static_cast<double>(image.width())
-                                    / image.height();
+    const double aspect = w / h;
     QSizeF size(area.width(), area.width() / aspect);
     if (size.height() > area.height())
         size = QSizeF(area.height() * aspect, area.height());

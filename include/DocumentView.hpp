@@ -591,6 +591,10 @@ public:
     void createAndAddPageItem(int pageno, QImage image, QSize fullSize = {},
                               QRect region = {}) noexcept;
     void renderImage() noexcept;
+    // Shows the SVG at once, stretched if need be, and has it drawn for the
+    // current zoom in the background.
+    void renderSvg() noexcept;
+    [[nodiscard]] bool svgIsCurrent() const noexcept;
     void renderPages() noexcept;
     // Refresh once scrolling or zooming settles: like renderPages(), but leaves
     // alone the pages that are already rendered with identical settings.
@@ -1413,6 +1417,12 @@ private:
     bool pageRenderIsCurrent(int pageno,
                              const PageRenderKey &key) const noexcept;
     QHash<int, PageRenderKey> m_page_render_keys;
+    // What the SVG on screen was drawn for, and from which file contents. One
+    // is drawn at a time; when it is done and something else is wanted by
+    // then, that is drawn next.
+    PageRenderKey m_svg_key;
+    std::weak_ptr<SvgSource> m_svg_shown;
+    bool m_svg_rendering = false;
     // The point relayoutTrimmedPages() held on to last, and the view it left.
     // The view scrolls by whole pixels, so measuring the point again for every
     // one of a series of updates would add up to a drift.

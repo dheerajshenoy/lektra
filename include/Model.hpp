@@ -46,7 +46,9 @@ struct RenderCancel
     }
 };
 
+class FrameSource;
 class ImageAnimation;
+class SvgSource;
 class TextHighlightAnnotationCommand;
 class TextAnnotationCommand;
 class DocumentView;
@@ -654,6 +656,30 @@ public:
                       const std::function<void(PageRenderResult)> &callback,
                       std::shared_ptr<RenderCancel> cancel = nullptr) noexcept;
     QImage requestImageRender(bool highQuality = false) noexcept;
+
+    // What it takes to draw the open SVG as it is shown now. It does not refer
+    // to the model, so it can be drawn on any thread.
+    struct SvgRenderJob
+    {
+        std::shared_ptr<SvgSource> source;
+        QSize size;             // in pixels, before the rotation
+        bool capped    = false; // smaller than the zoom asks for
+        float rotation = 0.0f;
+        float dpr      = 1.0f;
+        bool flip_h    = false;
+        bool flip_v    = false;
+        bool invert    = false;
+    };
+    [[nodiscard]] SvgRenderJob createSvgRenderJob() const noexcept;
+    [[nodiscard]] static QImage renderSvg(const SvgRenderJob &job) noexcept;
+    // The SVG drawn at its own size but otherwise as it is shown, to stretch
+    // until the sharp one is ready.
+    [[nodiscard]] QImage svgPreview() const noexcept;
+    // Null unless the open document is an SVG.
+    [[nodiscard]] const std::shared_ptr<SvgSource> &svgSource() const noexcept
+    {
+        return m_svg;
+    }
     // Rasterizes a page (plus its links/annotations) off the GUI
     // thread. `cancel` (optional) is polled between the render
     // phases; once set the remaining phases are skipped and the
@@ -1553,7 +1579,21 @@ private:
     std::atomic<int> m_search_match_count = 0;
     std::atomic<bool> m_search_cancelled  = false;
 
+    [[nodiscard]] static QSize cappedImageSize(const QSize &size) noexcept;
+    struct DecodedImage
+    {
+        QImage image; // or the first frame; null if the file cannot be read
+        QSize size;   // its own size, which an SVG may be drawn smaller than
+        std::shared_ptr<SvgSource> svg;      // only for an SVG
+        std::shared_ptr<FrameSource> frames; // only for an animation
+        int delayMs = 100;                   // of the first frame
+    };
+    [[nodiscard]] static DecodedImage decodeImage(const QString &path,
+                                                  FileType type) noexcept;
+    void installImage(DecodedImage decoded) noexcept;
+
     QImage m_image_cache;
+    std::shared_ptr<SvgSource> m_svg; // m_image_cache has it at its own size
     bool m_is_image         = false;
     bool m_is_animated      = false;
     ImageAnimation *m_movie = nullptr;

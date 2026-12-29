@@ -1427,6 +1427,7 @@ DocumentView::tryReloadLater(int attempt) noexcept
     if (m_model->isImage())
     {
         renderImage();
+        startGifPlayback(); // of the new file, if it is an animation
     }
     else
     {

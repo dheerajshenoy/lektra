@@ -1265,7 +1265,8 @@ Model::invalidatePageCaches() noexcept
 
     // DjVu comes here for every zoom and rotation, for the images above. The
     // text and the page sizes stay right until the document is closed.
-    if (m_filetype == FileType::DJVU)
+    // An image has only the one size, which nothing would find out again.
+    if (m_filetype == FileType::DJVU || m_is_image)
         return;
 
     forgetText();

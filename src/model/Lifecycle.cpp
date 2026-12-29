@@ -7,6 +7,7 @@
 #include "ImageAnimation.hpp"
 #include "JxlDecoder.hpp"
 #include "Model.hpp"
+#include "SvgSource.hpp"
 #include "utils.hpp"
 
 #include <QFile>
@@ -18,7 +19,6 @@
 #include <QMovie>
 #include <QPainter>
 #include <QSaveFile>
-#include <QSvgRenderer>
 #include <QtConcurrent/QtConcurrent>
 #include <algorithm>
 #include <array>
@@ -58,101 +58,6 @@
 #endif
 namespace
 {
-
-struct RsvgRect
-{
-    double x, y, w, h;
-};
-struct GErr
-{
-    int domain, code;
-    char *msg;
-};
-
-using PFN_rsvg_new     = void *(*)(const char *, GErr **);
-using PFN_rsvg_size    = int (*)(void *, double *, double *);
-using PFN_rsvg_render  = int (*)(void *, void *, const RsvgRect *, GErr **);
-using PFN_g_unref      = void (*)(void *);
-using PFN_g_errfree    = void (*)(GErr *);
-using PFN_surf_new     = void *(*)(int, int, int);
-using PFN_cr_new       = void *(*)(void *);
-using PFN_cr_destroy   = void (*)(void *);
-using PFN_surf_flush   = void (*)(void *);
-using PFN_surf_destroy = void (*)(void *);
-using PFN_surf_data    = unsigned char *(*)(void *);
-using PFN_surf_stride  = int (*)(void *);
-
-struct RsvgLib
-{
-    PFN_rsvg_new new_from_file    = nullptr;
-    PFN_rsvg_size get_size        = nullptr;
-    PFN_rsvg_render render        = nullptr;
-    PFN_g_unref g_unref           = nullptr;
-    PFN_g_errfree g_errfree       = nullptr;
-    PFN_surf_new surf_new         = nullptr;
-    PFN_cr_new cr_new             = nullptr;
-    PFN_cr_destroy cr_destroy     = nullptr;
-    PFN_surf_flush surf_flush     = nullptr;
-    PFN_surf_destroy surf_destroy = nullptr;
-    PFN_surf_data surf_data       = nullptr;
-    PFN_surf_stride surf_stride   = nullptr;
-    bool ok                       = false;
-
-    static RsvgLib &get() noexcept
-    {
-        static RsvgLib s;
-        return s;
-    }
-
-private:
-#if defined(Q_OS_WIN)
-    // MSYS2/vcpkg ship these names on Windows
-    QLibrary rsvg_lib{"librsvg-2-2"};
-    QLibrary cairo_lib{"libcairo-2"};
-#else
-    // Resolved by DynLib::load: librsvg-2.so.2 / librsvg-2.2.dylib, etc.
-    QLibrary rsvg_lib;
-    QLibrary cairo_lib;
-#endif
-
-    RsvgLib() noexcept
-    {
-#if defined(Q_OS_WIN)
-        const bool loaded = rsvg_lib.load() && cairo_lib.load();
-#else
-        const bool loaded
-            = DynLib::load(rsvg_lib, "LEKTRA_LIB_RSVG", "rsvg-2", {"2"})
-              && DynLib::load(cairo_lib, "LEKTRA_LIB_CAIRO", "cairo", {"2"});
-#endif
-        if (!loaded)
-        {
-            qCritical() << "Unable to load librsvg or libcairo";
-            return;
-        }
-
-#define LOADSYM(lib, field, sym)                                               \
-    field = reinterpret_cast<decltype(field)>(lib.resolve(sym));               \
-    if (!field)                                                                \
-        return;
-
-        // g_object_unref / g_error_free live in gobject/glib which are
-        // transitive deps of librsvg, so rsvg_lib.resolve() finds them.
-        LOADSYM(rsvg_lib, new_from_file, "rsvg_handle_new_from_file")
-        LOADSYM(rsvg_lib, get_size, "rsvg_handle_get_intrinsic_size_in_pixels")
-        LOADSYM(rsvg_lib, render, "rsvg_handle_render_document")
-        LOADSYM(rsvg_lib, g_unref, "g_object_unref")
-        LOADSYM(rsvg_lib, g_errfree, "g_error_free")
-        LOADSYM(cairo_lib, surf_new, "cairo_image_surface_create")
-        LOADSYM(cairo_lib, cr_new, "cairo_create")
-        LOADSYM(cairo_lib, cr_destroy, "cairo_destroy")
-        LOADSYM(cairo_lib, surf_flush, "cairo_surface_flush")
-        LOADSYM(cairo_lib, surf_destroy, "cairo_surface_destroy")
-        LOADSYM(cairo_lib, surf_data, "cairo_image_surface_get_data")
-        LOADSYM(cairo_lib, surf_stride, "cairo_image_surface_get_stride")
-#undef LOADSYM
-        ok = true;
-    }
-};
 
 // ---- libexif dynamic-loader support -------------------------------------
 // ExifEntry / ExifContent struct layouts have been stable since libexif
@@ -643,10 +548,84 @@ Model::cleanup_image() noexcept
     {
         std::lock_guard<std::mutex> lock(m_page_dim_mutex);
         m_image_cache = QImage();
+        m_svg.reset();
         m_page_dim_cache.reset(0);
         m_default_page_dim = {};
     }
     clearContentBBoxes();
+}
+
+// Reads an image file, whatever its kind. Runs on any thread.
+Model::DecodedImage
+Model::decodeImage(const QString &path, FileType type) noexcept
+{
+    DecodedImage out;
+    if (type == FileType::SVG)
+    {
+        out.svg = SvgSource::open(path);
+        if (out.svg)
+        {
+            out.size  = out.svg->size();
+            out.image = out.svg->render(cappedImageSize(out.size));
+        }
+        return out;
+    }
+
+    // Of an animation only the first frame is decoded here. It then plays on
+    // from there, one frame at a time, so they are never all in memory.
+    if (isMuPdfImage(type))
+        out.image = decodeMuPdfImage(path);
+    else if (type == FileType::JXL)
+    {
+        if (std::shared_ptr<JxlAnimation> jxl = JxlAnimation::load(path))
+        {
+            out.image = jxl->nextFrame(&out.delayMs);
+            if (jxl->isAnimated())
+                out.frames = jxl;
+        }
+    }
+    else
+    {
+        out.frames = FrameSource::open(path);
+        if (out.frames)
+            out.image = out.frames->nextFrame(&out.delayMs);
+        if (out.image.isNull())
+        {
+            // Not animated, or cannot be played after all
+            out.frames.reset();
+            QImageReader reader(path);
+            reader.setAutoTransform(true);
+            out.image = reader.read();
+        }
+    }
+    out.size = out.image.size();
+    return out;
+}
+
+// Puts an image that could be read in place of what is open. GUI thread only.
+void
+Model::installImage(DecodedImage decoded) noexcept
+{
+    // Prevent a previous doc's render worker from touching state we are about
+    // to swap out.
+    waitForPendingRenders();
+    m_render_cancelled.store(false, std::memory_order_release);
+    cleanup_image();
+    m_is_image         = true;
+    m_is_animated      = decoded.frames != nullptr;
+    m_success          = true;
+    m_page_count       = 1;
+    m_default_page_dim = {decoded.size.width() * 72.0f / m_dpi,
+                          decoded.size.height() * 72.0f / m_dpi};
+    m_page_dim_cache.dimensions.assign(1, m_default_page_dim);
+    m_page_dim_cache.known.assign(1, true);
+    m_svg = std::move(decoded.svg);
+    if (decoded.frames)
+        m_movie = new ImageAnimation(std::move(decoded.frames),
+                                     std::move(decoded.image), decoded.delayMs,
+                                     this);
+    else
+        m_image_cache = std::move(decoded.image);
 }
 
 void
@@ -745,187 +724,21 @@ Model::trackOpen(const QFuture<void> &future) noexcept
 QFuture<void>
 Model::openAsync_image(const QString &canonPath) noexcept
 {
-    return QtConcurrent::run([this, canonPath]
+    return QtConcurrent::run([this, canonPath, type = m_filetype]
     {
-        if (m_filetype == FileType::SVG)
-        {
-            QImage img;
-            int iw = 0, ih = 0;
-            bool svg_rendered = false;
-            auto &rsvg        = RsvgLib::get();
-            if (rsvg.ok)
-            {
-                GErr *gerr = nullptr;
-                void *handle
-                    = rsvg.new_from_file(canonPath.toUtf8().constData(), &gerr);
-                if (!handle)
-                {
-                    if (gerr)
-                        rsvg.g_errfree(gerr);
-                    QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                              Qt::QueuedConnection);
-                    return;
-                }
-                double w_d = 0, h_d = 0;
-                if (!rsvg.get_size(handle, &w_d, &h_d) || w_d <= 0 || h_d <= 0)
-                    w_d = 800, h_d = 600;
-                iw          = static_cast<int>(w_d);
-                ih          = static_cast<int>(h_d);
-                void *surf  = rsvg.surf_new(0 /*CAIRO_FORMAT_ARGB32*/, iw, ih);
-                void *cr    = rsvg.cr_new(surf);
-                RsvgRect vp = {0.0, 0.0, w_d, h_d};
-                gerr        = nullptr;
-                rsvg.render(handle, cr, &vp, &gerr);
-                rsvg.cr_destroy(cr);
-                rsvg.g_unref(handle);
-                if (gerr)
-                {
-                    rsvg.g_errfree(gerr);
-                    rsvg.surf_destroy(surf);
-                    QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                              Qt::QueuedConnection);
-                    return;
-                }
-                rsvg.surf_flush(surf);
-                img = QImage(rsvg.surf_data(surf), iw, ih,
-                             rsvg.surf_stride(surf),
-                             QImage::Format_ARGB32_Premultiplied)
-                          .copy();
-                rsvg.surf_destroy(surf);
-                svg_rendered = true;
-            }
-            if (!svg_rendered)
-            {
-                QSvgRenderer renderer(canonPath);
-                if (!renderer.isValid())
-                {
-                    QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                              Qt::QueuedConnection);
-                    return;
-                }
-                QSize sz = renderer.defaultSize();
-                if (sz.isEmpty())
-                    sz = QSize(800, 600);
-                iw  = sz.width();
-                ih  = sz.height();
-                img = QImage(sz, QImage::Format_ARGB32);
-                img.fill(Qt::transparent);
-                QPainter p(&img);
-                renderer.render(&p);
-            }
-            const float fw = static_cast<float>(iw);
-            const float fh = static_cast<float>(ih);
-            QMetaObject::invokeMethod(
-                this, [this, img = std::move(img), fw, fh]() mutable
-            {
-                // Prevent a previous doc's render worker from touching
-                // state we are about to swap out.
-                waitForPendingRenders();
-                cleanup_image();
-                m_is_image         = true;
-                m_is_animated      = false;
-                m_success          = true;
-                m_page_count       = 1;
-                m_default_page_dim = {fw * 72.0f / m_dpi, fh * 72.0f / m_dpi};
-                m_page_dim_cache.dimensions.assign(1, m_default_page_dim);
-                m_page_dim_cache.known.assign(1, true);
-                m_image_cache = std::move(img);
-                emit openFileFinished();
-            }, Qt::QueuedConnection);
-            return;
-        }
-
-        if (isMuPdfImage(m_filetype))
-        {
-            QImage img = decodeMuPdfImage(canonPath);
-            if (img.isNull())
-            {
-                QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                          Qt::QueuedConnection);
-                return;
-            }
-            const float fw = static_cast<float>(img.width());
-            const float fh = static_cast<float>(img.height());
-            QMetaObject::invokeMethod(
-                this, [this, img = std::move(img), fw, fh]() mutable
-            {
-                waitForPendingRenders();
-                cleanup_image();
-                m_is_image         = true;
-                m_is_animated      = false;
-                m_success          = true;
-                m_page_count       = 1;
-                m_default_page_dim = {fw * 72.0f / m_dpi, fh * 72.0f / m_dpi};
-                m_page_dim_cache.dimensions.assign(1, m_default_page_dim);
-                m_page_dim_cache.known.assign(1, true);
-                m_image_cache = std::move(img);
-                emit openFileFinished();
-            }, Qt::QueuedConnection);
-            return;
-        }
-
-        // The first frame is decoded here. An animation then plays on from
-        // there, one frame at a time, so they are never all in memory.
-        std::shared_ptr<FrameSource> frames;
-        QImage first;
-        int delayMs = 100;
-        if (m_filetype == FileType::JXL)
-        {
-            if (std::shared_ptr<JxlAnimation> jxl
-                = JxlAnimation::load(canonPath))
-            {
-                first = jxl->nextFrame(&delayMs);
-                if (jxl->isAnimated())
-                    frames = jxl;
-            }
-        }
-        else
-        {
-            frames = FrameSource::open(canonPath);
-            if (frames)
-                first = frames->nextFrame(&delayMs);
-            if (first.isNull())
-            {
-                // Not animated, or cannot be played after all
-                frames.reset();
-                QImageReader reader(canonPath);
-                reader.setAutoTransform(true);
-                first = reader.read();
-            }
-        }
-
-        if (first.isNull())
+        DecodedImage decoded = decodeImage(canonPath, type);
+        if (decoded.image.isNull())
         {
             QMetaObject::invokeMethod(this, &Model::openFileFailed,
                                       Qt::QueuedConnection);
             return;
         }
-
-        const float w = static_cast<float>(first.width());
-        const float h = static_cast<float>(first.height());
-        // (Everything it captures can be copied, for older Qt versions.)
-        QMetaObject::invokeMethod(this,
-                                  [this, first = std::move(first), w, h,
-                                   frames = std::move(frames),
-                                   delayMs]() mutable
+        QMetaObject::invokeMethod(
+            this, [this, decoded = std::move(decoded)]() mutable
         {
-            waitForPendingRenders();
-            cleanup_image();
-            m_is_image         = true;
-            m_is_animated      = frames != nullptr;
-            m_success          = true;
-            m_page_count       = 1;
-            m_default_page_dim = {w * 72.0f / m_dpi, h * 72.0f / m_dpi};
-            m_page_dim_cache.dimensions.assign(1, m_default_page_dim);
-            m_page_dim_cache.known.assign(1, true);
-            if (frames)
-                m_movie = new ImageAnimation(std::move(frames),
-                                             std::move(first), delayMs, this);
-            else
-                m_image_cache = std::move(first);
+            installImage(std::move(decoded));
             emit openFileFinished();
-        },
-                                  Qt::QueuedConnection);
+        }, Qt::QueuedConnection);
     });
 }
 
@@ -1512,6 +1325,15 @@ Model::reloadDocument() noexcept
 
     // What is read now is what is on disk, without unsaved redactions
     m_redacted = false;
+
+    if (m_is_image)
+    {
+        DecodedImage decoded = decodeImage(m_filepath, m_filetype);
+        if (decoded.image.isNull())
+            return false; // keep what is open
+        installImage(std::move(decoded));
+        return true;
+    }
 
     // Open the fresh document BEFORE cleanup() drops the old one.
     // cleanup() calls fz_drop_document(m_ctx, m_doc) and nulls m_doc,

@@ -638,6 +638,12 @@ DocumentView::renderImage() noexcept
         return;
     }
 
+    if (m_model->svgSource())
+    {
+        renderSvg();
+        return;
+    }
+
     const bool highQuality = !m_hq_render_timer->isActive();
     QImage img             = m_model->requestImageRender(highQuality);
     if (img.isNull())
@@ -659,6 +665,96 @@ DocumentView::renderImage() noexcept
     m_image_rendered_zoom = m_current_zoom;
     updateSceneRect();
     repositionPages();
+}
+
+// Whether the SVG on screen was drawn for the current zoom, rotation, ...
+bool
+DocumentView::svgIsCurrent() const noexcept
+{
+    return m_page_items_hash.value(0, nullptr) && m_model->svgSource()
+           && m_svg_shown.lock() == m_model->svgSource()
+           && m_svg_key == currentPageRenderKey();
+}
+
+void
+DocumentView::renderSvg() noexcept
+{
+    const PageRenderKey key     = currentPageRenderKey();
+    GraphicsImageItem *pageItem = m_page_items_hash.value(0, nullptr);
+    m_pageno                    = 0;
+
+    // Until the sharp one is there, repositionPages() stretches what is shown.
+    // That will not do if it is turned or coloured differently.
+    PageRenderKey shown = m_svg_key;
+    shown.zoom          = key.zoom;
+    if (!pageItem || m_svg_shown.lock() != m_model->svgSource()
+        || shown != key)
+    {
+        QImage preview = m_model->svgPreview();
+        if (preview.isNull())
+        {
+            qWarning() << "Failed to render image";
+            return;
+        }
+        if (pageItem)
+            pageItem->setImage(std::move(preview));
+        else
+            createAndAddPageItem(0, std::move(preview));
+        m_svg_shown = m_model->svgSource();
+        m_svg_key   = key;
+        // Not a zoom that exists: it is not drawn for this one yet
+        m_svg_key.zoom = 0.0;
+        m_page_render_keys.remove(0);
+    }
+    updateSceneRect();
+    repositionPages();
+
+    if (svgIsCurrent() || m_svg_rendering)
+        return;
+
+    m_svg_rendering = true;
+    const auto job  = m_model->createSvgRenderJob();
+    auto *watcher   = new QFutureWatcher<QImage>(this);
+    connect(watcher, &QFutureWatcher<QImage>::finished, this,
+            [this, watcher, key, capped = job.capped,
+             source = std::weak_ptr<SvgSource>(job.source)]()
+    {
+        QImage image = watcher->future().takeResult();
+        watcher->deleteLater();
+        m_svg_rendering = false;
+
+        if (!m_model->svgSource())
+            return; // closed, or another kind of document by now
+
+        GraphicsImageItem *item = m_page_items_hash.value(0, nullptr);
+        if (!item || source.lock() != m_model->svgSource()
+            || key != currentPageRenderKey())
+        {
+            // While zooming goes on, the timer asks for the next one
+            if (item && !m_hq_render_timer->isActive())
+                renderSvg();
+            return;
+        }
+
+        // (Also if it failed, so that it is not tried again and again.)
+        m_svg_key = key;
+        if (image.isNull())
+        {
+            qWarning() << "Failed to render the SVG at this zoom";
+            return;
+        }
+        item->setImage(std::move(image));
+        // Shown pixel for pixel, unless it is smaller than it should be
+        if (capped)
+            m_page_render_keys.remove(0);
+        else
+            m_page_render_keys[0] = key;
+        updateSceneRect();
+        repositionPages();
+    });
+    // Not in the model's pool: closing the document need not wait for it.
+    watcher->setFuture(
+        QtConcurrent::run([job]() { return Model::renderSvg(job); }));
 }
 
 // Render a specific page (used when LayoutMode is SINGLE)
@@ -2624,6 +2720,9 @@ DocumentView::screenImage(int pageno) const noexcept
     GraphicsImageItem *item = m_page_items_hash.value(pageno, nullptr);
     if (!item || m_placeholder_pages.contains(pageno))
         return {};
+    // Not a stretched one that is still to be replaced
+    if (m_model->svgSource() && !svgIsCurrent())
+        return m_model->requestImageRender(true);
     return item->imageRegion(item->visiblePixels());
 }
 

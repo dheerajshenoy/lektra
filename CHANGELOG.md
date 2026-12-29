@@ -24,11 +24,13 @@
 - DjVu: text can now be searched, selected and copied, also with the keyboard (caret mode), if the file has a text layer
 - LLM panel: a request now fails after 5 minutes without any data from the server instead of waiting forever; change it with `llm_view.timeout` (seconds, 0 for no limit)
 - Very large images now stay sharp at any zoom and no longer lag or run out of memory: only the visible part is rendered
+- SVGs stay sharp when zooming in and when printed: they are drawn again for each zoom, in the background
 - List the files attached to a PDF and save one or all of them: `picker_attachments`, or File > Attachments
 - Tabs in the background can free their memory after a while: set `tabs.sleep_after` (seconds, 0 for never, the default). The document stays open and the pages are drawn again when you come back
 
 ### Bug Fixes
 
+- Fix printing an image file always failing, and reloading one still showing the old picture
 - Fix the memory of a page drawing not being freed when the drawing was cancelled, and smaller leaks after a part of a document could not be read
 - Fix misleading `UNHANDLED EXCEPTION!` messages in the log
 - Searching, selecting and copying no longer find text that was removed by applying redactions (the saved file was already right)
