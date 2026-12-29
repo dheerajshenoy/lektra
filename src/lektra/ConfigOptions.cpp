@@ -503,6 +503,7 @@ build()
     r.boolean("scroll_text_on_hover", F(tabs.scroll_text_on_hover));
     r.integer("min_width", F(tabs.min_width));
     r.integer("max_width", F(tabs.max_width));
+    r.integer("sleep_after", F(tabs.sleep_after)).range(0, 1000000).onChange([](Lektra *lk) { lk->applyTabSleep(); });
     r.choice("elide_mode", F(tabs.elide_mode), kElideMode);
     r.choice("location", F(tabs.location), kTabLocation);
     r.boolean("full_path", F(tabs.full_path));

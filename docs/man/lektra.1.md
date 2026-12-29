@@ -186,6 +186,15 @@ number of structured text pages kept for text selection and the caret (default
 `10`). At least one page is kept in each. Lowering a value while a document is
 open frees the pages that no longer fit.
 
+## TAB SLEEP
+
+`tabs.sleep_after` is the number of seconds after which a tab that is not shown
+frees its page pictures and caches (default `0`, never). The document stays
+open, with its position, search results, selection and unsaved changes, and the
+pages are drawn again when the tab is shown. This saves the most memory with
+scanned documents. Images and animations do not sleep, and a tab that is still
+searching or exporting sleeps later.
+
 ## LINK HOVER PREVIEW
 
 With `links.hover_preview.enabled` (default `true`), hovering over an internal

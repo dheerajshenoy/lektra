@@ -386,6 +386,7 @@ lektra.opt.link_hints = {}
 ---@field open_position? TabsOpenPosition Where a newly opened tab is placed in the tab bar.
 ---@field scroll_text_on_hover? boolean Scroll a tab title that does not fit while the mouse is over the tab (tabs at the top or bottom).
 ---@field show? boolean Whether the tab bar is shown.
+---@field sleep_after? integer Free the page pictures and caches of a tab that has not been shown for this many seconds; its pages are drawn again when it is shown (0: never).
 lektra.opt.tabs = {}
 
 ---@class OptPickerHighlightMatches

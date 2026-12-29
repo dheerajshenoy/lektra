@@ -2350,6 +2350,11 @@
           "default": 0,
           "description": "Widest a tab may be, in pixels (along the tab bar). A longer title is shortened to fit. 0 means no limit (since 0.8.0)"
         },
+        "sleep_after": {
+          "type": "integer",
+          "default": 0,
+          "description": "Free the memory of a tab that has not been shown for this many seconds: its page pictures and caches. The document stays open and the pages are drawn again when the tab is shown. 0 means never (since 0.8.3)"
+        },
         "elide_mode": {
           "type": "string",
           "enum": [

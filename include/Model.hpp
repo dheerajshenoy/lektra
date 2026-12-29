@@ -638,6 +638,10 @@ public:
              bool flip_v) const noexcept;
     void clearPending() noexcept;
     void clearPageCache() noexcept;
+    // Frees everything that can be made again from the open document: cached
+    // pages, their text and decoded images. False, with nothing freed, if the
+    // document is in use. GUI thread only.
+    [[nodiscard]] bool releaseCaches() noexcept;
     // `cookie` (optional) lets the caller abort the first, potentially slow,
     // interpretation of the page; an aborted build is not cached.
     void ensurePageCached(int pageno, fz_cookie *cookie = nullptr) noexcept;

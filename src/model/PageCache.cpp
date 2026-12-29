@@ -423,6 +423,33 @@ Model::clearPageCache() noexcept
     m_page_lru_cache.clear();
 }
 
+bool
+Model::releaseCaches() noexcept
+{
+    {
+        std::lock_guard<std::mutex> lock(m_work_mutex);
+        for (const QFuture<void> &work : m_work_futures)
+            if (!work.isFinished())
+                return false;
+    }
+
+    std::unique_lock<std::mutex> doc_lock(m_doc_mutex, std::try_to_lock);
+    if (!doc_lock)
+        return false;
+
+    {
+        // Not forgetText(): the text has not changed
+        std::lock_guard<std::recursive_mutex> cache_lock(m_page_cache_mutex);
+        m_page_lru_cache.clear();
+        m_text_cache.clear();
+        m_stext_page_cache.clear();
+    }
+    clearDjvuPages();
+    if (m_ctx)
+        fz_empty_store(m_ctx);
+    return true;
+}
+
 void
 Model::ensurePageCached(int pageno, fz_cookie *cookie) noexcept
 {

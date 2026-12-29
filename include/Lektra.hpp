@@ -151,6 +151,8 @@ public:
     {
         MessageLog::instance().setLimit(m_config.behavior.message_log_size);
     }
+    // For when tabs.sleep_after has changed.
+    void applyTabSleep() noexcept;
     // Places the statusbar's modules again after [statusbar].layout changed.
     void applyStatusbarLayout() noexcept;
     void OpenConfigFile() noexcept;

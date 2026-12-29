@@ -158,6 +158,9 @@ public:
     void localConfigChanged(const QString &section) noexcept;
 
     void cancelAllRenders() noexcept;
+    // Starts the time after which a hidden view sleeps (tabs.sleep_after)
+    // again; stops it if the view is shown or never sleeps.
+    void startSleepTimer() noexcept;
 
     // The options a new view of this file type would start with: the global
     // ones, with the overrides of [filetype.<type>] on top.
@@ -879,6 +882,7 @@ protected:
     void handleContextMenuRequested(const QPoint &globalPos,
                                     bool *handled) noexcept;
     void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void enterEvent(QEnterEvent *event) override;
 
@@ -1054,6 +1058,11 @@ private:
     Annotation *annotationAtPoint(int pageno, QPointF point) noexcept;
     SelectedAnnotations getSelectedAnnotations() noexcept;
     void stopPendingRenders() noexcept;
+    // Frees the page pictures and the caches of a hidden view. The page items
+    // stay, with their size, so that positions and selections still work.
+    // Drawing the pages again (renderPages()) ends it.
+    void sleep() noexcept;
+    void endSleep() noexcept;
     int pageAtAxisCoord(double coord) const noexcept;
     void updatePageLabels(int pageno, qreal xPos, qreal yPos, qreal pageW,
                           qreal pageH) noexcept;
@@ -1216,6 +1225,8 @@ private:
     JumpMarker *m_jump_marker                 = nullptr;
     QTimer *m_scroll_page_update_timer        = nullptr;
     QTimer *m_resize_timer                    = nullptr;
+    QTimer *m_sleep_timer                     = nullptr;
+    bool m_asleep                             = false;
     // Reading position (as a fraction of the page count) saved just before
     // Model::relayoutForViewport() is kicked off, consumed by
     // handleDocumentRelayouted() to restore roughly the same place under

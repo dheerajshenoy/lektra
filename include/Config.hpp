@@ -1316,6 +1316,16 @@ struct Config
         // @default 0
         // @added 0.8.0
         int max_width = 0;
+
+        // @desc {
+        // Free the memory of a tab that has not been shown for this many
+        // seconds: its page pictures and caches. The document stays open and
+        // the pages are drawn again when the tab is shown. 0 means never
+        // }
+        // @type int
+        // @default 0
+        // @added 0.8.3
+        int sleep_after = 0;
     } tabs;
     // @endsection
 

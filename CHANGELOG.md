@@ -25,6 +25,7 @@
 - LLM panel: a request now fails after 5 minutes without any data from the server instead of waiting forever; change it with `llm_view.timeout` (seconds, 0 for no limit)
 - Very large images now stay sharp at any zoom and no longer lag or run out of memory: only the visible part is rendered
 - List the files attached to a PDF and save one or all of them: `picker_attachments`, or File > Attachments
+- Tabs in the background can free their memory after a while: set `tabs.sleep_after` (seconds, 0 for never, the default). The document stays open and the pages are drawn again when you come back
 
 ### Bug Fixes
 

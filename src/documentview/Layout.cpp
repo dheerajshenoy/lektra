@@ -1276,11 +1276,22 @@ DocumentView::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
 
+    m_sleep_timer->stop();
+    if (m_asleep)
+        renderPages();
+
     if (!m_deferred_fit)
         return;
 
     setFitMode(m_fit_mode);
     m_deferred_fit = false;
+}
+
+void
+DocumentView::hideEvent(QHideEvent *event)
+{
+    QWidget::hideEvent(event);
+    startSleepTimer();
 }
 
 void

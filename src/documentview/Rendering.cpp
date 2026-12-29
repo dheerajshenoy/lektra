@@ -59,6 +59,9 @@
 #include <qpoint.h>
 #include <qpolygon.h>
 #include <qstyle.h>
+#ifdef __GLIBC__
+    #include <malloc.h>
+#endif
 
 QSizeF
 DocumentView::pageSceneSize(int pageno) const noexcept
@@ -517,6 +520,8 @@ DocumentView::renderPagesImpl(bool skipCurrent) noexcept
     if (m_minimap_dragging)
         return;
 
+    endSleep();
+
     if (m_layout_mode == LayoutMode::SINGLE)
     {
         renderPageImpl(skipCurrent);
@@ -668,6 +673,8 @@ DocumentView::renderPageImpl(bool skipCurrent) noexcept
 {
     if (m_minimap_dragging)
         return;
+
+    endSleep();
 
     if (m_model->isImage())
     {
@@ -2440,6 +2447,73 @@ DocumentView::stopPendingRenders() noexcept
         // The document stays open: later renders must not count as cancelled
         m_model->m_render_cancelled.store(false, std::memory_order_release);
     }
+}
+
+void
+DocumentView::startSleepTimer() noexcept
+{
+    const int seconds = m_global.tabs.sleep_after;
+    if (seconds <= 0 || m_thumbnail_mode || m_asleep || isVisible())
+        m_sleep_timer->stop();
+    else
+        m_sleep_timer->start(seconds * 1000);
+}
+
+void
+DocumentView::sleep() noexcept
+{
+    // Images and animations are drawn in their own way, from memory
+    if (m_asleep || isVisible() || !m_model->success() || m_model->isImage()
+        || m_model->isAnimated())
+        return;
+
+    // Something still uses the pages: try again later
+    if (m_render_slots_used > 0 || !m_model->releaseCaches())
+    {
+        m_sleep_timer->start(qMax(5, m_global.tabs.sleep_after) * 1000);
+        return;
+    }
+
+    cancelAllRenders();
+    cancelBackdrops();
+    cancelMinimapPicture();
+    m_hq_render_timer->stop();
+    m_scroll_page_update_timer->stop();
+    m_aa_refine_timer->stop();
+    m_fast_aa_pages.clear();
+
+    for (auto it = m_page_items_hash.cbegin(); it != m_page_items_hash.cend();
+         ++it)
+    {
+        GraphicsImageItem *item = it.value();
+        if (!item || item->isNull() || m_placeholder_pages.contains(it.key()))
+            continue;
+
+        // One pixel in the colour of the paper, at the size of the page
+        const QSize full(item->width(), item->height());
+        QImage pixel(1, 1, QImage::Format_RGB32);
+        pixel.setPixel(0, 0, item->image().pixel(0, 0));
+        pixel.setDevicePixelRatio(item->devicePixelRatio());
+        item->setBackdrop({});
+        item->setPartialImage(std::move(pixel), full, QRect(0, 0, 1, 1));
+    }
+    m_page_render_keys.clear(); // so that every page is drawn again
+    m_asleep = true;
+
+#ifdef __GLIBC__
+    // Freed memory otherwise mostly stays with the process. In the background,
+    // as it can take a moment.
+    (void)QtConcurrent::run([] { malloc_trim(0); });
+#endif
+}
+
+void
+DocumentView::endSleep() noexcept
+{
+    if (!m_asleep)
+        return;
+    m_asleep = false;
+    startSleepTimer(); // drawn while hidden, e.g. after a reload
 }
 
 // Helper: O(1) start position of page i in scene axis coordinates

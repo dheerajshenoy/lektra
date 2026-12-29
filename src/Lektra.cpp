@@ -1169,6 +1169,18 @@ Lektra::applyStatusbarLayout() noexcept
 }
 
 void
+Lektra::applyTabSleep() noexcept
+{
+    if (!m_tab_widget)
+        return;
+    for (int i = 0; i < m_tab_widget->count(); ++i)
+        if (DocumentContainer *container = m_tab_widget->container(i))
+            for (DocumentView *view : container->getAllViews())
+                if (view)
+                    view->startSleepTimer();
+}
+
+void
 Lektra::applyWindowBackground() noexcept
 {
     if (!m_tab_widget)

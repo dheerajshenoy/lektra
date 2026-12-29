@@ -288,6 +288,8 @@ DocumentView::handleOpenFileFinished() noexcept
     if (m_config.outline.preload && m_model->supports_outline())
         m_model->prefetchOutlineAsync();
 
+    startSleepTimer(); // it may have been opened in the background
+
     emit openFileFinished(this, m_model->fileType());
 
 #ifdef WITH_LUA

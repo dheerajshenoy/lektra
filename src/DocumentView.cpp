@@ -183,6 +183,10 @@ DocumentView::initGui() noexcept
     connect(m_resize_timer, &QTimer::timeout, this,
             &DocumentView::handleDeferredResize);
 
+    m_sleep_timer = new QTimer(this);
+    m_sleep_timer->setSingleShot(true);
+    connect(m_sleep_timer, &QTimer::timeout, this, &DocumentView::sleep);
+
     m_gview->setAlignment(Qt::AlignCenter);
     m_gview->setDefaultMode(m_config.behavior.initial_mode);
     m_gview->setMode(m_config.behavior.initial_mode);
