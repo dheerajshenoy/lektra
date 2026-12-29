@@ -352,6 +352,12 @@ decodeMuPdfImage(const QString &path) noexcept
     int xres = 0, yres = 0;
     bool ok               = false;
     const QByteArray file = path.toUtf8();
+    fz_var(image);
+    fz_var(ok);
+    fz_var(pix);
+    fz_var(rgb);
+    fz_var(xres);
+    fz_var(yres);
     fz_try(ctx)
     {
         image = fz_new_image_from_file(ctx, file.constData());
@@ -372,6 +378,7 @@ decodeMuPdfImage(const QString &path) noexcept
     fz_catch(ctx)
     {
         qWarning() << "Unable to read" << path << ":" << fz_caught_message(ctx);
+        fz_ignore_error(ctx);
         ok = false;
     }
 
@@ -435,6 +442,9 @@ archive_to_zip(fz_context *ctx, const char *path)
     fz_output *out     = nullptr;
     fz_zip_writer *zip = nullptr;
 
+    fz_var(out);
+    fz_var(zip);
+    fz_var(zipbuf);
     fz_try(ctx)
     {
         archive_read_support_format_all(ar);
@@ -515,6 +525,7 @@ open_document_any(fz_context *ctx, const char *path)
         fz_document *doc = nullptr;
         fz_var(dir);
         fz_var(stm);
+        fz_var(doc);
         fz_try(ctx)
         {
             dir = fz_open_directory(ctx, dirPath.constData());
@@ -536,6 +547,7 @@ open_document_any(fz_context *ctx, const char *path)
     fz_buffer *zipbuf = archive_to_zip(ctx, path);
     fz_stream *stm    = nullptr;
     fz_document *doc  = nullptr;
+    fz_var(doc);
     fz_try(ctx)
     {
         stm = fz_open_buffer(ctx, zipbuf);
@@ -1100,6 +1112,8 @@ Model::openAsync_mupdf(const QString &canonPath) noexcept
 
         const QByteArray pathBytes = canonPath.toUtf8();
         const std::string pathStr(pathBytes.constData(), pathBytes.size());
+        fz_var(doc);
+        fz_var(outcome);
         fz_try(bg_ctx)
         {
             doc = open_document_any(bg_ctx, pathStr.c_str());
@@ -1120,6 +1134,7 @@ Model::openAsync_mupdf(const QString &canonPath) noexcept
         {
             fz_warn(bg_ctx, "Failed to open document: %s",
                     fz_caught_message(bg_ctx));
+            fz_ignore_error(bg_ctx);
             outcome = Outcome::Error;
         }
 
@@ -1137,6 +1152,7 @@ Model::openAsync_mupdf(const QString &canonPath) noexcept
         bool needs_password = false;
         if (m_filetype == FileType::PDF)
         {
+            fz_var(needs_password);
             fz_try(bg_ctx)
             {
                 needs_password = fz_needs_password(bg_ctx, doc);
@@ -1145,6 +1161,7 @@ Model::openAsync_mupdf(const QString &canonPath) noexcept
             {
                 fz_warn(bg_ctx, "Failed to open document: %s",
                         fz_caught_message(bg_ctx));
+                fz_ignore_error(bg_ctx);
                 QMetaObject::invokeMethod(this, &Model::openFileFailed,
                                           Qt::QueuedConnection);
                 return;
@@ -1211,6 +1228,7 @@ Model::submitPassword(const QString &password) noexcept
         fz_catch(ctx)
         {
             qWarning() << "submitPassword failed:" << fz_caught_message(ctx);
+            fz_ignore_error(ctx);
             failed = true;
         }
         if (failed)
@@ -1257,6 +1275,9 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc,
     int page_count = 0;
     float w = 0, h = 0;
 
+    fz_var(h);
+    fz_var(page_count);
+    fz_var(w);
     fz_try(ctx)
     {
         page_count = fz_count_pages(ctx, doc);
@@ -1271,6 +1292,7 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc,
     }
     fz_catch(ctx)
     {
+        fz_ignore_error(ctx);
         fz_drop_document(ctx, doc);
         fz_drop_context(ctx);
         QMetaObject::invokeMethod(this, &Model::openFileFailed,
@@ -1375,6 +1397,7 @@ Model::authenticate(const QString &password) noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "authenticate() failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
     return accepted;
 }
@@ -1400,6 +1423,7 @@ Model::saveWithEncryption(const pdf_write_options &opts) noexcept
         {
             qWarning() << "Could not read the encryption entry:"
                        << fz_caught_message(m_ctx);
+            fz_ignore_error(m_ctx);
             return false;
         }
     }
@@ -1424,6 +1448,7 @@ Model::saveWithEncryption(const pdf_write_options &opts) noexcept
         {
             qWarning() << "Could not restore the encryption entry:"
                        << fz_caught_message(m_ctx);
+            fz_ignore_error(m_ctx);
         }
     }
     pdf_drop_obj(m_ctx, entry);
@@ -1512,6 +1537,8 @@ Model::reloadDocument() noexcept
         const std::string knownPassword = password.toStdString();
 
         std::lock_guard<std::mutex> lock(m_doc_mutex);
+        fz_var(needsPassword);
+        fz_var(new_doc);
         fz_try(m_ctx)
         {
             new_doc     = open_document_any(m_ctx, filePathStr.c_str());
@@ -1526,6 +1553,7 @@ Model::reloadDocument() noexcept
         {
             qWarning() << "reloadDocument: failed to open:"
                        << fz_caught_message(m_ctx);
+            fz_ignore_error(m_ctx);
             if (new_doc)
                 fz_drop_document(m_ctx, new_doc);
             return false;
@@ -1545,6 +1573,10 @@ Model::reloadDocument() noexcept
     int page_count = 0;
     float w = 0, h = 0;
     fz_page *page = nullptr;
+    fz_var(h);
+    fz_var(page);
+    fz_var(page_count);
+    fz_var(w);
     fz_try(m_ctx)
     {
         page_count = fz_count_pages(m_ctx, new_doc);
@@ -1562,6 +1594,7 @@ Model::reloadDocument() noexcept
     }
     fz_catch(m_ctx)
     {
+        fz_ignore_error(m_ctx);
         fz_drop_document(m_ctx, new_doc);
         return false;
     }
@@ -1692,6 +1725,7 @@ Model::SaveChanges() noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "Save failed: " << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
     lock.unlock();
 
@@ -1724,6 +1758,7 @@ Model::SaveAs(const QString &newFilePath) noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "Save As failed: " << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return false;
     }
     return true;
@@ -1904,7 +1939,7 @@ Model::populatePDFProperties(
                 if (!pdf_is_name(m_ctx, keyObj))
                     continue;
 
-                QString key = QString::fromLatin1(pdf_to_name(m_ctx, keyObj));
+                const char *key = pdf_to_name(m_ctx, keyObj);
                 QString val;
 
                 if (pdf_is_string(m_ctx, valObj))
@@ -1918,7 +1953,7 @@ Model::populatePDFProperties(
                 else
                     val = QStringLiteral("[Non-string value]");
 
-                props.push_back({key, val});
+                props.push_back({QString::fromLatin1(key), val});
             }
         }
     }
@@ -1927,6 +1962,7 @@ Model::populatePDFProperties(
         // What was read so far is still shown
         qWarning() << "populatePDFProperties() failed:"
                    << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
 
     props.push_back(
@@ -1972,6 +2008,7 @@ Model::populateSignatureProperties(Properties &props) noexcept
         // What was found so far is still shown
         qWarning() << "populateSignatureProperties() failed:"
                    << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
     if (fields.empty())
         return;
@@ -2015,6 +2052,7 @@ Model::populateSignatureProperties(Properties &props) noexcept
         {
             qWarning() << "populateSignatureProperties():" << prefix << ":"
                        << fz_caught_message(m_ctx);
+            fz_ignore_error(m_ctx);
         }
     }
 }
@@ -2026,13 +2064,16 @@ Model::populateSignatureProperties(Properties &props) noexcept
 void
 Model::populateCBZProperties(Properties &props) noexcept
 {
-    fz_archive *arch = nullptr;
+    fz_archive *arch      = nullptr;
+    const QByteArray path = m_filepath.toUtf8();
+    fz_var(arch);
     fz_try(m_ctx)
     {
-        arch = fz_open_archive(m_ctx, m_filepath.toUtf8().constData());
+        arch = fz_open_archive(m_ctx, path.constData());
     }
     fz_catch(m_ctx)
     {
+        fz_ignore_error(m_ctx);
         return;
     }
     if (!arch)

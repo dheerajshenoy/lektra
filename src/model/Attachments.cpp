@@ -136,6 +136,7 @@ Model::embeddedFiles() noexcept
     {
         qWarning() << "Could not read the attachments:"
                    << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
 
     fz_try(m_ctx)
@@ -150,6 +151,7 @@ Model::embeddedFiles() noexcept
     {
         qWarning() << "Could not read the associated files:"
                    << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
 
     // Only the page objects are looked at, so no page has to be loaded.
@@ -176,6 +178,7 @@ Model::embeddedFiles() noexcept
         {
             qWarning() << "Could not read the attachments of page" << page + 1
                        << ":" << fz_caught_message(m_ctx);
+            fz_ignore_error(m_ctx);
         }
     }
 
@@ -207,6 +210,7 @@ Model::embeddedFiles() noexcept
         {
             qWarning() << "Could not read an attachment:"
                        << fz_caught_message(m_ctx);
+            fz_ignore_error(m_ctx);
             stream = 0;
         }
 
@@ -300,6 +304,7 @@ Model::saveEmbeddedFile(const EmbeddedFile &file, const QString &path) noexcept
     {
         qWarning() << "Could not save the attachment" << file.name << ":"
                    << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
 
     if (!ok)

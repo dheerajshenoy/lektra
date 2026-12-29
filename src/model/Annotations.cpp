@@ -195,6 +195,7 @@ json_to_outline(fz_context *ctx, fz_document *doc,
         }
         fz_catch(ctx)
         {
+            fz_ignore_error(ctx);
             ok = false;
         }
         if (!ok)
@@ -213,6 +214,7 @@ json_to_outline(fz_context *ctx, fz_document *doc,
                 node->page = fz_make_location(0, -1);
                 qWarning() << "Outline entry without a page:"
                            << fz_caught_message(ctx);
+                fz_ignore_error(ctx);
             }
         }
         node->x       = (float)obj["x"].toDouble();
@@ -313,6 +315,7 @@ Model::getOutline() noexcept
         fz_catch(m_ctx)
         {
             qWarning() << "getOutline failed:" << fz_caught_message(m_ctx);
+            fz_ignore_error(m_ctx);
         }
     }
 
@@ -358,6 +361,7 @@ Model::generateOutline(float min_ratio, int max_levels) noexcept
             {
                 qWarning() << "generateOutline: skipped page" << pageno + 1
                            << ":" << fz_caught_message(m_ctx);
+                fz_ignore_error(m_ctx);
             }
         }
         if (!stext)
@@ -486,6 +490,7 @@ Model::generateOutline(float min_ratio, int max_levels) noexcept
         fz_catch(m_ctx)
         {
             qWarning() << "generateOutline failed:" << fz_caught_message(m_ctx);
+            fz_ignore_error(m_ctx);
             failed = true;
         }
     }
@@ -527,6 +532,7 @@ Model::resolveOutlineNode(fz_outline *node, float *x, float *y) const noexcept
         {
             qWarning() << "resolveOutlineNode failed:"
                        << fz_caught_message(m_ctx);
+            fz_ignore_error(m_ctx);
             pageno = -1;
         }
     }
@@ -592,37 +598,42 @@ Model::prefetchOutlineAsync() noexcept
 
         fz_outline *loaded = nullptr;
         std::vector<OutlineEntry> entries;
+        // An error in fz_try skips destructors, so what needs one is declared
+        // out here, and titles are made after all that can fail.
+        std::function<void(fz_outline *, int)> walk;
+        const auto titleOf = [](const fz_outline *n)
+        {
+            return QString::fromUtf8(n->title ? n->title : "<no title>")
+                .remove(QChar::Null)
+                .remove(QChar::ParagraphSeparator)
+                .remove(QChar::LineSeparator)
+                .remove(QChar(0xFFFD))
+                .trimmed();
+        };
 
         {
             // The document is shared with the renderer; take the same lock.
             std::lock_guard<std::mutex> lock(m_doc_mutex);
+            fz_var(loaded);
             fz_try(ctx)
             {
                 loaded = fz_load_outline(ctx, m_doc);
 
-                std::function<void(fz_outline *, int)> walk
-                    = [&](fz_outline *node, int depth)
+                walk = [&](fz_outline *node, int depth)
                 {
                     for (fz_outline *n = node; n; n = n->next)
                     {
-                        const QString title
-                            = QString::fromUtf8(n->title ? n->title
-                                                         : "<no title>")
-                                  .remove(QChar::Null)
-                                  .remove(QChar::ParagraphSeparator)
-                                  .remove(QChar::LineSeparator)
-                                  .remove(QChar(0xFFFD))
-                                  .trimmed();
                         // Same as resolveOutlineNode(), on this thread's
                         // context.
                         fz_location loc = n->page;
                         float x = n->x, y = n->y;
                         if (loc.chapter < 0 && n->uri)
                             loc = fz_resolve_link(ctx, m_doc, n->uri, &x, &y);
-                        entries.push_back({.title = title,
+                        const int page
+                            = fz_page_number_from_location(ctx, m_doc, loc);
+                        entries.push_back({.title = titleOf(n),
                                            .depth = depth,
-                                           .page = fz_page_number_from_location(
-                                               ctx, m_doc, loc),
+                                           .page  = page,
                                            .location  = QPointF(x, y),
                                            .isHeading = (n->down != nullptr)});
                         if (n->down)
@@ -633,6 +644,7 @@ Model::prefetchOutlineAsync() noexcept
             }
             fz_catch(ctx)
             {
+                fz_ignore_error(ctx);
                 entries.clear();
             }
         }
@@ -699,6 +711,7 @@ Model::exportOutlineToFile(const QString &path, fz_outline *outline) noexcept
         {
             qWarning() << "exportOutlineToFile failed:"
                        << fz_caught_message(m_ctx);
+            fz_ignore_error(m_ctx);
             failed = true;
         }
     }
@@ -746,6 +759,7 @@ Model::highlight_text_selection(int pageno, QPointF start, QPointF end,
 
     fz_stext_page *stext_page = nullptr;
     fz_var(stext_page);
+    fz_var(quads);
     fz_try(m_ctx)
     {
         const fz_rect bounds = pageBoundsPts(m_ctx, pageno);
@@ -772,6 +786,7 @@ Model::highlight_text_selection(int pageno, QPointF start, QPointF end,
     }
     fz_catch(m_ctx)
     {
+        fz_ignore_error(m_ctx);
         qWarning() << "Failed to copy selection text";
     }
 
@@ -903,6 +918,7 @@ Model::writeUnderlineAppearance(pdf_annot *annot) noexcept
     {
         qWarning() << "Could not write the underline appearance:"
                    << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
 }
 
@@ -919,7 +935,11 @@ Model::addUnderlineAnnotation(const int pageno,
     pdf_annot *annot = nullptr;
     pdf_page *page   = nullptr;
 
+    const QByteArray utf8 = content.toUtf8();
     std::unique_lock<std::mutex> lock(m_doc_mutex);
+    fz_var(annot);
+    fz_var(objNum);
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -943,7 +963,7 @@ Model::addUnderlineAnnotation(const int pageno,
                static_cast<float>(c.blueF())};
         pdf_set_annot_color(m_ctx, annot, 3, mucolor);
         pdf_set_annot_opacity(m_ctx, annot, static_cast<float>(c.alphaF()));
-        pdf_set_annot_contents(m_ctx, annot, content.toUtf8().constData());
+        pdf_set_annot_contents(m_ctx, annot, utf8.constData());
 
         // MuPDF's own (fixed) underline first, then ours over it.
         pdf_update_annot(m_ctx, annot);
@@ -962,6 +982,7 @@ Model::addUnderlineAnnotation(const int pageno,
     {
         qWarning() << "Adding the underline failed:"
                    << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return objNum;
     }
 
@@ -987,10 +1008,14 @@ Model::addMarkupAnnotation(const int pageno, const enum pdf_annot_type type,
     pdf_annot *annot = nullptr;
     pdf_page *page   = nullptr;
 
+    const QByteArray utf8 = content.toUtf8();
     // Held across the try, so that an error thrown inside cannot skip the
     // release.
     std::unique_lock<std::mutex> lock(m_doc_mutex);
 
+    fz_var(annot);
+    fz_var(objNum);
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -1013,7 +1038,7 @@ Model::addMarkupAnnotation(const int pageno, const enum pdf_annot_type type,
                static_cast<float>(c.blueF())};
         pdf_set_annot_color(m_ctx, annot, 3, mucolor);
         pdf_set_annot_opacity(m_ctx, annot, static_cast<float>(c.alphaF()));
-        pdf_set_annot_contents(m_ctx, annot, content.toUtf8().constData());
+        pdf_set_annot_contents(m_ctx, annot, utf8.constData());
 
         pdf_update_annot(m_ctx, annot);
         pdf_update_page(m_ctx, page);
@@ -1029,6 +1054,7 @@ Model::addMarkupAnnotation(const int pageno, const enum pdf_annot_type type,
     fz_catch(m_ctx)
     {
         qWarning() << "Adding the markup failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return objNum;
     }
     lock.unlock();
@@ -1060,7 +1086,11 @@ Model::addHighlightAnnotation(const int pageno,
     pdf_annot *annot = nullptr;
     pdf_page *page   = nullptr;
 
+    const QByteArray utf8 = content.toUtf8();
     std::unique_lock<std::mutex> lock(m_doc_mutex);
+    fz_var(annot);
+    fz_var(objNum);
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -1092,7 +1122,7 @@ Model::addHighlightAnnotation(const int pageno,
 
         pdf_set_annot_color(m_ctx, annot, 3, mucolor);
         pdf_set_annot_opacity(m_ctx, annot, mucolor[3]);
-        pdf_set_annot_contents(m_ctx, annot, content.toUtf8().constData());
+        pdf_set_annot_contents(m_ctx, annot, utf8.constData());
 
         pdf_update_annot(m_ctx, annot);
         pdf_update_page(m_ctx, page);
@@ -1110,6 +1140,7 @@ Model::addHighlightAnnotation(const int pageno,
     fz_catch(m_ctx)
     {
         qWarning() << "Redo failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return objNum;
     }
 
@@ -1136,7 +1167,11 @@ Model::addRectAnnotation(const int pageno, const fz_rect &rect,
     pdf_annot *annot = nullptr;
     pdf_page *page   = nullptr;
 
+    const QByteArray utf8 = content.toUtf8();
     std::unique_lock<std::mutex> lock(m_doc_mutex);
+    fz_var(annot);
+    fz_var(objNum);
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -1156,7 +1191,7 @@ Model::addRectAnnotation(const int pageno, const fz_rect &rect,
         pdf_set_annot_opacity(m_ctx, annot, m_annot_rect_color[3]);
 
         if (!content.isEmpty())
-            pdf_set_annot_contents(m_ctx, annot, content.toUtf8().constData());
+            pdf_set_annot_contents(m_ctx, annot, utf8.constData());
 
         pdf_update_annot(m_ctx, annot);
         pdf_update_page(m_ctx, page);
@@ -1179,6 +1214,7 @@ Model::addRectAnnotation(const int pageno, const fz_rect &rect,
     fz_catch(m_ctx)
     {
         qWarning() << "Redo failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return objNum;
     }
 
@@ -1206,6 +1242,9 @@ Model::addRedactAnnotation(const int pageno, const fz_rect &rect) noexcept
     pdf_page *page   = nullptr;
 
     std::unique_lock<std::mutex> lock(m_doc_mutex);
+    fz_var(annot);
+    fz_var(objNum);
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -1238,6 +1277,7 @@ Model::addRedactAnnotation(const int pageno, const fz_rect &rect) noexcept
     {
         qWarning() << "Adding the redaction mark failed:"
                    << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return objNum;
     }
 
@@ -1264,6 +1304,7 @@ Model::redactionCount() noexcept
     {
         pdf_page *page = nullptr;
         fz_var(page);
+        fz_var(count);
         fz_try(m_ctx)
         {
             page = pdf_load_page(m_ctx, m_pdf_doc, i);
@@ -1273,8 +1314,11 @@ Model::redactionCount() noexcept
                     ++count;
         }
         fz_always(m_ctx) pdf_drop_page(m_ctx, page);
-        fz_catch(m_ctx) qWarning() << "Counting redactions failed on page" << i
+        fz_catch(m_ctx) {
+            qWarning() << "Counting redactions failed on page" << i
                                    << ":" << fz_caught_message(m_ctx);
+            fz_ignore_error(m_ctx);
+        }
     }
     return count;
 }
@@ -1322,6 +1366,7 @@ Model::applyRedactions() noexcept
             {
                 qWarning() << "Redacting page" << i
                            << "failed:" << fz_caught_message(m_ctx);
+                fz_ignore_error(m_ctx);
                 failed = true;
                 marks  = 0;
             }
@@ -1356,10 +1401,14 @@ Model::addShapeAnnotation(const int pageno, const enum pdf_annot_type type,
     pdf_annot *annot = nullptr;
     pdf_page *page   = nullptr;
 
+    const QByteArray utf8 = content.toUtf8();
     // Held across the try, so that an error thrown inside cannot skip the
     // release.
     std::unique_lock<std::mutex> lock(m_doc_mutex);
 
+    fz_var(annot);
+    fz_var(objNum);
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -1407,7 +1456,7 @@ Model::addShapeAnnotation(const int pageno, const enum pdf_annot_type type,
         }
 
         if (!content.isEmpty())
-            pdf_set_annot_contents(m_ctx, annot, content.toUtf8().constData());
+            pdf_set_annot_contents(m_ctx, annot, utf8.constData());
 
         pdf_update_annot(m_ctx, annot);
         pdf_update_page(m_ctx, page);
@@ -1428,6 +1477,7 @@ Model::addShapeAnnotation(const int pageno, const enum pdf_annot_type type,
     {
         qWarning() << "Adding the annotation failed:"
                    << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return objNum;
     }
     lock.unlock();
@@ -1599,6 +1649,7 @@ Model::addImageAnnotation(const int pageno, const QByteArray &data,
     fz_image *image  = nullptr;
     pdf_obj *imgobj  = nullptr;
 
+    const QByteArray utf8 = content.toUtf8();
     std::unique_lock<std::mutex> lock(m_doc_mutex);
 
     fz_var(buf);
@@ -1606,6 +1657,7 @@ Model::addImageAnnotation(const int pageno, const QByteArray &data,
     fz_var(imgobj);
     fz_var(annot);
     fz_var(page);
+    fz_var(objNum);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -1625,7 +1677,7 @@ Model::addImageAnnotation(const int pageno, const QByteArray &data,
         pdf_dict_puts_drop(m_ctx, pdf_annot_obj(m_ctx, annot), "LektraImage",
                            PDF_TRUE);
         if (!content.isEmpty())
-            pdf_set_annot_contents(m_ctx, annot, content.toUtf8().constData());
+            pdf_set_annot_contents(m_ctx, annot, utf8.constData());
 
         writeImageAppearance(m_ctx, annot, frame, imgobj);
         pdf_update_page(m_ctx, page);
@@ -1643,6 +1695,7 @@ Model::addImageAnnotation(const int pageno, const QByteArray &data,
     fz_catch(m_ctx)
     {
         qWarning() << "Adding the image failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return -1;
     }
     lock.unlock();
@@ -1659,11 +1712,13 @@ QByteArray
 Model::annotImageData(int pageno, int objNum) noexcept
 {
     QByteArray png;
+    QImage img; // out here, as an error in fz_try skips destructors
     objNum = resolveAnnot(objNum);
 
     pdf_page *page = nullptr;
     std::unique_lock<std::mutex> lock(m_doc_mutex);
 
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -1698,7 +1753,7 @@ Model::annotImageData(int pageno, int objNum) noexcept
                                           nullptr, nullptr,
                                           fz_default_color_params, 0);
 
-                QImage img(rgb->w, rgb->h, QImage::Format_RGBA8888);
+                img = QImage(rgb->w, rgb->h, QImage::Format_RGBA8888);
                 for (int y = 0; y < rgb->h; ++y)
                 {
                     const unsigned char *src
@@ -1761,6 +1816,7 @@ Model::annotImageData(int pageno, int objNum) noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "annotImageData failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return {};
     }
     return png;
@@ -1799,7 +1855,11 @@ Model::addTextAnnotation(const int pageno, const fz_rect &rect,
     pdf_annot *annot = nullptr;
     pdf_page *page   = nullptr;
 
+    const QByteArray utf8 = text.toUtf8();
     std::unique_lock<std::mutex> lock(m_doc_mutex);
+    fz_var(annot);
+    fz_var(objNum);
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -1817,7 +1877,7 @@ Model::addTextAnnotation(const int pageno, const fz_rect &rect,
         pdf_set_annot_opacity(m_ctx, annot, m_popup_color[3]);
 
         // Set the annotation contents (the text that appears in the popup)
-        pdf_set_annot_contents(m_ctx, annot, text.toUtf8().constData());
+        pdf_set_annot_contents(m_ctx, annot, utf8.constData());
 
 
         pdf_update_annot(m_ctx, annot);
@@ -1837,6 +1897,7 @@ Model::addTextAnnotation(const int pageno, const fz_rect &rect,
     {
 
         qWarning() << "addTextAnnotation failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
 
     lock.unlock();
@@ -1861,6 +1922,8 @@ Model::getAnnotComment(const int pageno, int objNum) noexcept
     QString comment;
     pdf_page *page = nullptr;
     std::lock_guard<std::mutex> lock(m_doc_mutex);
+    fz_var(comment);
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -1884,6 +1947,7 @@ Model::getAnnotComment(const int pageno, int objNum) noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "getAnnotComment failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
 
     return comment;
@@ -1897,7 +1961,10 @@ Model::addAnnotComment(const int pageno, int objNum,
     bool changed   = false;
     pdf_page *page = nullptr;
 
+    const QByteArray utf8 = text.toUtf8();
     std::unique_lock<std::mutex> lock(m_doc_mutex);
+    fz_var(changed);
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -1910,7 +1977,6 @@ Model::addAnnotComment(const int pageno, int objNum,
             if (pdf_to_num(m_ctx, pdf_annot_obj(m_ctx, annot)) != objNum)
                 continue;
 
-            const QByteArray utf8 = text.toUtf8();
             setAnnotContentsKeepImage(m_ctx, annot, utf8.constData());
             pdf_update_annot(m_ctx, annot);
             pdf_update_page(m_ctx, page);
@@ -1925,6 +1991,7 @@ Model::addAnnotComment(const int pageno, int objNum,
     fz_catch(m_ctx)
     {
         qWarning() << "addAnnotComment failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return;
     }
     lock.unlock();
@@ -1944,6 +2011,8 @@ Model::removeAnnotComment(const int pageno, int objNum) noexcept
     pdf_page *page = nullptr;
 
     std::unique_lock<std::mutex> lock(m_doc_mutex);
+    fz_var(changed);
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -1970,6 +2039,7 @@ Model::removeAnnotComment(const int pageno, int objNum) noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "removeAnnotComment failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return;
     }
     lock.unlock();
@@ -2112,6 +2182,7 @@ Model::removeAnnotations(int pageno, const std::vector<int> &objNums) noexcept
 
     // Released before the page is reloaded below
     std::unique_lock<std::mutex> lock(m_doc_mutex);
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -2151,6 +2222,7 @@ Model::removeAnnotations(int pageno, const std::vector<int> &objNums) noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "removeAnnotations failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
     lock.unlock();
 
@@ -2252,8 +2324,9 @@ Model::collect_annot_comments(
                 if (auto *content = pdf_annot_contents(ctx, annot);
                     content && content[0] != '\0')
                 {
-                    results.push_back({pageno, QString(content),
-                                       pdf_bound_annot(ctx, annot)});
+                    // First, as it can fail: the string would leak
+                    const fz_rect bounds = pdf_bound_annot(ctx, annot);
+                    results.push_back({pageno, QString(content), bounds});
                 }
             }
         }
@@ -2263,6 +2336,7 @@ Model::collect_annot_comments(
         }
         fz_catch(ctx)
         {
+            fz_ignore_error(ctx);
             qWarning() << "Failed to collect comments for annotations on page"
                        << pageno;
         }
@@ -2285,6 +2359,11 @@ Model::collectHighlightTexts(
     fz_context *ctx = cloneContext();
     if (!ctx)
         return results;
+
+    // Out here, as an error in fz_try skips destructors
+    QString comment;
+    std::vector<fz_quad> quads, line_quads;
+    QStringList parts;
 
     for (int pageno = 0; pageno < m_page_count; ++pageno)
     {
@@ -2319,22 +2398,20 @@ Model::collectHighlightTexts(
                     continue;
 
                 const char *contents = pdf_annot_contents(ctx, annot);
-                const QString comment
-                    = contents ? QString::fromUtf8(contents).trimmed()
-                               : QString{};
+                comment = contents ? QString::fromUtf8(contents).trimmed()
+                                   : QString{};
 
-                std::vector<fz_quad> quads;
+                quads.clear();
                 quads.reserve(quad_count);
                 for (int i = 0; i < quad_count; ++i)
                     quads.push_back(pdf_annot_quad_point(ctx, annot, i));
 
-                std::vector<fz_quad> line_quads;
                 if (groupByLine)
                     line_quads = merge_quads_by_line(quads);
                 else
                     line_quads = merged_quads_from_quads(quads);
 
-                QStringList parts;
+                parts.clear();
                 fz_quad anchor_quad{};
 
                 for (const fz_quad &q : line_quads)
@@ -2373,6 +2450,7 @@ Model::collectHighlightTexts(
         }
         fz_catch(ctx)
         {
+            fz_ignore_error(ctx);
             qWarning() << "Failed to collect highlight text on page" << pageno;
         }
     }
@@ -2419,6 +2497,8 @@ Model::annotGeometry(int pageno, int objNum, AnnotGeometry &out) noexcept
     // release.
     std::unique_lock<std::mutex> lock(m_doc_mutex);
 
+    fz_var(found);
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -2459,6 +2539,7 @@ Model::annotGeometry(int pageno, int objNum, AnnotGeometry &out) noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "annotGeometry failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return false;
     }
     lock.unlock();
@@ -2480,6 +2561,8 @@ Model::setAnnotGeometry(int pageno, int objNum,
     // release.
     std::unique_lock<std::mutex> lock(m_doc_mutex);
 
+    fz_var(changed);
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -2532,6 +2615,7 @@ Model::setAnnotGeometry(int pageno, int objNum,
     fz_catch(m_ctx)
     {
         qWarning() << "setAnnotGeometry failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return;
     }
     lock.unlock();
@@ -2555,6 +2639,8 @@ Model::annotChangeColor(int pageno, int index, const QColor &color,
     pdf_page *page = nullptr;
 
     std::unique_lock<std::mutex> lock(m_doc_mutex);
+    fz_var(changed);
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -2614,6 +2700,7 @@ Model::annotChangeColor(int pageno, int index, const QColor &color,
     fz_catch(m_ctx)
     {
         qWarning() << "annotChangeColor failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return;
     }
     lock.unlock();
@@ -2664,6 +2751,7 @@ Model::getAnnotColor(const int pageno, int objNum) noexcept
     pdf_page *page = nullptr;
 
     std::lock_guard<std::mutex> lock(m_doc_mutex);
+    fz_var(page);
     fz_try(m_ctx)
     {
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
@@ -2705,6 +2793,7 @@ Model::getAnnotColor(const int pageno, int objNum) noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "getAnnotColor failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
 
     return color;
@@ -2714,6 +2803,7 @@ QString
 Model::getHighlightText(const int pageno, const int objNum) noexcept
 {
     QString result;
+    std::vector<fz_quad> quads; // out here: an error skips destructors
     pdf_page *page = nullptr;
 
     // Locked after get_or_build_stext_page(), which takes the lock itself
@@ -2721,6 +2811,8 @@ Model::getHighlightText(const int pageno, const int objNum) noexcept
     fz_var(lock);
     fz_stext_page *stext_page = nullptr;
     fz_var(stext_page);
+    fz_var(page);
+    fz_var(result);
     fz_try(m_ctx)
     {
         stext_page = get_or_build_stext_page(m_ctx, pageno);
@@ -2741,7 +2833,6 @@ Model::getHighlightText(const int pageno, const int objNum) noexcept
                 break;
 
             const int qc = pdf_annot_quad_point_count(m_ctx, annot);
-            std::vector<fz_quad> quads;
             quads.reserve(qc);
             for (int i = 0; i < qc; ++i)
                 quads.push_back(pdf_annot_quad_point(m_ctx, annot, i));
@@ -2758,6 +2849,7 @@ Model::getHighlightText(const int pageno, const int objNum) noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "getHighlightText failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
 
     return result;
@@ -2777,6 +2869,7 @@ Model::annotationInfos(int pageno) noexcept
     fz_var(lock);
     fz_stext_page *stext_page = nullptr;
     fz_var(stext_page);
+    fz_var(page);
     fz_try(m_ctx)
     {
         stext_page = get_or_build_stext_page(m_ctx, pageno);
@@ -2834,6 +2927,7 @@ Model::annotationInfos(int pageno) noexcept
             {
                 qWarning() << "annotationInfos: skipped an annotation:"
                            << fz_caught_message(m_ctx);
+                fz_ignore_error(m_ctx);
                 readable = false;
             }
             if (!readable)
@@ -2850,6 +2944,7 @@ Model::annotationInfos(int pageno) noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "annotationInfos failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
 
     return result;

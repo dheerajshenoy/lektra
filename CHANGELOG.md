@@ -28,6 +28,8 @@
 
 ### Bug Fixes
 
+- Fix the memory of a page drawing not being freed when the drawing was cancelled, and smaller leaks after a part of a document could not be read
+- Fix misleading `UNHANDLED EXCEPTION!` messages in the log
 - Searching, selecting and copying no longer find text that was removed by applying redactions (the saved file was already right)
 - Searching a document again and grepping are faster: the text of its pages stays in memory (up to `behavior.text_cache_size` pages)
 - Closing a tab, split or file with unsaved changes now asks to save them, however it is closed; it stays open if you cancel or the save fails (also when quitting)

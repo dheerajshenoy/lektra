@@ -19,6 +19,7 @@ guarded(fz_context *ctx, QString &problem, Fn &&fn)
     fz_catch(ctx)
     {
         problem = QString::fromUtf8(fz_caught_message(ctx));
+        fz_ignore_error(ctx);
     }
     return ok;
 }

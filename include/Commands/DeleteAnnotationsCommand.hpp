@@ -135,8 +135,10 @@ private:
             return;
 
         pdf_page *page = nullptr;
+        AnnotData d; // out here, as an error in fz_try skips destructors
 
         std::unique_lock<std::mutex> lock(m_model->m_doc_mutex);
+        fz_var(page);
         fz_try(ctx)
         {
             page = pdf_load_page(ctx, pdf, m_pageno);
@@ -150,7 +152,7 @@ private:
                 if (!objNums.contains(num))
                     continue;
 
-                AnnotData d;
+                d         = AnnotData{};
                 d.objNum  = num;
                 d.type    = pdf_annot_type(ctx, a);
                 d.opacity = pdf_annot_opacity(ctx, a);
@@ -214,6 +216,7 @@ private:
         {
             qWarning() << "DeleteAnnotationsCommand: failed to capture:"
                        << fz_caught_message(ctx);
+            fz_ignore_error(ctx);
         }
         lock.unlock(); // annotGeometry() takes it
 

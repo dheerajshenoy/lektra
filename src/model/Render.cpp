@@ -845,6 +845,11 @@ Model::renderPageWithExtrasAsync(
     fz_cookie *cookie = cancel ? &cancel->cookie : nullptr;
 
     bool pageMissing = false;
+    fz_var(annotations);
+    fz_var(bounds);
+    fz_var(dlist);
+    fz_var(links);
+    fz_var(pageMissing);
     fz_try(ctx)
     {
         std::lock_guard<std::recursive_mutex> cache_lock(m_page_cache_mutex);
@@ -876,6 +881,7 @@ Model::renderPageWithExtrasAsync(
     {
         qWarning() << "Failed to retrieve page cache for rendering:"
                    << job.pageno << ":" << fz_caught_message(ctx);
+        fz_ignore_error(ctx);
         pageMissing = true;
     }
 
@@ -897,6 +903,10 @@ Model::renderPageWithExtrasAsync(
     // was never handed to a QImage.
     unsigned char *pixels = nullptr;
 
+    fz_var(dev);
+    fz_var(pix);
+    fz_var(pixels);
+    fz_var(tracker);
     fz_try(ctx)
     {
         fz_matrix transform = buildRenderTransform(
@@ -1283,6 +1293,9 @@ Model::renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
     fz_device *dev = nullptr;
     QImage result;
 
+    fz_var(dev);
+    fz_var(pix);
+    fz_var(result);
     fz_try(ctx)
     {
         pix = fz_new_pixmap_with_bbox(ctx, m_colorspace, target_bbox, nullptr,
@@ -1341,6 +1354,7 @@ Model::renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
     fz_catch(ctx)
     {
         qWarning() << "renderPtsRegion failed:" << fz_caught_message(ctx);
+        fz_ignore_error(ctx);
         result = {};
     }
 
@@ -1565,6 +1579,10 @@ Model::linkTarget(int pageno, QPointF pt) noexcept
     fz_rect blockRect    = fz_empty_rect;
     fz_rect columnRect   = fz_empty_rect;
 
+    fz_var(blockRect);
+    fz_var(columnRect);
+    fz_var(lineRect);
+    fz_var(stext);
     fz_try(ctx)
     {
         stext = fz_new_stext_page_from_display_list(ctx, dlist, nullptr);
@@ -1583,6 +1601,7 @@ Model::linkTarget(int pageno, QPointF pt) noexcept
     }
     fz_catch(ctx)
     {
+        fz_ignore_error(ctx);
         lineRect = blockRect = columnRect = fz_empty_rect;
     }
 
@@ -1713,6 +1732,7 @@ Model::renderPageForPrint(int pageno, float dpi, bool grayscale,
     fz_pixmap *volatile pix = nullptr;
     fz_device *volatile dev = nullptr;
     bool ok                 = false;
+    fz_var(ok);
     fz_try(ctx)
     {
         pix = fz_new_pixmap_with_data(
@@ -1742,6 +1762,7 @@ Model::renderPageForPrint(int pageno, float dpi, bool grayscale,
         if (!(cancel && cancel->cancelled()))
             qWarning() << "renderPageForPrint failed:"
                        << fz_caught_message(ctx);
+        fz_ignore_error(ctx);
     }
 
     fz_drop_display_list(ctx, dlist);
@@ -1792,6 +1813,7 @@ Model::canPrint() const noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "canPrint() failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
     return allowed;
 }
@@ -1830,6 +1852,8 @@ Model::imageAt(int pageno, QPointF logicalPt) noexcept
     fz_device *tracker = nullptr;
     fz_pixmap *pix     = nullptr;
 
+    fz_var(pix);
+    fz_var(tracker);
     fz_try(ctx)
     {
         // Identity ctm: the tracked bboxes come out directly in page-point
@@ -1950,6 +1974,7 @@ Model::imageAt(int pageno, QPointF logicalPt) noexcept
     fz_catch(ctx)
     {
         qWarning() << "Model::imageAt failed:" << fz_caught_message(ctx);
+        fz_ignore_error(ctx);
         result = {};
     }
 

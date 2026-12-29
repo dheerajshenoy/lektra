@@ -602,6 +602,7 @@ Model::buildDjvuStextPage(fz_context *ctx, int pageno) noexcept
     {
         qWarning() << "Failed to build the text of page" << pageno << ":"
                    << fz_caught_message(ctx);
+        fz_ignore_error(ctx);
         fz_drop_stext_page(ctx, page);
         page = nullptr;
     }
@@ -885,6 +886,9 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
     PageCacheEntry entry;
     std::vector<CachedLink> links;
     std::vector<CachedAnnotation> annotations;
+    // The ones being read: out here, as an error in fz_try skips destructors
+    CachedLink cl;
+    CachedAnnotation ca;
 
     fz_context *ctx = cloneContext();
     if (!ctx)
@@ -902,6 +906,11 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
 
     std::lock_guard<std::mutex> lock(m_doc_mutex);
 
+    fz_var(dlist);
+    fz_var(head);
+    fz_var(list_dev);
+    fz_var(page);
+    fz_var(success);
     fz_try(ctx)
     {
         page = fz_load_page(ctx, m_doc, pageno);
@@ -941,7 +950,7 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
                 if (!link->uri || !link->uri[0])
                     continue;
 
-                CachedLink cl;
+                cl      = CachedLink{};
                 cl.rect = link->rect;
                 cl.uri  = QString::fromUtf8(link->uri);
 
@@ -985,7 +994,7 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
             for (pdf_annot *annot = pdf_first_annot(ctx, pdfPage); annot;
                  annot            = pdf_next_annot(ctx, annot))
             {
-                CachedAnnotation ca;
+                ca      = CachedAnnotation{};
                 ca.rect = pdf_bound_annot(ctx, annot);
                 if (fz_is_infinite_rect(ca.rect) || fz_is_empty_rect(ca.rect))
                     continue;
@@ -1084,6 +1093,7 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
         if (fz_caught(ctx) != FZ_ERROR_ABORT)
             qWarning() << "Failed to build page cache for page" << pageno << ":"
                        << fz_caught_message(ctx);
+        fz_ignore_error(ctx);
     }
 
     if (!success)
@@ -1251,6 +1261,7 @@ Model::buildPageTransforms(int pageno) const noexcept
     }
     fz_catch(m_ctx)
     {
+        fz_ignore_error(m_ctx);
         return {identity, identity};
     }
 

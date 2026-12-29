@@ -109,9 +109,14 @@ load_system_font(fz_context *ctx, const char *name, int bold, int italic,
             && strlen(reinterpret_cast<const char *>(family)) == strlen(name))
         {
             FcPatternGetInteger(best, FC_INDEX, 0, &index);
+            fz_var(font);
             fz_try(ctx) font = fz_new_font_from_file(
                 ctx, nullptr, reinterpret_cast<const char *>(file), index, 0);
-            fz_catch(ctx) font = nullptr;
+            fz_catch(ctx)
+            {
+                font = nullptr;
+                fz_ignore_error(ctx);
+            }
         }
         FcPatternDestroy(best);
     }
@@ -287,9 +292,14 @@ load_system_font(fz_context *ctx, const char *name, int bold, int italic,
 
     fz_font *font         = nullptr;
     const QByteArray path = best->path.toUtf8();
+    fz_var(font);
     fz_try(ctx) font
         = fz_new_font_from_file(ctx, nullptr, path.constData(), best->index, 0);
-    fz_catch(ctx) font = nullptr;
+    fz_catch(ctx)
+    {
+        font = nullptr;
+        fz_ignore_error(ctx);
+    }
     return font;
 }
 } // namespace
@@ -396,6 +406,9 @@ Model::relayoutForViewport(float widthPts, float heightPts,
 
         std::lock_guard<std::mutex> lock(m_doc_mutex);
 
+        fz_var(h);
+        fz_var(page_count);
+        fz_var(w);
         fz_try(ctx)
         {
             fz_layout_document(ctx, m_doc, widthPts, heightPts, emPts);
@@ -411,6 +424,7 @@ Model::relayoutForViewport(float widthPts, float heightPts,
         }
         fz_catch(ctx)
         {
+            fz_ignore_error(ctx);
             ok = false;
         }
         fz_drop_context(ctx);

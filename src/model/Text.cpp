@@ -355,6 +355,8 @@ Model::computeTextSelectionQuad(int pageno, QPointF devStart,
 
     fz_stext_page *stext_page = nullptr;
     fz_var(stext_page);
+    fz_var(hits);
+    fz_var(page_to_dev);
     fz_try(m_ctx)
     {
         stext_page = get_or_build_stext_page(m_ctx, pageno);
@@ -387,6 +389,7 @@ Model::computeTextSelectionQuad(int pageno, QPointF devStart,
     fz_catch(m_ctx)
     {
         qWarning() << "Selection failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return out;
     }
 
@@ -419,6 +422,7 @@ Model::get_selected_text(int pageno, QPointF start, QPointF end,
 
     fz_stext_page *stext_page = nullptr;
     fz_var(stext_page);
+    fz_var(selection_text);
     fz_try(m_ctx)
     {
         const fz_rect bounds = pageBoundsPts(m_ctx, pageno);
@@ -452,6 +456,7 @@ Model::get_selected_text(int pageno, QPointF start, QPointF end,
     }
     fz_catch(m_ctx)
     {
+        fz_ignore_error(m_ctx);
         qWarning() << "Failed to copy selection text";
     }
 
@@ -472,6 +477,7 @@ Model::selectAtHelper(int pageno, fz_point pt, int snapMode) noexcept
 
     fz_stext_page *stext_page = nullptr;
     fz_var(stext_page);
+    fz_var(hits);
     fz_try(m_ctx)
     {
         page_to_dev = buildPageToDevMatrix(pageBoundsPts(m_ctx, pageno), scale,
@@ -503,6 +509,7 @@ Model::selectAtHelper(int pageno, fz_point pt, int snapMode) noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "Selection failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
         return out;
     }
 
@@ -599,6 +606,7 @@ Model::selectParagraphAt(int pageno, fz_point pt) noexcept
     }
     fz_catch(m_ctx)
     {
+        fz_ignore_error(m_ctx);
         qWarning() << "Quadruple-click paragraph selection failed";
     }
 
@@ -1019,6 +1027,7 @@ Model::getTextInArea(const int pageno, QPointF start, QPointF end) noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "getTextInArea failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
 
     return result;
@@ -1121,6 +1130,7 @@ Model::get_text_lines(int pageno) noexcept
     }
     fz_catch(ctx)
     {
+        fz_ignore_error(ctx);
         lines.clear();
     }
 
@@ -1181,6 +1191,7 @@ Model::hasTextLayer() noexcept
     bool failed = false;
     fz_stext_page *stext = nullptr;
     fz_var(stext);
+    fz_var(found);
     fz_try(ctx)
     {
         for (int p = 0; p < m_page_count && !found; ++p)
@@ -1210,6 +1221,7 @@ Model::hasTextLayer() noexcept
     }
     fz_catch(ctx)
     {
+        fz_ignore_error(ctx);
         failed = true;
     }
 
@@ -1261,6 +1273,7 @@ Model::textCharsForPage(int pageno) noexcept
     }
     fz_catch(ctx)
     {
+        fz_ignore_error(ctx);
         failed = true;
     }
 
@@ -1328,6 +1341,7 @@ Model::getTextInPage(const int pageno, bool formatted) noexcept
     fz_stext_page *stext_page = nullptr;
     fz_var(stext_page);
 
+    fz_var(result);
     fz_try(m_ctx)
     {
         stext_page = get_or_build_stext_page(m_ctx, pageno);
@@ -1347,6 +1361,7 @@ Model::getTextInPage(const int pageno, bool formatted) noexcept
     fz_catch(m_ctx)
     {
         qWarning() << "getTextInPage failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
     }
 
     if (!formatted)
