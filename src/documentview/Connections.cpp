@@ -7,20 +7,17 @@
 
 #include <QMovie>
 
-// Annotations
 #include "Annotations/HighlightAnnotation.hpp"
 #include "Annotations/PopupAnnotation.hpp"
 #include "Annotations/RectAnnotation.hpp"
 #include "BrowseLinkItem.hpp"
 
-// Commands
 #include "Commands/AnnotColorCommand.hpp"
 #include "Commands/AnnotCommentCommand.hpp"
 #include "Commands/DeleteAnnotationsCommand.hpp"
 #include "Commands/RectAnnotationCommand.hpp"
 #include "Commands/TextAnnotationCommand.hpp"
 
-// Other
 #include "Config.hpp"
 #include "DispatchType.hpp"
 #include "DocumentContainer.hpp"
@@ -239,7 +236,6 @@ DocumentView::handleOpenFileFinished() noexcept
         m_vscroll->blockSignals(true);
         m_hscroll->blockSignals(true);
 
-        // First, clear old items and caches
         clearDocumentItems();
         invalidateVisiblePagesCache();
         if (!m_thumbnail_mode)
@@ -369,7 +365,6 @@ DocumentView::resetConnections() noexcept
     }
 }
 
-// Initialize signal-slot connections
 void
 DocumentView::initConnections() noexcept
 {
@@ -532,7 +527,6 @@ DocumentView::initConnections() noexcept
         connect(m_hscroll, &QScrollBar::valueChanged, this, refreshRegion);
     }
 
-    /* Graphics View Signals */
     // Markup is written as PDF annotations, so only PDFs can take it.
     if (m_model->supports_text_selection() && m_model->supports_annotations())
     {
@@ -637,7 +631,6 @@ DocumentView::initConnections() noexcept
 }
 #ifdef WITH_SYNCTEX
 
-// Handle SyncTeX jump request
 void
 DocumentView::handleSynctexJumpRequested(QPointF scenePos) noexcept
 {
@@ -757,7 +750,6 @@ DocumentView::synctexForwardSearch(const QString &texPath, int line,
 }
 #endif
 
-// Show file properties dialog
 void
 DocumentView::FileProperties() noexcept
 {
@@ -774,7 +766,6 @@ DocumentView::FileProperties() noexcept
     propsWidget->exec();
 }
 
-// Save the current file
 bool
 DocumentView::SaveFile() noexcept
 {
@@ -886,7 +877,6 @@ DocumentView::saveToNewFile() noexcept
     return NewFileSave::Saved;
 }
 
-// Save the current file as a new file
 void
 DocumentView::SaveAsFile() noexcept
 {
@@ -1010,7 +1000,6 @@ DocumentView::ApplyRedactions() noexcept
     }
 }
 
-// Close the current file
 void
 DocumentView::CloseFile() noexcept
 {
@@ -1422,7 +1411,6 @@ DocumentView::tryReloadLater(int attempt) noexcept
 #endif
 }
 
-// Handle password for password-protected files
 void
 DocumentView::handle_password_required() noexcept
 {
@@ -1456,14 +1444,12 @@ DocumentView::handle_password_required() noexcept
     m_model->submitPassword(password);
 }
 
-// Handle wrong entered password
 void
 DocumentView::handle_wrong_password() noexcept
 {
     QMessageBox::warning(this, tr("Incorrect Password"),
                          tr("The password you entered is incorrect."));
 
-    // Ask again
     handle_password_required();
 }
 

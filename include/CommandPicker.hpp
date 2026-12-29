@@ -23,7 +23,6 @@ public:
     void registerCommand(const QString &name, const QStringList &shortcuts,
                          std::function<void()> action);
 
-    // Picker interface
     QList<Item> collectItems() override;
     void onItemAccepted(const Item &item) override;
 

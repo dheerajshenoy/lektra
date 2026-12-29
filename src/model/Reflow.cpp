@@ -343,7 +343,6 @@ Model::setReflowStyle(const QString &fontFamily, float lineSpacing) noexcept
 void
 Model::initMuPDF() noexcept
 {
-    // initialize each mutex
     m_fz_locks.user   = mupdf_mutexes.data();
     m_fz_locks.lock   = mupdf_lock_mutex;
     m_fz_locks.unlock = mupdf_unlock_mutex;

@@ -60,14 +60,12 @@ TabWidget::setTabPosition(QTabWidget::TabPosition position) noexcept
 {
     m_tab_position = position;
 
-    // Remove both widgets from layout first
     if (m_main_layout)
     {
         m_main_layout->removeWidget(m_tab_bar);
         m_main_layout->removeWidget(m_stacked_widget);
     }
 
-    // Delete old layout and create appropriate one
     delete m_main_layout;
 
     switch (position)
@@ -193,7 +191,6 @@ TabWidget::paintEvent(QPaintEvent *event)
 
         constexpr const char *logoText = "lektra";
 
-        // Setup logo font - load from resources
         const int fontId = QFontDatabase::addApplicationFont(
             ":/resources/fonts/Major-Mono-Display.ttf");
 
@@ -220,6 +217,5 @@ TabWidget::container(int index) const noexcept
 {
     if (index < 0 || index >= count())
         return nullptr;
-    // Safely cast the page widget back to your container
     return qobject_cast<DocumentContainer *>(m_stacked_widget->widget(index));
 }

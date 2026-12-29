@@ -82,7 +82,6 @@ public:
         painter->setBrush(Qt::NoBrush);
         painter->drawRect(m_rect);
 
-        // Selection indicator.
         if (option->state & QStyle::State_Selected)
         {
             painter->save();

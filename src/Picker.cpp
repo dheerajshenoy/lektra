@@ -621,7 +621,6 @@ Picker::populate(const QList<Picker::Item> &items)
 
     addItems(items, nullptr);
 
-    // header setup (unchanged)
     if (auto *header = m_listView->header())
     {
         header->setStretchLastSection(false);

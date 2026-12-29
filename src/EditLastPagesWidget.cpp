@@ -111,7 +111,6 @@ EditLastPagesWidget::autoRemoveFiles() noexcept
     {
         m_model->removeRow(row);
     }
-    // Remove removableFileIndexes
 }
 
 void

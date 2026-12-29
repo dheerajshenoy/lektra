@@ -259,7 +259,6 @@ Model::Model(const Config &config, QObject *parent) noexcept
     m_undo_stack = new QUndoStack(this);
     setUrlLinkRegex(m_config.links.url_regex);
 
-    // Eviction for LRU Cache
     setTextCacheCapacity(m_config.behavior.text_cache_size);
     setCacheCapacity(m_config.behavior.cache_pages);
     m_page_lru_cache.setCallback([this](PageCacheEntry &entry)

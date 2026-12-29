@@ -258,7 +258,6 @@ def draw_page(
     chart_h = 35 * mm
 
     c.rect(chart_x, chart_y, chart_w, chart_h, stroke=1, fill=0)
-    # Sine-ish polyline
     pts = []
     steps = 120
     for k in range(steps + 1):
@@ -301,7 +300,6 @@ def draw_page(
                 ry = rng.uniform(margin, max(margin, h - margin - rh))
                 c.rect(rx, ry, rw, rh, stroke=1, fill=0)
 
-    # Heavy raster images
     if img_cfg.enabled and img_cfg.per_page > 0:
         rng = random.Random(img_cfg.seed + i * 7919)
         positions = (
@@ -425,7 +423,6 @@ def main():
         )
         c.showPage()
 
-        # Progress every 500 pages
         if i % 500 == 0:
             print(f"Generated {i}/{args.pages} pages...")
 

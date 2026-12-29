@@ -14,7 +14,6 @@
 #include "MessagesWidget.hpp"
 #include "NoticeBar.hpp"
 #include "TabBar.hpp"
-// #include "OutlineWidget.hpp"
 #include "BookmarkManager.hpp"
 #include "BookmarkPicker.hpp"
 #include "CommandManager.hpp"
@@ -465,7 +464,6 @@ private:
             m_search_bar->focusSearchInput();
     }
 
-    // IPC related
     void startIPCServer(const QString &name);
 
     void restoreSplitNode(DocumentContainer *container,
@@ -573,7 +571,6 @@ private:
     QJsonArray sessionToJson() const noexcept;
     void writeSessionToFile() noexcept;
 
-    // private helpers
 #ifndef NDEBUG
     void debug_command() noexcept;
 #endif
@@ -822,19 +819,14 @@ private:
 
     void initLua() noexcept;
 
-    // lektra
     void initLuaLektra() noexcept;
 
-    // lektra.opt
     void initLuaOpt() noexcept;
 
-    // lektra.cmd
     void initLuaCmd() noexcept;
 
-    // lektra.ui
     void initLuaUI() noexcept;
 
-    // lektra.tabs
     void initLuaTabs() noexcept;
 
     // lektra.sessions, lektra.recent_files, lektra.window
@@ -843,22 +835,16 @@ private:
     // Container (the splits of a tab) userdata type
     void initLuaContainer() noexcept;
 
-    // lektra.event
     void initLuaEventDispatcher() noexcept;
 
-    // lektra.view
     void initLuaView() noexcept;
 
-    // lektra.View
     void initLuaDocumentView() noexcept;
 
-    // lektra.keymap
     void initLuaKeymaps() noexcept;
 
-    // lektra.mousemap
     void initLuaMousemaps() noexcept;
 
-    // lektra.utils
     void initLuaUtils() noexcept;
     void initLuaClipboard() noexcept;
     void initLuaPaths() noexcept;
@@ -869,10 +855,8 @@ private:
     void applyLuaStatusbar() noexcept;
     void killLuaJobs() noexcept;
 
-    // lektra.bookmark
     void initLuaBookmarks() noexcept;
 
-    // lektra.timer
     void initLuaTimer() noexcept;
 
     bool removeLuaEventCallback(DispatchType type, int callbackRef) noexcept;

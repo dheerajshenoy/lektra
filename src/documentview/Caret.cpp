@@ -2,20 +2,17 @@
 
 #include <QMovie>
 
-// Annotations
 #include "Annotations/HighlightAnnotation.hpp"
 #include "Annotations/PopupAnnotation.hpp"
 #include "Annotations/RectAnnotation.hpp"
 #include "BrowseLinkItem.hpp"
 
-// Commands
 #include "Commands/AnnotColorCommand.hpp"
 #include "Commands/AnnotCommentCommand.hpp"
 #include "Commands/DeleteAnnotationsCommand.hpp"
 #include "Commands/RectAnnotationCommand.hpp"
 #include "Commands/TextAnnotationCommand.hpp"
 
-// Other
 #include "Config.hpp"
 #include "DispatchType.hpp"
 #include "DocumentContainer.hpp"

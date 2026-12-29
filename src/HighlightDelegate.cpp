@@ -3,7 +3,6 @@
 #include <QApplication>
 #include <QPainter>
 
-// HighlightDelegate.cpp (paint)
 void
 HighlightDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
                          const QModelIndex &index) const
@@ -30,7 +29,6 @@ HighlightDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
         return;
     }
 
-    // --- same per-piece drawing as before ---
     painter->save();
     QFontMetrics fm(opt.font);
     int x = textRect.left() + 4;

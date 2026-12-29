@@ -34,7 +34,7 @@ StartupWidget::StartupWidget(RecentFilesStore *store, QWidget *parent)
 
     QSortFilterProxyModel *proxy = new QSortFilterProxyModel(this);
     proxy->setSourceModel(m_model);
-    proxy->setFilterKeyColumn(0); // Filter by title
+    proxy->setFilterKeyColumn(0);
     proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
     proxy->setSortCaseSensitivity(Qt::CaseInsensitive);
     proxy->setSortRole(Qt::UserRole);

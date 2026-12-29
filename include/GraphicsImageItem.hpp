@@ -39,7 +39,6 @@ public:
         setCacheMode(QGraphicsItem::NoCache);
     }
 
-    // Set image (copy)
     void setImage(const QImage &image) noexcept
     {
         prepareGeometryChange();
@@ -50,7 +49,6 @@ public:
         update();
     }
 
-    // Set image (move - more efficient)
     void setImage(QImage &&image) noexcept
     {
         prepareGeometryChange();

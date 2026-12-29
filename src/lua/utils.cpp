@@ -94,10 +94,9 @@ inspect(lua_State *L, int index, int depth = 0) noexcept
 static int
 l_print(lua_State *L)
 {
-    int n = lua_gettop(L); // number of arguments
+    int n = lua_gettop(L);
     for (int i = 1; i <= n; i++)
     {
-        // Use your inspect function here
         std::string s = inspect(L, i);
         std::cout << s << (i < n ? "\t" : "");
     }

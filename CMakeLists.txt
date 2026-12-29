@@ -566,7 +566,6 @@ endif()
 
 
 # ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
 # Windows executable properties
 # ---------------------------------------------------------------------------
 if(WIN32)
@@ -741,7 +740,6 @@ endif()
 # ----------------------------------------------------------------------------
 
 if (WITH_SYNCTEX)
-    # Define the source files
     set(SYNCTEX_SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/synctex/synctex_parser.c
         ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/synctex/synctex_parser_utils.c

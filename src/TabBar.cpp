@@ -482,7 +482,6 @@ TabBar::mouseMoveEvent(QMouseEvent *event)
     if (!(event->buttons() & Qt::LeftButton))
         updateHoveredTab(event->position().toPoint());
 
-    // Early exit if not dragging with left button
     if (!(event->buttons() & Qt::LeftButton) || m_drag_tab_index < 0)
     {
         QTabBar::mouseMoveEvent(event);
@@ -503,7 +502,6 @@ TabBar::mouseMoveEvent(QMouseEvent *event)
     // If cursor is outside the window, initiate detach
     if (!win->geometry().contains(globalPos))
     {
-        // Request tab data from the parent widget
         TabData tabData;
         emit tabDataRequested(m_drag_tab_index, &tabData);
 
@@ -514,7 +512,6 @@ TabBar::mouseMoveEvent(QMouseEvent *event)
             return;
         }
 
-        // Create drag object
         QDrag *drag     = new QDrag(this);
         QMimeData *mime = new QMimeData();
         mime->setData(MIME_TYPE, tabData.serialize());
@@ -528,7 +525,6 @@ TabBar::mouseMoveEvent(QMouseEvent *event)
         QPainter painter(&tabPixmap);
         painter.setOpacity(0.8);
 
-        // Render the tab
         QStyleOptionTab opt;
         initStyleOption(&opt, draggedIndex);
         opt.rect = QRect(QPoint(0, 0), tabRect.size());
@@ -566,7 +562,6 @@ TabBar::mouseMoveEvent(QMouseEvent *event)
     int targetIndex = tabAt(event->pos());
     if (targetIndex != -1 && targetIndex != m_drag_tab_index)
     {
-        // Move tab to new position
         moveTab(m_drag_tab_index, targetIndex);
         m_drag_tab_index = targetIndex;
     }

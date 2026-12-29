@@ -36,7 +36,6 @@
 #include <QWindow>
 #include <variant>
 
-// Initialize the menubar related stuff
 void
 Lektra::initMenubar() noexcept
 {
@@ -972,7 +971,6 @@ Lektra::updateUiEnabledState() noexcept
     }
 }
 
-// Toggles the fullscreen mode
 void
 Lektra::ToggleFullscreen() noexcept
 {
@@ -984,7 +982,6 @@ Lektra::ToggleFullscreen() noexcept
     m_actionFullscreen->setChecked(!isFullscreen);
 }
 
-// Toggles the statusbar
 void
 Lektra::ToggleStatusbar() noexcept
 {
@@ -993,7 +990,6 @@ Lektra::ToggleStatusbar() noexcept
     m_actionToggleStatusbar->setChecked(!shown);
 }
 
-// Toggles the menubar
 void
 Lektra::ToggleMenubar() noexcept
 {
@@ -1002,7 +998,6 @@ Lektra::ToggleMenubar() noexcept
     m_actionToggleMenubar->setChecked(!shown);
 }
 
-// Shows the about page
 void
 Lektra::ShowAbout() noexcept
 {
@@ -1040,7 +1035,6 @@ Lektra::populateBookmarks() noexcept
                         5.0f, MessageLog::Level::Warning);
     };
 
-    // Read the bookmarks json file
     if (!bookmarksFile.open(QIODevice::ReadOnly))
     {
         qWarning() << tr("Failed to open bookmarks file:")
@@ -1056,7 +1050,6 @@ Lektra::populateBookmarks() noexcept
 
     std::vector<Bookmark> bookmarks;
 
-    // Parse the json data
     QJsonParseError parseError;
     QJsonDocument jsonDoc = QJsonDocument::fromJson(data, &parseError);
     if (parseError.error != QJsonParseError::NoError)
@@ -1297,7 +1290,7 @@ void
 Lektra::updateTabbarVisibility() noexcept
 {
     // Let tab widget manage visibility itself based on auto-hide property
-    m_tab_widget->tabBar()->setVisible(true); // initially show
+    m_tab_widget->tabBar()->setVisible(true);
     if (m_tab_widget->tabBarAutoHide() && m_tab_widget->count() < 2)
         m_tab_widget->tabBar()->setVisible(false);
 }

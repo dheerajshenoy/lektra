@@ -64,7 +64,6 @@ static constexpr int ZVALUE_SEARCH_HITS     = 20;
 static constexpr int ZVALUE_KB_LINK_OVERLAY = 25;
 static constexpr int ZVALUE_TEXT_SELECTION  = 30;
 
-// Zoom factor limits
 static constexpr double MIN_ZOOM_FACTOR = 0.01;
 static constexpr double MAX_ZOOM_FACTOR = 100.0;
 

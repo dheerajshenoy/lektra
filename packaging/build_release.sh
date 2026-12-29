@@ -14,10 +14,8 @@ mkdir -p "$OUT_DIR"
 
 echo "Building release artifacts for version: $APP_VERSION"
 
-# Build .deb
 APP_VERSION="$APP_VERSION" "$ROOT_DIR/packaging/build_deb.sh"
 
-# Build AppImage
 APP_VERSION="$APP_VERSION" "$ROOT_DIR/packaging/build_appimage.sh"
 
 # Move the newest AppImage into dist/

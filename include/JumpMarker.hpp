@@ -19,7 +19,7 @@ public:
         hide();
 
         m_fade_animation = new QPropertyAnimation(this, "opacity", this);
-        m_fade_animation->setDuration(1000); // 1 second
+        m_fade_animation->setDuration(1000);
         m_fade_animation->setStartValue(1.0);
         m_fade_animation->setEndValue(0.0);
         m_fade_animation->setEasingCurve(QEasingCurve::OutQuad);

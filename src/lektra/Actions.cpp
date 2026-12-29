@@ -41,7 +41,6 @@
 #include <QWindow>
 #include <variant>
 
-// Zoom out the file
 void
 Lektra::ZoomOut() noexcept
 {
@@ -49,7 +48,6 @@ Lektra::ZoomOut() noexcept
         m_doc->ZoomOut();
 }
 
-// Zoom in the file
 void
 Lektra::ZoomIn() noexcept
 {
@@ -100,7 +98,6 @@ Lektra::Zoom_set(const QStringList &args) noexcept
     m_doc->setZoom(zoom);
 }
 
-// Resets zoom
 void
 Lektra::ZoomReset() noexcept
 {
@@ -194,7 +191,6 @@ Lektra::GotoLocation(const PageLocation &loc) noexcept
         m_doc->GotoLocation(loc);
 }
 
-// Goes to the next search hit
 void
 Lektra::NextHit() noexcept
 {
@@ -209,7 +205,6 @@ Lektra::GotoHit(int index) noexcept
         m_doc->GotoHit(index);
 }
 
-// Goes to the previous search hit
 void
 Lektra::PrevHit() noexcept
 {
@@ -217,7 +212,6 @@ Lektra::PrevHit() noexcept
         m_doc->PrevHit();
 }
 
-// Scrolls left in the file
 void
 Lektra::ScrollLeft() noexcept
 {
@@ -225,7 +219,6 @@ Lektra::ScrollLeft() noexcept
         m_doc->ScrollLeft();
 }
 
-// Scrolls right in the file
 void
 Lektra::ScrollRight() noexcept
 {
@@ -233,7 +226,6 @@ Lektra::ScrollRight() noexcept
         m_doc->ScrollRight();
 }
 
-// Scrolls up in the file
 void
 Lektra::ScrollUp() noexcept
 {
@@ -241,7 +233,6 @@ Lektra::ScrollUp() noexcept
         m_doc->ScrollUp();
 }
 
-// Scrolls down in the file
 void
 Lektra::ScrollDown() noexcept
 {
@@ -263,7 +254,6 @@ Lektra::ScrollUp_HalfPage() noexcept
         m_doc->ScrollUp_HalfPage();
 }
 
-// Rotates the file in clockwise direction
 void
 Lektra::RotateClock() noexcept
 {
@@ -271,7 +261,6 @@ Lektra::RotateClock() noexcept
         m_doc->RotateClock();
 }
 
-// Rotates the file in anticlockwise direction
 void
 Lektra::RotateAnticlock() noexcept
 {
@@ -370,7 +359,6 @@ Lektra::cancelLinkHintPick() noexcept
     callback(nullptr);
 }
 
-// Clears the currently selected text in the file
 void
 Lektra::Selection_cancel() noexcept
 {
@@ -378,7 +366,6 @@ Lektra::Selection_cancel() noexcept
         m_doc->ClearTextSelection();
 }
 
-// Copies the text selection (if any) to the clipboard
 void
 Lektra::Selection_copy() noexcept
 {
@@ -390,7 +377,6 @@ Lektra::Selection_copy() noexcept
     m_doc->caretExitVisual();
 }
 
-// Fit the document to the width of the window
 void
 Lektra::Fit_width() noexcept
 {
@@ -398,7 +384,6 @@ Lektra::Fit_width() noexcept
         m_doc->setFitMode(DocumentView::FitMode::Width);
 }
 
-// Fit the document to the height of the window
 void
 Lektra::Fit_height() noexcept
 {
@@ -406,7 +391,6 @@ Lektra::Fit_height() noexcept
         m_doc->setFitMode(DocumentView::FitMode::Height);
 }
 
-// Fit the document to the window
 void
 Lektra::Fit_page() noexcept
 {
@@ -431,7 +415,6 @@ Lektra::Fit_height_smart() noexcept
         m_doc->setFitMode(DocumentView::FitMode::HeightSmart);
 }
 
-// Toggle auto-resize mode
 void
 Lektra::ToggleAutoResize() noexcept
 {
@@ -439,7 +422,6 @@ Lektra::ToggleAutoResize() noexcept
         m_doc->ToggleAutoResize();
 }
 
-// Show or hide the outline panel
 void
 Lektra::ShowOutline() noexcept
 {
@@ -747,7 +729,6 @@ Lektra::LoadOutline() noexcept
     }
 }
 
-// Show the highlight search panel
 void
 Lektra::Show_highlight_search() noexcept
 {
@@ -838,7 +819,6 @@ Lektra::Grep(const QStringList &args) noexcept
         m_grep_picker->setPattern(args.join(' '));
 }
 
-// Invert colors of the document
 void
 Lektra::InvertColor() noexcept
 {
@@ -884,7 +864,6 @@ Lektra::ToggleTextWeight() noexcept
     }
 }
 
-// Toggle text squiggly mode
 void
 Lektra::ToggleTextSquiggly() noexcept
 {
@@ -898,7 +877,6 @@ Lektra::ToggleTextSquiggly() noexcept
     }
 }
 
-// Toggle text strikeout mode
 void
 Lektra::ToggleTextStrikeOut() noexcept
 {
@@ -912,7 +890,6 @@ Lektra::ToggleTextStrikeOut() noexcept
     }
 }
 
-// Toggle text underline mode
 void
 Lektra::ToggleTextUnderline() noexcept
 {
@@ -926,7 +903,6 @@ Lektra::ToggleTextUnderline() noexcept
     }
 }
 
-// Toggle text highlight mode
 void
 Lektra::ToggleTextHighlight() noexcept
 {
@@ -940,7 +916,6 @@ Lektra::ToggleTextHighlight() noexcept
     }
 }
 
-// Toggle text selection mode
 void
 Lektra::ToggleTextSelection() noexcept
 {
@@ -948,7 +923,6 @@ Lektra::ToggleTextSelection() noexcept
         m_doc->ToggleTextSelection();
 }
 
-// Toggle rectangle annotation mode
 void
 Lektra::ToggleAnnotRect() noexcept
 {
@@ -962,7 +936,6 @@ Lektra::ToggleAnnotRect() noexcept
     }
 }
 
-// Toggle redaction mode
 void
 Lektra::ToggleAnnotRedact() noexcept
 {
@@ -976,7 +949,6 @@ Lektra::ToggleAnnotRedact() noexcept
     }
 }
 
-// Apply the redaction marks
 void
 Lektra::ApplyRedactions() noexcept
 {
@@ -990,7 +962,6 @@ Lektra::ApplyRedactions() noexcept
     }
 }
 
-// Toggle ellipse annotation mode
 void
 Lektra::ToggleAnnotEllipse() noexcept
 {
@@ -1004,7 +975,6 @@ Lektra::ToggleAnnotEllipse() noexcept
     }
 }
 
-// Toggle polygon annotation mode
 void
 Lektra::ToggleAnnotPolygon() noexcept
 {
@@ -1018,7 +988,6 @@ Lektra::ToggleAnnotPolygon() noexcept
     }
 }
 
-// Toggle note annotation mode
 void
 Lektra::ToggleAnnotNote() noexcept
 {
@@ -1046,7 +1015,6 @@ Lektra::AddImageAnnotation(const QStringList &args) noexcept
                                  tr("Not a PDF file to annotate"));
 }
 
-// Toggle annotation select mode
 void
 Lektra::ToggleAnnotSelect() noexcept
 {
@@ -1060,7 +1028,6 @@ Lektra::ToggleAnnotSelect() noexcept
     }
 }
 
-// Toggle popup annotation mode
 void
 Lektra::ToggleAnnotPopup() noexcept
 {
@@ -1074,7 +1041,6 @@ Lektra::ToggleAnnotPopup() noexcept
                                  tr("Not a PDF file to annotate"));
 }
 
-// Toggle region select mode
 void
 Lektra::ToggleRegionSelect() noexcept
 {
@@ -1275,7 +1241,6 @@ Lektra::NarrowToSection(const QStringList &args) noexcept
                   sections[chosen].endPage0 + 1);
 }
 
-// Go to the first page
 void
 Lektra::FirstPage() noexcept
 {
@@ -1293,7 +1258,6 @@ Lektra::FirstPage() noexcept
     updatePageNavigationActions();
 }
 
-// Go to the previous page
 void
 Lektra::PrevPage() noexcept
 {
@@ -1314,7 +1278,6 @@ Lektra::PrevPage() noexcept
     updatePageNavigationActions();
 }
 
-// Go to the next page
 void
 Lektra::NextPage() noexcept
 {
@@ -1333,7 +1296,6 @@ Lektra::NextPage() noexcept
     updatePageNavigationActions();
 }
 
-// Go to the last page
 void
 Lektra::LastPage() noexcept
 {
@@ -1350,7 +1312,6 @@ Lektra::LastPage() noexcept
     updatePageNavigationActions();
 }
 
-// Go back in the page history
 void
 Lektra::GoBackHistory() noexcept
 {
@@ -1358,7 +1319,6 @@ Lektra::GoBackHistory() noexcept
         m_doc->GoBackHistory();
 }
 
-// Go forward in the page history
 void
 Lektra::GoForwardHistory() noexcept
 {
@@ -1366,7 +1326,6 @@ Lektra::GoForwardHistory() noexcept
         m_doc->GoForwardHistory();
 }
 
-// Highlight text annotation for the current selection
 void
 Lektra::TextHighlightCurrentSelection() noexcept
 {
@@ -1374,7 +1333,6 @@ Lektra::TextHighlightCurrentSelection() noexcept
         m_doc->handleTextHighlightRequested();
 }
 
-// Highlight with a comment for the current selection
 void
 Lektra::TextCommentCurrentSelection() noexcept
 {
@@ -1382,7 +1340,6 @@ Lektra::TextCommentCurrentSelection() noexcept
         m_doc->handleTextCommentRequested();
 }
 
-// Underline annotation for the current selection
 void
 Lektra::TextUnderlineCurrentSelection() noexcept
 {
@@ -1390,7 +1347,6 @@ Lektra::TextUnderlineCurrentSelection() noexcept
         m_doc->handleTextUnderlineRequested();
 }
 
-// squiggly annotation for the current selection
 void
 Lektra::TextSquigglyCurrentSelection() noexcept
 {
@@ -1398,7 +1354,6 @@ Lektra::TextSquigglyCurrentSelection() noexcept
         m_doc->handleTextSquigglyRequested();
 }
 
-// strikeout annotation for the current selection
 void
 Lektra::TextStrikeOutCurrentSelection() noexcept
 {

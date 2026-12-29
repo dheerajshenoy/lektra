@@ -101,7 +101,6 @@ Lektra::initLua() noexcept
 
     setLuaMainState(m_L);
 
-    // Register functions
     initLuaLektra();
     initLuaOpt();
     initLuaCmd();

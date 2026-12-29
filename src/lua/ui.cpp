@@ -115,7 +115,7 @@ lua_ui_picker(lua_State *L, Lektra *lektra)
         options_tbl = lua_istable(L, 3) ? 3 : 0;
     }
 
-    // --- parse items recursively (unchanged, uses items_tbl) ---
+    // --- parse items recursively (uses items_tbl) ---
     std::function<QList<LuaPicker::LuaItem>(int)> parseItems
         = [&](int tbl) -> QList<LuaPicker::LuaItem>
     {

@@ -59,7 +59,6 @@ Lektra::editLastPages() noexcept
             &Lektra::populateRecentFiles);
 }
 
-// Helper function to open last visited file
 void
 Lektra::openLastVisitedFile() noexcept
 {
@@ -168,7 +167,6 @@ Lektra::insertFileToDB(const QString &fname, int pageno) noexcept
         qWarning() << "Failed to save recent files store";
 }
 
-// Loads the given session (if it exists)
 void
 Lektra::LoadSession(QString sessionName) noexcept
 {
@@ -241,7 +239,6 @@ Lektra::LoadSession(QString sessionName) noexcept
     }
 }
 
-// Returns the session files
 QStringList
 Lektra::getSessionFiles() noexcept
 {
@@ -266,7 +263,6 @@ Lektra::getSessionFiles() noexcept
     return sessions;
 }
 
-// Saves the current session
 void
 Lektra::SaveSession() noexcept
 {
@@ -315,7 +311,6 @@ Lektra::SaveSession() noexcept
         setSessionName(sessionName);
         break;
     }
-    // Save the session now
     writeSessionToFile();
 }
 

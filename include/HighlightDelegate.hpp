@@ -1,4 +1,3 @@
-// HighlightDelegate.h
 #pragma once
 #include <QPair>
 #include <QStyledItemDelegate>

@@ -2,20 +2,17 @@
 
 #include <QMovie>
 
-// Annotations
 #include "Annotations/HighlightAnnotation.hpp"
 #include "Annotations/PopupAnnotation.hpp"
 #include "Annotations/RectAnnotation.hpp"
 #include "BrowseLinkItem.hpp"
 
-// Commands
 #include "Commands/AnnotColorCommand.hpp"
 #include "Commands/AnnotCommentCommand.hpp"
 #include "Commands/DeleteAnnotationsCommand.hpp"
 #include "Commands/RectAnnotationCommand.hpp"
 #include "Commands/TextAnnotationCommand.hpp"
 
-// Other
 #include "Config.hpp"
 #include "DispatchType.hpp"
 #include "DocumentContainer.hpp"
@@ -403,7 +400,6 @@ DocumentView::handleClickSelection(int clickType, QPointF scenePos) noexcept
     m_selection_start = (firstQuad[0] + firstQuad[3]) / 2;
     m_selection_end   = (lastQuad[1] + lastQuad[2]) / 2;
 
-    // Update metadata for copying/highlighting
     m_selection_start_page = pageIndex;
     m_selection_end_page   = pageIndex;
 
@@ -612,7 +608,6 @@ DocumentView::updateSelectionPath(QPointF start, QPointF end, int startPage,
     placeSelectionPath(m_selection_path_item, totalPath, startPageItem);
 }
 
-// Handle text selection from GraphicsView
 void
 DocumentView::handleTextSelection(QPointF start, QPointF end) noexcept
 {
@@ -647,7 +642,6 @@ DocumentView::handleTextSelection(QPointF start, QPointF end) noexcept
     m_selection_start = start;
     m_selection_end   = end;
 
-    // Update metadata for copying/highlighting
     m_selection_start_page = startPage;
     m_selection_end_page   = endPage;
 
@@ -662,7 +656,6 @@ DocumentView::handleTextSelection(QPointF start, QPointF end) noexcept
 #endif
 }
 
-// Cycle to the next selection mode
 void
 DocumentView::NextSelectionMode() noexcept
 {
@@ -1025,7 +1018,6 @@ DocumentView::SelectTextRange(const PageLocation &from,
     return hasTextSelection();
 }
 
-// Toggle text highlight mode
 void
 DocumentView::ToggleTextHighlight() noexcept
 {
@@ -1037,7 +1029,6 @@ DocumentView::ToggleTextHighlight() noexcept
     emit selectionModeChanged(newMode);
 }
 
-// Toggle text squiggly mode
 void
 DocumentView::ToggleTextSquiggly() noexcept
 {
@@ -1049,7 +1040,6 @@ DocumentView::ToggleTextSquiggly() noexcept
     emit selectionModeChanged(newMode);
 }
 
-// Toggle text strikeout mode
 void
 DocumentView::ToggleTextStrikeOut() noexcept
 {
@@ -1061,7 +1051,6 @@ DocumentView::ToggleTextStrikeOut() noexcept
     emit selectionModeChanged(newMode);
 }
 
-// Toggle text underline mode
 void
 DocumentView::ToggleTextUnderline() noexcept
 {
@@ -1084,7 +1073,6 @@ DocumentView::ToggleTextSelection() noexcept
     emit selectionModeChanged(newMode);
 }
 
-// Toggle region selection mode
 void
 DocumentView::ToggleRegionSelect() noexcept
 {
@@ -1097,7 +1085,6 @@ DocumentView::ToggleRegionSelect() noexcept
     emit selectionModeChanged(newMode);
 }
 
-// Toggle annotation rectangle mode
 void
 DocumentView::ToggleAnnotRect() noexcept
 {
@@ -1109,7 +1096,6 @@ DocumentView::ToggleAnnotRect() noexcept
     emit selectionModeChanged(newMode);
 }
 
-// Toggle redaction mode
 void
 DocumentView::ToggleAnnotRedact() noexcept
 {
@@ -1121,7 +1107,6 @@ DocumentView::ToggleAnnotRedact() noexcept
     emit selectionModeChanged(newMode);
 }
 
-// Toggle annotation ellipse mode
 void
 DocumentView::ToggleAnnotEllipse() noexcept
 {
@@ -1133,7 +1118,6 @@ DocumentView::ToggleAnnotEllipse() noexcept
     emit selectionModeChanged(newMode);
 }
 
-// Toggle annotation polygon mode
 void
 DocumentView::ToggleAnnotPolygon() noexcept
 {
@@ -1145,7 +1129,6 @@ DocumentView::ToggleAnnotPolygon() noexcept
     emit selectionModeChanged(newMode);
 }
 
-// Toggle annotation note mode
 void
 DocumentView::ToggleAnnotNote() noexcept
 {
@@ -1157,7 +1140,6 @@ DocumentView::ToggleAnnotNote() noexcept
     emit selectionModeChanged(newMode);
 }
 
-// Toggle annotation selection mode
 void
 DocumentView::ToggleAnnotSelect() noexcept
 {
@@ -1169,7 +1151,6 @@ DocumentView::ToggleAnnotSelect() noexcept
     emit selectionModeChanged(newMode);
 }
 
-// Toggle annotation popup mode
 void
 DocumentView::ToggleAnnotPopup() noexcept
 {
@@ -1181,7 +1162,6 @@ DocumentView::ToggleAnnotPopup() noexcept
     emit selectionModeChanged(newMode);
 }
 
-// Clear the current text selection
 void
 DocumentView::ClearTextSelection() noexcept
 {
@@ -1212,7 +1192,6 @@ DocumentView::ClearTextSelection() noexcept
 #endif
 }
 
-// Yank the current text selection to clipboard
 void
 DocumentView::YankSelection(bool formatted) noexcept
 {
@@ -1234,7 +1213,7 @@ DocumentView::handleContextMenuRequested(const QPoint &globalPos,
     QMenu *menu    = new QMenu(this);
     auto addAction = [this, &menu](const QString &text, const auto &slot)
     {
-        QAction *action = new QAction(text, menu); // sets parent = menu
+        QAction *action = new QAction(text, menu);
         connect(action, &QAction::triggered, this, slot);
         menu->addAction(action);
     };
@@ -1428,7 +1407,7 @@ DocumentView::renderSearchHitsForPage(int pageno) noexcept
              << "hits for page:" << pageno;
 #endif
 
-    const auto &hits = m_search_hits.value(pageno); // Local copy
+    const auto &hits = m_search_hits.value(pageno);
 
     // Validate the Page Item still exists in the scene
     const GraphicsImageItem *pageItem
@@ -1460,7 +1439,6 @@ DocumentView::renderSearchHitsForPage(int pageno) noexcept
         allPath.addPolygon(toScene.map(poly));
     }
 
-    // Set colors
     item->setPath(allPath);
     item->setBrush(rgbaToQColor(m_config.search.match_color));
 }
@@ -1715,7 +1693,6 @@ DocumentView::OpenRegionInViewer(QRectF area, bool withDefaultViewer) noexcept
     if (img.isNull())
         return;
 
-    // Save to a temporary file
     auto *tempFile
         = new QTemporaryFile(QDir::tempPath() + "/lektra_XXXXXX.png", this);
     tempFile->setAutoRemove(false);
@@ -1795,7 +1772,6 @@ DocumentView::handleRegionSelectRequested(QRectF area) noexcept
     menu->popup(QCursor::pos());
 }
 
-// Copy current page as image to clipboard
 void
 DocumentView::Copy_page_image() noexcept
 {

@@ -1221,7 +1221,6 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
             m_page_dim_cache.set(pageno, w, h);
         }
 
-        // Extract links and cache them
         if (m_config.links.enabled && supports_links())
         {
             head = fz_load_links(ctx, page);
@@ -1381,7 +1380,6 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
         return;
     }
 
-    // Cache the display list and links
     {
         std::lock_guard<std::recursive_mutex> cache_lock(m_page_cache_mutex);
         if (!m_page_lru_cache.has(pageno))
@@ -1458,7 +1456,6 @@ Model::toPDFSpace(int pageno, QPointF pixelPos) const noexcept
 
     const auto [width_pts, height_pts] = getPageDimensions(pageno);
 
-    // Create bounds rect from cached dimensions
     fz_rect bounds = {0, 0, width_pts, height_pts};
 
     // Re-create the same transform used in rendering
@@ -1486,7 +1483,6 @@ Model::toPixelSpace(int pageno, fz_point p) const noexcept
     // Get cached page dimensions instead of loading the page
     const auto [width_pts, height_pts] = getPageDimensions(pageno);
 
-    // Create bounds rect from cached dimensions
     fz_rect bounds = {0, 0, width_pts, height_pts};
 
     // Re-create the same transform used in rendering

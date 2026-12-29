@@ -11,7 +11,7 @@ class CircleLabel : public QLabel
 public:
     CircleLabel(QWidget *parent = nullptr) noexcept : QLabel(parent)
     {
-        setFixedSize(24, 24); // or any square size
+        setFixedSize(24, 24);
         setContentsMargins(0, 0, 0, 0);
     }
 

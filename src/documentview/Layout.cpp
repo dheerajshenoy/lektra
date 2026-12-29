@@ -4,20 +4,17 @@
 #include <QMovie>
 #include <QScopeGuard>
 
-// Annotations
 #include "Annotations/HighlightAnnotation.hpp"
 #include "Annotations/PopupAnnotation.hpp"
 #include "Annotations/RectAnnotation.hpp"
 #include "BrowseLinkItem.hpp"
 
-// Commands
 #include "Commands/AnnotColorCommand.hpp"
 #include "Commands/AnnotCommentCommand.hpp"
 #include "Commands/DeleteAnnotationsCommand.hpp"
 #include "Commands/RectAnnotationCommand.hpp"
 #include "Commands/TextAnnotationCommand.hpp"
 
-// Other
 #include "Config.hpp"
 #include "DispatchType.hpp"
 #include "DocumentContainer.hpp"
@@ -90,7 +87,6 @@ DocumentView::setLayoutMode(const LayoutMode &mode) noexcept
     cachePageStride();
     updateSceneRect();
 
-    // Ensure we are in valid page number
     m_pageno = std::clamp(m_pageno, 0, std::max(0, m_model->numPages() - 1));
 
     GotoPage(m_pageno);
@@ -116,7 +112,6 @@ DocumentView::setGridColumns(int columns) noexcept
     GotoPage(std::clamp(m_pageno, 0, std::max(0, m_model->numPages() - 1)));
 }
 
-// Rotate page clockwise
 void
 DocumentView::RotateClock() noexcept
 {
@@ -125,7 +120,6 @@ DocumentView::RotateClock() noexcept
     rotateHelper();
 }
 
-// Rotate page anticlockwise
 void
 DocumentView::RotateAnticlock() noexcept
 {
@@ -264,7 +258,6 @@ DocumentView::NextFitMode() noexcept
     fitModeChanged(nextMode);
 }
 
-// Set the fit mode and adjust zoom accordingly
 void
 DocumentView::setFitMode(FitMode mode, bool keepPosition) noexcept
 {
@@ -466,7 +459,6 @@ DocumentView::setFitMode(FitMode mode, bool keepPosition) noexcept
     }
 }
 
-// Set zoom factor directly
 void
 DocumentView::setZoom(double factor, bool restoreLocation) noexcept
 {
@@ -982,7 +974,6 @@ DocumentView::GotoPrevPage() noexcept
     }
 }
 
-// Zoom in by a fixed factor
 void
 DocumentView::ZoomIn() noexcept
 {
@@ -994,7 +985,6 @@ DocumentView::ZoomIn() noexcept
     setZoomAnchored(newZoom, zoomCommandAnchor());
 }
 
-// Zoom out by a fixed factor
 void
 DocumentView::ZoomOut() noexcept
 {
@@ -1022,7 +1012,6 @@ DocumentView::zoomCommandAnchor() const noexcept
     return m_gview->mapToScene(m_gview->viewport()->rect().center());
 }
 
-// Reset zoom to 100%
 void
 DocumentView::ZoomReset() noexcept
 {
@@ -1032,7 +1021,6 @@ DocumentView::ZoomReset() noexcept
     zoomHelper(loc);
 }
 
-// Scroll left by a fixed amount
 void
 DocumentView::ScrollLeft() noexcept
 {
@@ -1052,7 +1040,6 @@ DocumentView::ScrollLeft() noexcept
     }
 }
 
-// Scroll right by a fixed amount
 void
 DocumentView::ScrollRight() noexcept
 {
@@ -1072,7 +1059,6 @@ DocumentView::ScrollRight() noexcept
     }
 }
 
-// Scroll up by a fixed amount
 void
 DocumentView::ScrollUp() noexcept
 {
@@ -1116,7 +1102,6 @@ DocumentView::ScrollUp_HalfPage() noexcept
     m_vscroll->setUpdatesEnabled(true);
 }
 
-// Scroll down by a fixed amount
 void
 DocumentView::ScrollDown() noexcept
 {
@@ -1173,7 +1158,6 @@ DocumentView::VisiblePages() noexcept
     return {pages.begin(), pages.end()};
 }
 
-// Toggle auto-resize mode
 void
 DocumentView::ToggleAutoResize() noexcept
 {
@@ -1192,14 +1176,12 @@ DocumentView::ToggleThumbnailPanel() noexcept
     container->toggleThumbnailView();
 }
 
-// Go to the first page
 void
 DocumentView::GotoFirstPage() noexcept
 {
     GotoPageWithHistory(0);
     m_vscroll->setValue(0);
 }
-// Go to the last page
 void
 DocumentView::GotoLastPage() noexcept
 {

@@ -11,7 +11,7 @@ CommentSearchPicker::CommentSearchPicker(const Config::Picker &config,
     : Picker(config, parent), m_config(config)
 {
     setColumns(
-        {{.header = "Annot Comments", .stretch = 1}}); // ← add this first
+        {{.header = "Annot Comments", .stretch = 1}});
 
     m_spinner = new WaitingSpinnerWidget(this, false, false);
     m_spinner->setInnerRadius(5);
@@ -31,7 +31,6 @@ CommentSearchPicker::CommentSearchPicker(const Config::Picker &config,
     // Picker exposes its outer layout for extension
     layout()->addItem(footer);
 
-    // --- Connections ---
     connect(m_refreshButton, &QPushButton::clicked, this,
             &CommentSearchPicker::refresh);
 

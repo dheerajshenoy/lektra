@@ -1,6 +1,5 @@
 #!/bin/bash
 
-# Default values
 INPUT=""
 OUTPUT=""
 FPS=20        # Slightly higher for smoother motion

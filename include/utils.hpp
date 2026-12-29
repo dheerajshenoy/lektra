@@ -104,7 +104,6 @@ deg2rad(double deg) noexcept
     return deg * (3.14159265358979323846 / 180.0);
 }
 
-// Simple trim for wstring
 static inline void
 trim_ws(std::wstring &s)
 {
@@ -158,7 +157,7 @@ __pprint(Ts &&...args)
     dbg.noquote();
 
     dbg << "--------------------------------";
-    ((dbg << std::forward<Ts>(args) << ' '), ...); // cheap separator
+    ((dbg << std::forward<Ts>(args) << ' '), ...);
     dbg << "--------------------------------";
 }
 

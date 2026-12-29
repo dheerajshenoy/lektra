@@ -88,7 +88,6 @@ public:
                 m_model->annotChangeColor(m_pageno, d.objNum, color,
                                           !d.hasColor);
 
-            // Restore the comment if there was one
             if (!d.contents.isEmpty())
                 m_model->addAnnotComment(m_pageno, d.objNum, d.contents);
         }
@@ -201,7 +200,6 @@ private:
                         break;
                 }
 
-                // Guard against null or empty contents
                 if (const char *c = pdf_annot_contents(ctx, a); c && *c)
                     d.contents = QString::fromUtf8(c);
 

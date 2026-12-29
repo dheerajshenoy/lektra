@@ -10,20 +10,17 @@
 #include <QPainter>
 #include <QPdfWriter>
 
-// Annotations
 #include "Annotations/HighlightAnnotation.hpp"
 #include "Annotations/PopupAnnotation.hpp"
 #include "Annotations/RectAnnotation.hpp"
 #include "BrowseLinkItem.hpp"
 
-// Commands
 #include "Commands/AnnotColorCommand.hpp"
 #include "Commands/AnnotCommentCommand.hpp"
 #include "Commands/DeleteAnnotationsCommand.hpp"
 #include "Commands/RectAnnotationCommand.hpp"
 #include "Commands/TextAnnotationCommand.hpp"
 
-// Other
 #include "Config.hpp"
 #include "DispatchType.hpp"
 #include "DocumentContainer.hpp"
@@ -63,7 +60,6 @@
 #include <qpolygon.h>
 #include <qstyle.h>
 
-// Get the size of the current page in scene coordinates
 QSizeF
 DocumentView::pageSceneSize(int pageno) const noexcept
 {
@@ -214,7 +210,6 @@ DocumentView::getVisiblePages() noexcept
             // Overlap test: rowStart < a1 && rowEnd > a0
             if (rowStart < a1 && rowEnd > a0)
             {
-                // Add all pages in this row
                 for (int p = i; p < rowEnd_idx; ++p)
                     m_visible_pages_cache.insert(p);
             }
@@ -224,7 +219,6 @@ DocumentView::getVisiblePages() noexcept
             if (rowStart >= a1)
                 break;
 
-            // Advance to next row
             if (i == 0)
                 i = 1;
             else
@@ -309,14 +303,13 @@ DocumentView::invalidateVisiblePagesCache() noexcept
         hideLinkHoverPreview();
 }
 
-// Clear links for a specific page
 void
 DocumentView::clearLinksForPage(int pageno) noexcept
 {
     if (m_model->supports_links() && !m_page_links_hash.contains(pageno))
         return;
 
-    auto links = m_page_links_hash.take(pageno); // removes from hash
+    auto links = m_page_links_hash.take(pageno);
     for (auto *link : links)
     {
         if (!link)
@@ -336,7 +329,7 @@ DocumentView::clearSearchItemsForPage(int pageno) noexcept
         return;
 
     QGraphicsPathItem *item
-        = m_search_items.take(pageno); // removes item from hash
+        = m_search_items.take(pageno);
     if (item)
     {
         if (item->scene() == m_gscene)
@@ -345,7 +338,6 @@ DocumentView::clearSearchItemsForPage(int pageno) noexcept
     }
 }
 
-// Clear links for a specific page
 void
 DocumentView::clearAnnotationsForPage(int pageno) noexcept
 {
@@ -354,10 +346,9 @@ DocumentView::clearAnnotationsForPage(int pageno) noexcept
         return;
 
     auto annotations
-        = m_page_annotations_hash.take(pageno); // removes from hash
+        = m_page_annotations_hash.take(pageno);
     for (auto *annotation : annotations)
     {
-        // Remove from scene if still present
         if (annotation && annotation->scene() == m_gscene)
         {
             m_gscene->removeItem(annotation);
@@ -366,7 +357,6 @@ DocumentView::clearAnnotationsForPage(int pageno) noexcept
     }
 }
 
-// Render all visible pages
 void
 DocumentView::renderPages() noexcept
 {
@@ -527,7 +517,6 @@ DocumentView::renderPagesImpl(bool skipCurrent) noexcept
     if (m_minimap_dragging)
         return;
 
-    // Guard
     if (m_layout_mode == LayoutMode::SINGLE)
     {
         renderPageImpl(skipCurrent);
@@ -1098,7 +1087,6 @@ DocumentView::removeUnusedPageItems(const PageList &visibleSet) noexcept
     }
 }
 
-// Remove a page item from the scene and delete it
 void
 DocumentView::removePageItem(int pageno) noexcept
 {
@@ -1128,7 +1116,6 @@ DocumentView::cachePageStride() noexcept
     const double rot          = std::fmod(std::abs(m_model->rotation()), 360.0);
     const bool rotated        = (rot == 90.0 || rot == 270.0);
 
-    // Helper to get extent quickly
     auto getExtents = [&](int p, double &w, double &h)
     {
         const auto dim = pageDimensionsPts(p);
@@ -1216,7 +1203,7 @@ DocumentView::cachePageStride() noexcept
             if (m_thumbnail_mode)
                 cursor += m_thumbnail_label_height;
 
-            maxCross = std::max(maxCross, horizontal ? h : w); // <-- add this
+            maxCross = std::max(maxCross, horizontal ? h : w);
         }
     }
 
@@ -1491,7 +1478,6 @@ DocumentView::pageAtScenePos(QPointF scenePos, int &outPageIndex,
 void
 DocumentView::clearVisiblePages() noexcept
 {
-    // m_page_items_hash
     for (auto it = m_page_items_hash.begin(); it != m_page_items_hash.end();
          ++it)
     {

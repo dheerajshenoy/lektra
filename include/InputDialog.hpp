@@ -46,7 +46,7 @@ public:
                            const QString &placeholderText, const QString &text,
                            bool &ok, QWidget *parent = nullptr) noexcept
     {
-        InputDialog dlg(parent); // instantiate locally
+        InputDialog dlg(parent);
         dlg.setWindowTitle(title);
         dlg.m_infoLabel->setText(infoText);
         dlg.m_commentBox->setPlaceholderText(placeholderText);

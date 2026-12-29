@@ -43,7 +43,6 @@ GraphicsView::GraphicsView(const Config &config, QWidget *parent)
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
-    // Hide timer setup
     m_scrollbar_hide_timer.setSingleShot(true);
     connect(&m_scrollbar_hide_timer, &QTimer::timeout, this, [this]()
     {
@@ -316,7 +315,6 @@ GraphicsView::mousePressEvent(QMouseEvent *event)
     {
         m_panning    = true;
         m_lastPanPos = event->pos();
-        // Press
         viewport()->setCursor(Qt::ClosedHandCursor);
 
         event->accept();
@@ -555,7 +553,7 @@ GraphicsView::mouseMoveEvent(QMouseEvent *event)
             emit textSelectionRequested(m_selection_start, scenePos);
 
         event->accept();
-        return; // handled
+        return;
     }
 
     // Rubber band modes: no mapToScene needed during drag
@@ -578,7 +576,7 @@ GraphicsView::mouseMoveEvent(QMouseEvent *event)
         }
 
         event->accept();
-        return; // handled
+        return;
     }
 
     QGraphicsView::mouseMoveEvent(event);
@@ -664,7 +662,6 @@ GraphicsView::mouseReleaseEvent(QMouseEvent *event)
         return;
     }
 
-    // Early exit if not selecting/dragging
     if (m_mode == Mode::None || !m_selecting)
     {
         QGraphicsView::mouseReleaseEvent(event);
@@ -684,7 +681,6 @@ GraphicsView::mouseReleaseEvent(QMouseEvent *event)
     const int dist         = (event->pos() - m_start).manhattanLength();
     const bool isDrag      = dist > m_drag_threshold;
 
-    // Handle Text Selection / Highlighting Modes
     if (m_mode == Mode::TextSelection || isTextMarkupMode())
     {
         updateCursorForMode();
@@ -714,7 +710,6 @@ GraphicsView::mouseReleaseEvent(QMouseEvent *event)
         return;
     }
 
-    // Handle Region/Annotation Selection Modes
     if (m_mode == Mode::RegionSelection || isRubberBandAnnotMode()
         || m_mode == Mode::AnnotSelect)
     {
@@ -1271,7 +1266,7 @@ GraphicsView::paintEvent(QPaintEvent *event)
         painter.setRenderHint(QPainter::Antialiasing, true);
         painter.setRenderHint(QPainter::TextAntialiasing, true);
 
-        static const QString label = QStringLiteral("⊠"); // ⊠
+        static const QString label = QStringLiteral("⊠");
         QFont f                    = painter.font();
         f.setPixelSize(13);
         f.setBold(true);
@@ -1325,12 +1320,10 @@ GraphicsView::handleTouchpadGesture(QNativeGestureEvent *e)
     switch (e->gestureType())
     {
         case Qt::BeginNativeGesture:
-            // Mark that a native gesture sequence has started
             m_inNativeGesture = true;
             return true;
 
         case Qt::EndNativeGesture:
-            // Gesture sequence ended
             m_inNativeGesture = false;
             return true;
 

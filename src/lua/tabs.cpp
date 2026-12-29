@@ -197,7 +197,7 @@ registerTab(lua_State *L)
     luaL_setfuncs(L, TabMethods, 0);
     lua_setfield(L, -2, "__index");
 
-    lua_pop(L, 1); // Pop the metatable
+    lua_pop(L, 1);
 }
 } // namespace
 

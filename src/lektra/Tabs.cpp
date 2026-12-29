@@ -193,7 +193,6 @@ Lektra::closeTabNow(int index) noexcept
 #endif
 }
 
-// Handle when the file name is changed
 void
 Lektra::handleFileNameChanged(const QString &name) noexcept
 {
@@ -201,7 +200,6 @@ Lektra::handleFileNameChanged(const QString &name) noexcept
     this->setWindowTitle(name);
 }
 
-// Handle when the current tab is changed
 void
 Lektra::handleCurrentTabChanged(int index) noexcept
 {
@@ -260,7 +258,6 @@ Lektra::handleCurrentTabChanged(int index) noexcept
         return;
     }
 
-    // Update m_doc to current view in the container
     setCurrentDocumentView(container->view());
 
     // Start animation on all views in the incoming tab
@@ -292,12 +289,10 @@ Lektra::handleTabDataRequested(int index, TabBar::TabData *outData) noexcept
     if (!container)
         return;
 
-    // Get the active view from the container
     DocumentView *doc = container->view();
     if (!doc)
         return;
 
-    // Now populate the data
     outData->filePath    = doc->filePath();
     outData->currentPage = doc->pageNo() + 1;
     outData->zoom        = doc->zoom();
@@ -391,7 +386,6 @@ Lektra::handleTabDetachedToNewWindow(int index,
     // Spawn a new Lektra process with the file
     if (startNewWindow(current.filePath, current.currentPage))
     {
-        // Close the tab in this window
         closeTabNow(index);
     }
 }
@@ -685,7 +679,6 @@ Lektra::openInExplorerForIndex(int index) noexcept
         QUrl::fromLocalFile(QFileInfo(filePath).absolutePath()));
 }
 
-// Initialize connections on each tab addition
 void
 Lektra::initTabConnections(DocumentView *docwidget) noexcept
 {
@@ -884,7 +877,6 @@ Lektra::initTabConnections(DocumentView *docwidget) noexcept
             &Lektra::handleExternalLinkRequested);
 }
 
-// Go to the first tab
 void
 Lektra::Tab_first() noexcept
 {
@@ -894,7 +886,6 @@ Lektra::Tab_first() noexcept
     }
 }
 
-// Go to the last tab
 void
 Lektra::Tab_last() noexcept
 {
@@ -905,7 +896,6 @@ Lektra::Tab_last() noexcept
     }
 }
 
-// Go to the next tab
 void
 Lektra::Tab_next() noexcept
 {
@@ -917,7 +907,6 @@ Lektra::Tab_next() noexcept
     }
 }
 
-// Go to the previous tab
 void
 Lektra::Tab_prev() noexcept
 {
@@ -946,7 +935,6 @@ Lektra::Tab_goto(int index) noexcept
         m_message_bar->showMessage(tr("Invalid Tab Number"));
 }
 
-// Close the current tab
 void
 Lektra::Tab_close(int tabno) noexcept
 {
@@ -955,7 +943,6 @@ Lektra::Tab_close(int tabno) noexcept
     if (!validTabIndex(indexToClose))
         return;
 
-    // Get the container
     DocumentContainer *container = m_tab_widget->container(indexToClose);
     if (!container)
         return;
@@ -968,7 +955,6 @@ Lektra::Tab_close(int tabno) noexcept
     // Close the tab (this will delete the container and all views)
     m_tab_widget->removeTab(indexToClose);
 
-    // Update m_doc
     if (m_tab_widget->count() > 0)
     {
         int currentIndex = m_tab_widget->currentIndex();
@@ -1083,7 +1069,6 @@ Lektra::splitHelper(DocumentView::Id id, Qt::Orientation orientation) noexcept
     if (!validTabIndex(currentTabIndex))
         return nullptr;
 
-    // Get the container for this tab
     DocumentContainer *container = m_tab_widget->container(currentTabIndex);
     if (!container)
         return nullptr;
@@ -1443,11 +1428,9 @@ Lektra::handleCtrlLinkClickRequested(DocumentView *view,
 DocumentView *
 Lektra::openPortalAt(DocumentView *view, PageLocation target) noexcept
 {
-    // Check if this is already a portal
     if (!view || view->is_portal())
         return nullptr;
 
-    // Check if portal already exists
     if (auto portal = view->portal())
     {
         portal->GotoLocation(target);
@@ -1548,7 +1531,6 @@ Lektra::showPreviewAt(DocumentView *view, PageLocation target) noexcept
     m_preview_overlay->resize(size());
     m_preview_overlay->move(0, 0);
 
-    // Resize inner container
     QWidget *innerContainer
         = m_preview_overlay->findChild<QWidget *>("linkPreviewInner");
     if (innerContainer)

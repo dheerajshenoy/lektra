@@ -1,7 +1,5 @@
 #pragma once
 
-// Wrapper for MuPDF Model
-
 #include "Annotation.hpp"
 #include "BrowseLinkItem.hpp"
 #include "LRUCache.hpp"
@@ -572,7 +570,6 @@ public:
         m_detect_url_links = state;
     }
 
-    // Cache management
     [[nodiscard]] size_t pageCacheSize() const noexcept
     {
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
@@ -954,8 +951,8 @@ private:
 
         // optional extras
         int target_page = -1;
-        fz_point target_loc; // It's target location
-        fz_point source_loc; // It's own location
+        fz_point target_loc;
+        fz_point source_loc;
         float zoom = 0.0f;
     };
 

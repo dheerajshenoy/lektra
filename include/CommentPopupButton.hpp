@@ -54,16 +54,13 @@ public:
         const QRectF body(0, 0, SIZE, SIZE * 0.75);
         constexpr qreal R = 3.0;
 
-        // Bubble body
         QPainterPath path;
         path.addRoundedRect(body, R, R);
 
-        // Drop shadow
         painter->setPen(Qt::NoPen);
         painter->setBrush(QColor(0, 0, 0, 40));
         painter->drawPath(path.translated(1, 1));
 
-        // Fill
         const QColor fill = m_pressed   ? QColor(40, 100, 210, 230)
                             : m_hovered ? QColor(80, 150, 255, 230)
                                         : QColor(60, 120, 240, 210);

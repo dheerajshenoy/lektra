@@ -97,7 +97,6 @@ SearchBar::initConnections() noexcept
         this->hide();
     });
 
-    // Re-search when toggled
     connect(m_regexButton, &QPushButton::toggled, this, [this]()
     {
         if (!m_searchInput->text().isEmpty())
@@ -192,7 +191,6 @@ SearchBar::search(const QString &term) noexcept
         return;
     }
 
-    // Validate regex before emitting
     if (m_regexButton->isChecked())
     {
         QRegularExpression re(term);

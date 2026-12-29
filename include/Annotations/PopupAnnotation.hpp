@@ -79,7 +79,6 @@ public:
             painter->restore();
         }
 
-        // Note icon body.
         constexpr qreal foldSize = 6.0;
 
         QPainterPath notePath;
@@ -98,7 +97,6 @@ public:
 
         painter->fillPath(notePath, fillColor);
 
-        // Folded corner.
         QPainterPath foldPath;
         foldPath.moveTo(iconR.topRight() - QPointF(foldSize, 0));
         foldPath.lineTo(iconR.topRight() - QPointF(foldSize, -foldSize));
@@ -106,7 +104,6 @@ public:
         foldPath.closeSubpath();
         painter->fillPath(foldPath, fillColor.darker(120));
 
-        // Selection indicator.
         if (option->state & QStyle::State_Selected)
         {
             painter->save();

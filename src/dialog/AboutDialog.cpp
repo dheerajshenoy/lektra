@@ -25,7 +25,6 @@ AboutDialog::AboutDialog(QWidget *parent)
 
     setMinimumSize(600, 400);
 
-    // Setup logo font - load from resources
     int fontId = QFontDatabase::addApplicationFont(
         ":/resources/fonts/Major-Mono-Display.ttf");
     QString fontFamily
@@ -54,7 +53,7 @@ AboutDialog::AboutDialog(QWidget *parent)
     QTextEdit *licenseTextEdit = new QTextEdit();
     licenseTextEdit->setReadOnly(true);
 
-    QFile file(":/LICENSE"); // Or use an absolute/relative path
+    QFile file(":/LICENSE");
 
     if (file.open(QIODevice::ReadOnly | QIODevice::Text))
     {

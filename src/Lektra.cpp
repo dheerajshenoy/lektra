@@ -41,7 +41,6 @@
 
 const char *HOME_DIR = getenv("HOME");
 
-// Constructs the `Lektra` class
 Lektra::Lektra() noexcept
 {
     setAttribute(Qt::WA_NativeWindow,
@@ -159,7 +158,6 @@ Lektra::construct() noexcept
 #endif
 }
 
-// Initialize the recent files store
 void
 Lektra::initDB() noexcept
 {
@@ -224,7 +222,6 @@ Lektra::initLLMView() noexcept
 }
 #endif
 
-// Initialize the GUI related Stuff
 void
 Lektra::initGui() noexcept
 {
@@ -239,7 +236,6 @@ Lektra::initGui() noexcept
     m_menuBar    = this->menuBar();
     m_tab_widget = new TabWidget(centralWidget());
 
-    // Statusbar
     m_statusbar = new Statusbar(m_config.statusbar, this);
     m_statusbar->setPageInfoVisible(true);
     m_statusbar->setMode(GraphicsView::Mode::TextSelection);
@@ -288,7 +284,6 @@ Lektra::initGui() noexcept
     setContentsMargins(0, 0, 0, 0);
 }
 
-// Initialize all the connections for the `Lektra` class
 void
 Lektra::initConnections() noexcept
 {
@@ -502,11 +497,9 @@ Lektra::eventFilter(QObject *object, QEvent *event)
         }
     }
 
-    // Let other events pass through
     return QObject::eventFilter(object, event);
 }
 
-// Update the statusbar info
 void
 Lektra::updateStatusbar() noexcept
 {
@@ -554,7 +547,6 @@ Lektra::updateStatusbar() noexcept
     }
 }
 
-// Shows the startup widget
 void
 Lektra::showStartupWidget() noexcept
 {
@@ -634,7 +626,6 @@ Lektra::Redo() noexcept
     }
 }
 
-// Sets the DPR of the current document
 void
 Lektra::SetDPR() noexcept
 {
@@ -758,10 +749,8 @@ Lektra::resizeEvent(QResizeEvent *event)
 
     if (m_preview_overlay && m_preview_overlay->isVisible())
     {
-        // Resize overlay to fill window
         m_preview_overlay->resize(size());
 
-        // Resize inner container
         QWidget *innerContainer
             = m_preview_overlay->findChild<QWidget *>("linkPreviewInner");
         if (innerContainer)
@@ -1008,7 +997,6 @@ Lektra::startIPCServer(const QString &name)
     }
 }
 
-// Add this helper before Read_args_parser
 // TODO: Don't do this hacky stuff, refactor the argument parsing logic to
 // be more flexible and not require this
 bool

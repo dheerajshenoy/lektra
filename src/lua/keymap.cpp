@@ -24,7 +24,6 @@ registerKeymaps(lua_State *L, Lektra *lektra) noexcept
         const char *command = lua_tostring(L, 1);
         QStringList keys;
 
-        // Iterate over the keys table
         // Lua tables are 1-indexed
         for (int i = 1; (lua_rawgeti(L, 2, i), !lua_isnil(L, -1)); ++i)
         {
@@ -39,7 +38,7 @@ registerKeymaps(lua_State *L, Lektra *lektra) noexcept
 
         lektra->setupKeybinding(QString::fromUtf8(command), keys);
 
-        return 0; // No return values
+        return 0;
     }, 1);
     lua_setfield(L, -2, "set");
 
@@ -59,7 +58,7 @@ registerKeymaps(lua_State *L, Lektra *lektra) noexcept
 
         lektra->unsetKeybinding(QString::fromUtf8(command));
 
-        return 0; // No return values
+        return 0;
     }, 1);
     lua_setfield(L, -2, "unset");
 
@@ -78,15 +77,15 @@ registerKeymaps(lua_State *L, Lektra *lektra) noexcept
         const char *command = lua_tostring(L, 1);
         QStringList keys = lektra->getKeybindings(QString::fromUtf8(command));
 
-        lua_newtable(L); // Create a new table for the keys
-        int index = 1;   // Lua tables are 1-indexed
+        lua_newtable(L);
+        int index = 1;
         for (const QString &key : keys)
         {
             lua_pushstring(L, key.toUtf8().constData());
             lua_rawseti(L, -2, index++);
         }
 
-        return 1; // Return the table of keys
+        return 1;
     }, 1);
     lua_setfield(L, -2, "get");
 

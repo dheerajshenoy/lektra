@@ -313,7 +313,6 @@ Lektra::OpenFileInNewTab(const QString &filename, const CallbackFn &callback,
 {
     if (filename.isEmpty())
     {
-        // Show file picker
         QFileDialog dialog(this);
         dialog.setFileMode(QFileDialog::ExistingFile);
         dialog.setNameFilter(supportedFormats());
@@ -333,7 +332,6 @@ Lektra::OpenFileInNewTab(const QString &filename, const CallbackFn &callback,
     // — see DocumentView::handleOpenFileFailed()) instead of a dialog-only
     // dead end that leaves no trace of the attempt.
 
-    // Create a new DocumentView
     DocumentView *view = new DocumentView(m_config, m_dpr, this);
     view->setNoHistory(noHistory);
 
@@ -341,14 +339,11 @@ Lektra::OpenFileInNewTab(const QString &filename, const CallbackFn &callback,
             [this](const QString &filePath, const CallbackFn &cb)
     { OpenFileInNewTab(filePath, cb); });
 
-    // Create a DocumentContainer with this view
     DocumentContainer *container = new DocumentContainer(view, this);
 
-    // Connect container signals
     connect(container, &DocumentContainer::viewCreated, this,
             [this, container](DocumentView *newView)
     {
-        // Initialize the new view with connections
         initTabConnections(newView);
 
         // the tab shows how many splits it has
@@ -394,7 +389,6 @@ Lektra::OpenFileInNewTab(const QString &filename, const CallbackFn &callback,
 #endif
     });
 
-    // Initialize connections for the initial view
     initTabConnections(view);
 
     // Open the file asynchronously
@@ -442,7 +436,6 @@ Lektra::openFileSplitHelper(const QString &filename, const CallbackFn &callback,
 {
     if (filename.isEmpty())
     {
-        // Show file picker
         QFileDialog dialog(this);
         dialog.setFileMode(QFileDialog::ExistingFile);
         dialog.setNameFilter(supportedFormats());
@@ -610,7 +603,6 @@ Lektra::FileProperties() noexcept
     m_doc->FileProperties();
 }
 
-// Saves the current file
 void
 Lektra::SaveFile(const QString &filename) noexcept
 {
@@ -622,7 +614,6 @@ Lektra::SaveFile(const QString &filename) noexcept
     m_doc->SaveFile();
 }
 
-// Saves the current file as a new file
 void
 Lektra::SaveAsFile(const QString &filename) noexcept
 {
@@ -704,7 +695,6 @@ Lektra::dropEvent(QDropEvent *e) noexcept
     e->ignore();
 }
 
-// Reload the document in place
 void
 Lektra::reloadDocument() noexcept
 {
@@ -714,7 +704,6 @@ Lektra::reloadDocument() noexcept
     m_doc->reloadFile();
 }
 
-// Open the containing folder of the current document
 void
 Lektra::OpenContainingFolder() noexcept
 {
@@ -725,7 +714,6 @@ Lektra::OpenContainingFolder() noexcept
     }
 }
 
-// Encrypt the current document
 void
 Lektra::EncryptDocument() noexcept
 {

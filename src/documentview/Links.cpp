@@ -2,7 +2,6 @@
 
 #include <QMovie>
 
-// Annotations
 #include "Annotations/HighlightAnnotation.hpp"
 #include "Annotations/ImageAnnotation.hpp"
 #include "Annotations/PopupAnnotation.hpp"
@@ -10,7 +9,6 @@
 #include "Annotations/ShapeAnnotation.hpp"
 #include "BrowseLinkItem.hpp"
 
-// Commands
 #include "Commands/AnnotColorCommand.hpp"
 #include "Commands/AnnotGeometryCommand.hpp"
 #include "Commands/AnnotCommentCommand.hpp"
@@ -21,7 +19,6 @@
 #include "Commands/ShapeAnnotationCommand.hpp"
 #include "Commands/TextAnnotationCommand.hpp"
 
-// Other
 #include "Config.hpp"
 #include "DispatchType.hpp"
 #include "DocumentContainer.hpp"
@@ -82,7 +79,6 @@ DocumentView::handleLinkPreviewRequested(QPointF scenePos) noexcept
     if (links_in_page.empty())
         return;
 
-    // Get the link item at the clicked position, if any
     BrowseLinkItem *clicked_link = nullptr;
     for (BrowseLinkItem *link : links_in_page)
     {
@@ -115,7 +111,6 @@ DocumentView::handleLinkCtrlClickRequested(QPointF scenePos) noexcept
     if (links_in_page.empty())
         return;
 
-    // Get the link item at the clicked position, if any
     BrowseLinkItem *clicked_link = nullptr;
     for (BrowseLinkItem *link : links_in_page)
     {
@@ -209,7 +204,6 @@ makeLinkHints(const QString &charset, size_t count)
     return hints;
 }
 
-// Get the link KB for the current document
 QMap<QString, Model::LinkInfo>
 DocumentView::LinkKB() noexcept
 {
@@ -390,7 +384,6 @@ DocumentView::FollowLink(const Model::LinkInfo &info) noexcept
 #endif
 }
 
-// Clear keyboard hints overlay
 void
 DocumentView::ClearKBHintsOverlay() noexcept
 {
@@ -1477,7 +1470,6 @@ DocumentView::getSelectedAnnotations() noexcept
     return selectedAnnotations;
 }
 
-// Handle annotation rectangle requested
 void
 DocumentView::handleAnnotRectRequested(QRectF area) noexcept
 {
@@ -1509,7 +1501,6 @@ DocumentView::handleAnnotRectRequested(QRectF area) noexcept
         new RectAnnotationCommand(m_model, pageno, rect));
 }
 
-// Handle redaction mark requested
 void
 DocumentView::handleAnnotRedactRequested(QRectF area) noexcept
 {
@@ -1539,7 +1530,6 @@ DocumentView::handleAnnotRedactRequested(QRectF area) noexcept
         new RedactAnnotationCommand(m_model, pageno, rect));
 }
 
-// Handle annotation ellipse requested
 void
 DocumentView::handleAnnotEllipseRequested(QRectF area) noexcept
 {
@@ -1697,7 +1687,6 @@ DocumentView::AddImageAnnotation(const QString &filePath,
         m_model, pageno, std::move(data), frameOf(pageno, frame, 0)));
 }
 
-// Handle annotation popup (text/sticky note) requested
 void
 DocumentView::handleAnnotPopupRequested(QPointF scenePos) noexcept
 {
@@ -1710,7 +1699,6 @@ DocumentView::handleAnnotPopupRequested(QPointF scenePos) noexcept
     if (!pageAtScenePos(scenePos, pageno, pageItem))
         return;
 
-    // Show input dialog for annotation text
     bool ok;
     QString text
         = InputDialog::getText(tr("Add Note"), tr("Enter annotation text:"),

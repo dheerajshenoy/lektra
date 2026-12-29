@@ -1095,7 +1095,6 @@ Model::addHighlightAnnotation(const int pageno,
     std::unique_lock<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
-        // Load the specific page for this annotation
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
 
         if (!page)
@@ -1835,13 +1834,11 @@ Model::addTextAnnotation(const int pageno, const fz_rect &rect,
     std::unique_lock<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
-        // Load the specific page for this annotation
         page = pdf_load_page(m_ctx, m_pdf_doc, pageno);
 
         if (!page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to load page");
 
-        // Create a text (sticky note) annotation
         annot = pdf_create_annot(m_ctx, page, PDF_ANNOT_TEXT);
 
         if (!annot)
@@ -1854,7 +1851,6 @@ Model::addTextAnnotation(const int pageno, const fz_rect &rect,
         // Set the annotation contents (the text that appears in the popup)
         pdf_set_annot_contents(m_ctx, annot, text.toUtf8().constData());
 
-        // Set the annotation to be open by default (optional)
 
         pdf_update_annot(m_ctx, annot);
         pdf_update_page(m_ctx, page);
@@ -2177,7 +2173,6 @@ Model::removeAnnotations(int pageno, const std::vector<int> &objNums) noexcept
             qDebug() << "Removed annotations on page" << pageno
                      << " Count:" << objNums.size();
 #endif
-            // Update once
             pdf_update_page(m_ctx, page);
         }
     }

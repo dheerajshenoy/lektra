@@ -9,15 +9,12 @@ Minibuffer::Minibuffer(const Config::Minibuffer &config, QWidget *parent)
     m_input_line->installEventFilter(
         this); // Install event filter to intercept key events
 
-    // Set up the completion model and proxy
     m_completion_model = new QStandardItemModel(0, 2, this);
 
-    // Set up the proxy model for filtering
     m_completion_proxy = new QSortFilterProxyModel(this);
     m_completion_proxy->setSourceModel(m_completion_model);
     m_completion_proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
 
-    // Set up the completion view
     m_completion_view = new QTableView(this);
     m_completion_view->setModel(m_completion_proxy);
     m_completion_view->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -27,7 +24,7 @@ Minibuffer::Minibuffer(const Config::Minibuffer &config, QWidget *parent)
     m_layout->addWidget(m_input_line);
     m_layout->addWidget(m_completion_view);
 
-    m_completion_view->hide(); // Initially hide the completion view
+    m_completion_view->hide();
 
     initConnections();
 
@@ -78,7 +75,6 @@ Minibuffer::initConnections() noexcept
     connect(m_input_line, &QLineEdit::returnPressed, this, [this]()
     {
         QString input = m_input_line->text();
-        // Handle the input as needed
 #ifndef NDEBUG
         qDebug() << "User input:" << input;
 #endif
@@ -148,7 +144,6 @@ Minibuffer::handleSelection() noexcept
 bool
 Minibuffer::eventFilter(QObject *watched, QEvent *event)
 {
-    // Check if the event is coming from our input field
     if (watched == m_input_line)
     {
 
@@ -169,18 +164,16 @@ Minibuffer::eventFilter(QObject *watched, QEvent *event)
                 m_input_line->clear();
                 m_completion_view->hide();
                 this->hide();
-                return true; // Consumed
+                return true;
             }
 
             // 3. Forward Up/Down arrows directly to navigation
             if (keyEvent->key() == Qt::Key_Down)
             {
-                // Select next row in QTableView
                 return true;
             }
             if (keyEvent->key() == Qt::Key_Up)
             {
-                // Select previous row in QTableView
                 return true;
             }
         }

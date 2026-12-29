@@ -44,7 +44,6 @@ DocumentContainer::split(DocumentView *view, Qt::Orientation orientation,
         m_maximized = false;
     }
 
-    // Find the widget in the layout
     QWidget *currentWidget = nullptr;
     for (int i = 0; i < m_layout->count(); ++i)
     {
@@ -80,7 +79,6 @@ DocumentContainer::split(DocumentView *view, Qt::Orientation orientation,
         // both orientations without depending on layout-pass ordering.
         QRect viewGeom = view->geometry();
 
-        // Create a new splitter
         QSplitter *splitter = new QSplitter(orientation, this);
         splitter->setChildrenCollapsible(false);
         splitter->setHandleWidth(view->globalConfig().split.gap);
@@ -89,7 +87,6 @@ DocumentContainer::split(DocumentView *view, Qt::Orientation orientation,
         splitter->addWidget(view);
         splitter->addWidget(newView);
 
-        // Insert splitter where the view was
         m_layout->insertWidget(layoutIndex, splitter);
 
         // Apply the captured geometry so equalizeStretch sees real dimensions
@@ -107,7 +104,6 @@ DocumentContainer::split(DocumentView *view, Qt::Orientation orientation,
         }
     }
 
-    // Set up the new view
     emit viewCreated(newView);
     focusView(newView);
     newView->setFocus();
@@ -130,7 +126,6 @@ DocumentContainer::splitInSplitter(QSplitter *splitter, DocumentView *view,
     if (!splitter || !view || !newView)
         return;
 
-    // Find the view in the splitter
     int viewIndex = -1;
     for (int i = 0; i < splitter->count(); ++i)
     {
@@ -165,12 +160,10 @@ DocumentContainer::splitInSplitter(QSplitter *splitter, DocumentView *view,
         // Orientations differ, need to create a nested splitter
         QWidget *oldWidget = splitter->widget(viewIndex);
 
-        // Create new splitter with the requested orientation
         QSplitter *newSplitter = new QSplitter(orientation, this);
         newSplitter->setChildrenCollapsible(false);
         splitter->setHandleWidth(view->globalConfig().split.gap);
 
-        // Add the old view and new view to the new splitter
         newSplitter->addWidget(oldWidget);
         newSplitter->addWidget(newView);
 
@@ -265,7 +258,6 @@ DocumentContainer::closeView(DocumentView *view) noexcept
         m_maximized = false;
     }
 
-    // Find the parent splitter
     QSplitter *parentSplitter = qobject_cast<QSplitter *>(view->parentWidget());
 
     if (!parentSplitter)
@@ -274,7 +266,6 @@ DocumentContainer::closeView(DocumentView *view) noexcept
         m_layout->removeWidget(view);
         view->deleteLater();
 
-        // Update current view
         if (m_current_view == view)
         {
             QList<DocumentView *> remaining = getAllViews();
@@ -293,7 +284,6 @@ DocumentContainer::closeView(DocumentView *view) noexcept
     // Store the index for focus management
     int viewIndex = parentSplitter->indexOf(view);
 
-    // Remove from splitter
     view->setParent(nullptr);
     view->deleteLater();
 
@@ -340,7 +330,6 @@ DocumentContainer::closeView(DocumentView *view) noexcept
         }
     }
 
-    // Update current view and focus
     if (m_current_view == view)
     {
         if (!nextFocus)
@@ -633,7 +622,6 @@ DocumentView *
 DocumentContainer::splitEmpty(DocumentView *view,
                               Qt::Orientation orientation) noexcept
 {
-    // Find the widget in the layout
     QWidget *currentWidget = nullptr;
     for (int i = 0; i < m_layout->count(); ++i)
     {
@@ -650,7 +638,6 @@ DocumentContainer::splitEmpty(DocumentView *view,
     if (!currentWidget)
         return nullptr;
 
-    // Create new empty view from template
     DocumentView *newView = createViewFromTemplate(view);
 
     if (currentWidget == view)
@@ -718,7 +705,6 @@ DocumentContainer::createThumbnailView(DocumentView *view) noexcept
     auto *thumbView
         = new ThumbnailView(view->globalConfig(), view->dpr(), this);
 
-    // Forward page clicks to the main view
     connect(thumbView, &ThumbnailView::pageClicked, view,
             &DocumentView::GotoPage);
 

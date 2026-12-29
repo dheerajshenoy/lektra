@@ -336,7 +336,6 @@ get_mouse_bind_key(const QString &trigger) noexcept
 
     const QString key = parts.last().trimmed();
 
-    // Determine trigger type
     if (key.compare("LeftButton", Qt::CaseInsensitive) == 0)
         binding.button = Qt::LeftButton;
     else if (key.compare("RightButton", Qt::CaseInsensitive) == 0)
@@ -349,7 +348,6 @@ get_mouse_bind_key(const QString &trigger) noexcept
         return binding;
     }
 
-    // Parse modifiers
     for (int i = 0; i < parts.size() - 1; ++i)
     {
         const QString mod = parts[i].trimmed();
@@ -871,7 +869,6 @@ Lektra::initDefaultMousebinds() noexcept
 #endif
 }
 
-// Initialize the keybindings related stuff
 void
 Lektra::initDefaultKeybinds() noexcept
 {

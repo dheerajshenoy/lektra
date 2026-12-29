@@ -747,7 +747,6 @@ LLMView::sendMessage()
     setAwaitingResponse(true);
     m_http_client->send(to_send, image_urls);
 
-    // Clear the input edit for the next message
     m_input_edit->clear();
     clearAttachments();
 }

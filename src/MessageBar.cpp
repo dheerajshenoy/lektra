@@ -7,7 +7,7 @@ MessageBar::MessageBar(QWidget *parent) : QFrame(parent)
 {
     setObjectName("messageBar");
     QHBoxLayout *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0); // also remove margins
+    layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_label);
     setLayout(layout);
     setFixedHeight(0);
@@ -42,7 +42,7 @@ MessageBar::showNext() noexcept
         setFixedHeight(0);
         setStyleSheet({});
         m_label->clear();
-        showNext(); // Show the next message after the current one
+        showNext();
     });
 }
 

@@ -8,7 +8,6 @@
 #include <QPointer>
 #include <QPushButton>
 
-// Forward declare your spinner
 class WaitingSpinnerWidget;
 
 class CommentSearchPicker : public Picker
@@ -30,12 +29,11 @@ signals:
     void gotoLocationRequested(int pageno, float x, float y);
 
 protected:
-    // Picker interface
     QList<Picker::Item> collectItems() override;
     void onItemAccepted(const Picker::Item &item) override;
 
     // Override so we can apply smart-case and refresh on launch
-    void onSearchChanged(const QString &text); // see note below
+    void onSearchChanged(const QString &text);
 
     void onFilterChanged(int visibleCount) override
     {

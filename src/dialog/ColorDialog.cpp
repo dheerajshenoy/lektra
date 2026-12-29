@@ -22,7 +22,7 @@ ColorDialog::ColorDialog(const std::vector<QColor> &colors,
     {
         const QColor &c = m_colors[i];
         auto *btn       = new QPushButton();
-        btn->setFixedSize(30, 30); // Slightly larger for better UX
+        btn->setFixedSize(30, 30);
         btn->setCheckable(true);
 
         btn->setStyleSheet(
@@ -49,7 +49,6 @@ ColorDialog::ColorDialog(const std::vector<QColor> &colors,
         m_color_button_group->addButton(btn, static_cast<int>(i));
     }
 
-    // Inside initUI, after the for loop:
     if (initial_color.isValid())
     {
         const QColor initial_rgb = initial_color.toRgb();
@@ -82,7 +81,6 @@ ColorDialog::ColorDialog(const std::vector<QColor> &colors,
 
     mainLayout->addLayout(colorGrid);
 
-    // Standard Dialog Buttons
     auto *buttonBox = new QHBoxLayout();
     auto *okBtn     = new QPushButton(tr("OK"));
     auto *cancelBtn = new QPushButton(tr("Cancel"));
@@ -93,7 +91,6 @@ ColorDialog::ColorDialog(const std::vector<QColor> &colors,
 
     mainLayout->addLayout(buttonBox);
 
-    // Logic
     connect(okBtn, &QPushButton::clicked, this, [this]()
     {
         int id = m_color_button_group->checkedId();

@@ -371,7 +371,6 @@ private:
             m_scrollbar_hide_timer.start();
     }
 
-    // Utility
     QPointF scenePosFromEvent(QMouseEvent *event) const
     {
         return mapToScene(event->pos());

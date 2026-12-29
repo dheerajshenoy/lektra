@@ -1237,21 +1237,18 @@ static const luaL_Reg DocumentViewMethods[] = {
                     [L = luaMainState(), callbackRef,
                      type](DocumentView *, void *data)
                 {
-                    // Push the callback function onto the stack
                     lua_rawgeti(L, LUA_REGISTRYINDEX, callbackRef);
 
-                    // Push the event table as the callback's only argument
                     pushLuaEvent(L, type, data);
 
                     // Call the callback with 1 argument and no return
                     // values
                     if (lua_pcall(L, 1, 0, 0) != LUA_OK)
                     {
-                        // Handle Lua errors (e.g., print the error message)
                         const char *errorMsg = lua_tostring(L, -1);
                         fprintf(stderr, "Lua callback error: %s\n", errorMsg);
                         logError(QStringLiteral("Lua callback error: %1").arg(QString::fromUtf8(errorMsg)));
-                        lua_pop(L, 1); // Remove error message from stack
+                        lua_pop(L, 1);
                     }
                 });
 
@@ -1373,28 +1370,23 @@ static const luaL_Reg DocumentViewMethods[] = {
                 // Store the callback in the registry with a unique key
                 int callbackRef = luaL_ref(L, LUA_REGISTRYINDEX);
 
-                // Add the callback to our dispatcher map
-
                 (*view)->addEventListener(
                     dtype, callbackRef, true,
                     [L = luaMainState(), callbackRef,
                      dtype](DocumentView *v, void *data)
                 {
-                    // Push the callback function onto the stack
                     lua_rawgeti(L, LUA_REGISTRYINDEX, callbackRef);
 
-                    // Push the event table as the callback's only argument
                     pushLuaEvent(L, dtype, data);
 
                     // Call the callback with 1 argument and no return
                     // values
                     if (lua_pcall(L, 1, 0, 0) != LUA_OK)
                     {
-                        // Handle Lua errors (e.g., print the error message)
                         const char *errorMsg = lua_tostring(L, -1);
                         fprintf(stderr, "Lua callback error: %s\n", errorMsg);
                         logError(QStringLiteral("Lua callback error: %1").arg(QString::fromUtf8(errorMsg)));
-                        lua_pop(L, 1); // Remove error message from stack
+                        lua_pop(L, 1);
                     }
 
                     // Unregister this callback after it's called once
@@ -2768,7 +2760,7 @@ registerDocumentView(lua_State *L)
     luaL_setfuncs(L, DocumentViewMethods, 0);
     lua_setfield(L, -2, "__index");
 
-    lua_pop(L, 1); // Pop the metatable
+    lua_pop(L, 1);
 }
 } // namespace
 

@@ -21,5 +21,5 @@ signals:
     void fileRequested(const QString &path);
 
 private:
-    QStringList m_recentFiles; // Inject or set from app settings
+    QStringList m_recentFiles;
 };

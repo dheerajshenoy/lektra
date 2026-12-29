@@ -94,7 +94,6 @@ public:
 
     void toggleMaximizeSplit() noexcept;
 
-    // Thumbnail view management
     void createThumbnailView(DocumentView *view) noexcept;
     void resizeThumbnailView(float relWidth) noexcept;
 

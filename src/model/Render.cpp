@@ -216,7 +216,6 @@ image_tracker_fill_image(fz_context *ctx, fz_device *dev_, fz_image *image,
     fz_rect img_rect = fz_transform_rect(fz_unit_rect, ctm);
     fz_irect bbox    = fz_round_rect(img_rect);
 
-    // Grow array if needed
     if (dev->rect_count >= dev->rect_cap)
     {
         int new_cap     = dev->rect_cap == 0 ? 16 : dev->rect_cap * 2;
@@ -234,7 +233,6 @@ image_tracker_fill_image(fz_context *ctx, fz_device *dev_, fz_image *image,
     ir.alpha        = alpha;
     ir.color_params = color_params;
 
-    // Forward to target device
     if (dev->target)
         fz_fill_image(ctx, dev->target, image, ctm, alpha, color_params);
 }
@@ -945,7 +943,6 @@ Model::renderPageWithExtrasAsync(
             bbox.y1 = bbox.y0 + region.height();
         }
 
-        // // --- Render page to QImage ---
         {
             const int pw = bbox.x1 - bbox.x0;
             const int ph = bbox.y1 - bbox.y0;
