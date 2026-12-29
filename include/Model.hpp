@@ -1445,6 +1445,7 @@ private:
     [[nodiscard]] static FileType getFileType(const QString &filepath) noexcept;
     [[nodiscard]] static FileType sniffMuPdfImage(const QString &path) noexcept;
     [[nodiscard]] bool reloadDocument() noexcept;
+    [[nodiscard]] size_t maxSharedImageBytes() const noexcept;
     void waitForPendingRenders() noexcept;
     // Work on a worker thread that uses the document must be tracked: closing
     // cancels it and waits for it, before the document is freed.

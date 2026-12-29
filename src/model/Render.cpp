@@ -438,6 +438,126 @@ new_image_tracker_device(fz_context *ctx, fz_device *target,
     return reinterpret_cast<fz_device *>(dev);
 }
 
+// Finds the large images that a page draws several times, each time another part
+// of them (see preload_shared_images()). It draws nothing.
+struct SharedImage
+{
+    fz_image *image; // belongs to the display list
+    int draws;
+    float w, h; // the largest size it is drawn at, in pixels
+};
+
+struct fz_shared_image_device
+{
+    fz_device super;
+    SharedImage images[32];
+    int count;
+};
+
+// The room that the size of an image needs for being fitted to whole pixels
+// when it is drawn.
+constexpr float IMAGE_FIT_MARGIN = 2.0f;
+
+// How often an image can be halved and still be as large as asked for: the way
+// fz_get_pixmap_from_image() finds out how much smaller it can be decoded.
+static int
+image_halvings(const fz_image *image, float w, float h) noexcept
+{
+    const int needW = static_cast<int>(w) + 2;
+    const int needH = static_cast<int>(h) + 2;
+    int n           = 0;
+    while (n < 6 && (image->w >> (n + 1)) >= needW
+           && (image->h >> (n + 1)) >= needH)
+        ++n;
+    return n;
+}
+
+static void
+shared_image_fill_image(fz_context *, fz_device *dev_, fz_image *image,
+                        fz_matrix ctm, float, fz_color_params)
+{
+    constexpr double MIN_PIXELS = 4e6;
+
+    auto *dev = reinterpret_cast<fz_shared_image_device *>(dev_);
+    if (image->scalable || static_cast<double>(image->w) * image->h < MIN_PIXELS)
+        return;
+
+    // Shown larger than half its size, all of it would have to be decoded at
+    // full size
+    const float w = std::hypot(ctm.a, ctm.b) + IMAGE_FIT_MARGIN;
+    const float h = std::hypot(ctm.c, ctm.d) + IMAGE_FIT_MARGIN;
+    if (image_halvings(image, w, h) < 1)
+        return;
+
+    for (int i = 0; i < dev->count; ++i)
+    {
+        SharedImage &shared = dev->images[i];
+        if (shared.image != image)
+            continue;
+        ++shared.draws;
+        shared.w = std::max(shared.w, w);
+        shared.h = std::max(shared.h, h);
+        return;
+    }
+    if (dev->count < static_cast<int>(std::size(dev->images)))
+        dev->images[dev->count++] = {image, 1, w, h};
+}
+
+// MuPDF decodes only the part of an image that is drawn, and keeps each part by
+// itself. A page that draws many parts of one huge image then unpacks it from
+// the start for every one of them. Decode such an image once as a whole before
+// the page is drawn: MuPDF keeps that too, and takes the parts from it. Call it
+// with what fz_run_display_list() gets. Without it the page is only slower, so
+// errors are ignored.
+static void
+preload_shared_images(fz_context *ctx, fz_display_list *dlist, fz_matrix ctm,
+                      fz_rect area, fz_cookie *cookie, size_t maxBytes) noexcept
+{
+    fz_shared_image_device *dev = nullptr;
+    fz_var(dev);
+    fz_try(ctx)
+    {
+        dev                   = fz_new_derived_device(ctx, fz_shared_image_device);
+        dev->super.fill_image = shared_image_fill_image;
+        fz_run_display_list(ctx, dlist, &dev->super, ctm, area, cookie);
+        fz_close_device(ctx, &dev->super);
+
+        for (int i = 0; i < dev->count; ++i)
+        {
+            if (cookie
+                && std::atomic_ref<int>(cookie->abort)
+                       .load(std::memory_order_relaxed))
+                break;
+
+            const SharedImage &shared = dev->images[i];
+            if (shared.draws < 2)
+                continue;
+
+            // One that is too large to be kept would be decoded for nothing
+            const int halvings = image_halvings(shared.image, shared.w, shared.h);
+            const size_t bytes
+                = static_cast<size_t>(shared.image->w >> halvings)
+                  * static_cast<size_t>(shared.image->h >> halvings)
+                  * static_cast<size_t>(std::max<int>(1, shared.image->n));
+            if (bytes > maxBytes)
+                continue;
+
+            fz_matrix size = fz_scale(shared.w, shared.h);
+            int w = 0, h = 0;
+            fz_drop_pixmap(ctx, fz_get_pixmap_from_image(ctx, shared.image,
+                                                         nullptr, &size, &w, &h));
+        }
+    }
+    fz_always(ctx)
+    {
+        fz_drop_device(ctx, reinterpret_cast<fz_device *>(dev));
+    }
+    fz_catch(ctx)
+    {
+        fz_ignore_error(ctx);
+    }
+}
+
 // The area of a tracked image that lies inside `box`.
 static fz_irect
 image_area(const ImageRect &image, fz_irect box) noexcept
@@ -859,6 +979,17 @@ Model::requestPageRender(const RenderJob &job,
     watcher->setFuture(future); // no synchronizer, just the watcher
 }
 
+// A decoded image larger than this is not worth its place in MuPDF's store
+size_t
+Model::maxSharedImageBytes() const noexcept
+{
+    constexpr size_t MAX_BYTES = size_t{64} << 20;
+    // (0 is no limit)
+    const int store = m_config.behavior.mupdf_store_size;
+    return store > 0 ? std::min(MAX_BYTES, (static_cast<size_t>(store) << 20) / 4)
+                     : MAX_BYTES;
+}
+
 Model::PageRenderResult
 Model::renderPageWithExtrasAsync(
     const RenderJob &job, const std::shared_ptr<RenderCancel> &cancel) noexcept
@@ -1010,6 +1141,9 @@ Model::renderPageWithExtrasAsync(
             pix->y = bbox.y0;
         }
         fz_clear_pixmap_with_value(ctx, pix, 255);
+
+        preload_shared_images(ctx, dlist, transform, fz_rect_from_irect(bbox),
+                              cookie, maxSharedImageBytes());
 
         dev = fz_new_draw_device(ctx, fz_identity, pix);
 
@@ -1367,6 +1501,9 @@ Model::renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
                                       0);
         fz_clear_pixmap_with_value(ctx, pix, 255);
 
+        preload_shared_images(ctx, dlist, target_ctm,
+                              fz_rect_from_irect(target_bbox), cookie,
+                              maxSharedImageBytes());
         dev = fz_new_draw_device(ctx, fz_identity, pix);
         fz_run_display_list(ctx, dlist, dev, target_ctm,
                             fz_rect_from_irect(target_bbox), cookie);
@@ -1815,6 +1952,9 @@ Model::renderPageForPrint(int pageno, float dpi, bool grayscale,
         pix->y = bbox.y0;
         fz_clear_pixmap_with_value(ctx, pix, 255);
 
+        preload_shared_images(ctx, dlist, ctm, fz_rect_from_irect(bbox),
+                              cancel ? &cancel->cookie : nullptr,
+                              maxSharedImageBytes());
         dev = fz_new_draw_device(ctx, fz_identity, pix);
         fz_run_display_list(ctx, dlist, dev, ctm, fz_rect_from_irect(bbox),
                             cancel ? &cancel->cookie : nullptr);

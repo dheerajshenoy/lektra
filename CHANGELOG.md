@@ -37,6 +37,7 @@
 - Searching or starting caret mode in a long scanned document no longer freezes the window while it is checked for text, and a page that cannot be read no longer makes the document count as having none
 - Moving the caret past many pages without text (caret mode) no longer freezes the window while the next page with text is looked for
 - Searching for an invalid regular expression now says what is wrong with it instead of showing the search as running forever
+- Pages that show many parts of one huge image (e.g. a grid of panels cut from it) render several times faster, also when zooming and printing
 - Searching a document again and grepping are faster: the text of its pages stays in memory (up to `behavior.text_cache_size` pages)
 - Closing a tab, split or file with unsaved changes now asks to save them, however it is closed; it stays open if you cancel or the save fails (also when quitting)
 - Opening another file after closing one in the same view no longer inherits its undo history and unsaved state
