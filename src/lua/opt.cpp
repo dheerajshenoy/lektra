@@ -1004,8 +1004,9 @@ Lektra::resetViewOptions(DocumentView *view, const QString &section) noexcept
          [](Config &to, const Config &from) { to.behavior = from.behavior; }},
     };
 
-    const Config fresh = view->freshLocalConfig();
+    // First, as it finds out the type of the file, which the other one uses
     Config &local      = view->localConfig();
+    const Config fresh = view->freshLocalConfig();
 
     if (section.isEmpty())
     {

@@ -879,14 +879,26 @@ public:
     }
 
     void cancelOpen() noexcept;
-    QFuture<void> openAsync(const QString &filePath) noexcept;
+    // What has to be known of a file before it is opened
+    struct FileProbe
+    {
+        QString path; // canonical, or as given if there is no such file
+        FileType type   = FileType::NONE;
+        FileSize size   = 0;
+    };
+    // Reads the file, which can take long on a network folder. Any thread.
+    [[nodiscard]] static FileProbe probeFile(const QString &path) noexcept;
+    // Makes `path` the file of this document, of a type not known yet. Call
+    // openAsync() with what probeFile() finds out.
+    void prepareOpen(const QString &path) noexcept;
+    QFuture<void> openAsync(const FileProbe &file) noexcept;
 
     QFuture<void> openAsync_mupdf(const QString &canonicalPath) noexcept;
     QFuture<void> openAsync_djvu(const QString &canonicalPath) noexcept;
     QFuture<void> openAsync_image(const QString &canonicalPath) noexcept;
     void cleanup_image() noexcept;
-    void _continueOpen(fz_context *ctx, fz_document *doc,
-                       bool needsPassword) noexcept;
+    void _continueOpen(fz_context *ctx, fz_document *doc, bool needsPassword,
+                       quint64 open_id) noexcept;
 
     QFuture<void> submitPassword(const QString &password) noexcept;
     void close() noexcept;
@@ -1470,7 +1482,9 @@ private:
     // Unlike trackWork(), only ~Model() waits for these: closing a document
     // must not block on a slow open.
     void trackOpen(const QFuture<void> &future) noexcept;
-    [[nodiscard]] FileSize computeFileSize() noexcept;
+    // Emits openFileFailed() from any thread, unless open `open_id` was
+    // replaced by another one or the document was closed.
+    void postOpenFailed(quint64 open_id) noexcept;
     [[nodiscard]] QString fileSizeToString() const noexcept;
     QUndoStack *m_undo_stack = nullptr;
     QColor m_underline_color; // invalid: use annotations.underline.color
@@ -1547,6 +1561,9 @@ private:
     // The running open and password tasks; several when opens overlap. They
     // capture `this`, so ~Model() must wait for them. GUI thread only.
     std::vector<QFuture<void>> m_open_futures;
+    // The open going on: what an earlier one, or one that was closed, still
+    // posts is dropped. GUI thread only.
+    quint64 m_open_id = 0;
     QRegularExpression m_url_link_re;
     // The URLs found so far by page, and the running searches (page, id); the
     // result of one that is not listed any more is ignored. GUI thread only.

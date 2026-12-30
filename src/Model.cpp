@@ -342,13 +342,6 @@ Model::fileTypeName(FileType type, const QString &filepath) noexcept
     }
 }
 
-Model::FileSize
-Model::computeFileSize() noexcept
-{
-    QFileInfo fileInfo(m_filepath);
-    return fileInfo.size();
-}
-
 QString
 Model::fileSizeToString() const noexcept
 {

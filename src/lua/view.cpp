@@ -1200,6 +1200,7 @@ static const luaL_Reg DocumentViewMethods[] = {
                 {
                     if (*view)
                     {
+                        (*view)->finishProbe();
                         auto type = (*view)->model()->fileTypeToString();
                         lua_pushstring(L, type.toUtf8().constData());
                         return 1;
@@ -1414,6 +1415,7 @@ static const luaL_Reg DocumentViewMethods[] = {
                 {
                     if (*view)
                     {
+                        (*view)->finishProbe();
                         lua_pushboolean(L, (*view)->model()->isImage());
                         return 1;
                     }

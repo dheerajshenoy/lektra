@@ -670,48 +670,72 @@ Model::cleanup_djvu() noexcept
     clearContentBBoxes();
 }
 
+Model::FileProbe
+Model::probeFile(const QString &path) noexcept
+{
+    // canonicalFilePath() returns empty for a nonexistent/unreadable path —
+    // fall back to the originally-requested path so the failure path still has
+    // something meaningful to show (e.g. a tab title) for what couldn't be
+    // opened, instead of an empty filename.
+    const QString canon = QFileInfo(path).canonicalFilePath();
+    FileProbe file;
+    file.path = canon.isEmpty() ? path : canon;
+    file.type = getFileType(file.path);
+    file.size = QFileInfo(file.path).size();
+    return file;
+}
+
+void
+Model::prepareOpen(const QString &path) noexcept
+{
+    ++m_open_id;
+    m_filepath = path;
+    m_success  = false;
+    m_filetype = FileType::NONE;
+    m_is_image = false;
+    m_filesize = 0;
+}
+
 // Open file asynchronously to avoid blocking the UI, especially for large
 // documents or slow storage. The actual opening and page counting happens in a
 // background thread, and results are posted back to the main thread when done.
-// NOTE: no checking is done on the file path here — if it's invalid, the
-// background thread will catch the error and emit openFileFailed. File
-// existence checking should be done outside, before calling this function.
+// If the file cannot be opened, openFileFailed() is emitted.
 QFuture<void>
-Model::openAsync(const QString &filePath) noexcept
+Model::openAsync(const FileProbe &file) noexcept
 {
-    // canonicalFilePath() returns empty for a nonexistent/unreadable path —
-    // fall back to the originally-requested path so the failure path below
-    // still has something meaningful to show (e.g. a tab title) for what
-    // couldn't be opened, instead of an empty filename.
-    const QString canon     = QFileInfo(filePath).canonicalFilePath();
-    m_filepath              = canon.isEmpty() ? filePath : canon;
-    const QString canonPath = m_filepath;
-    m_success               = false;
-
-    // Detect file type before launching the background task, so we can fail
-    // fast for unsupported types without incurring the overhead of starting a
-    // thread and cloning the context.
-    m_filetype = getFileType(canonPath);
-    m_is_image = isImageFormat(m_filetype);
-    m_filesize = computeFileSize();
+    const quint64 id = ++m_open_id;
+    m_filepath       = file.path;
+    m_success        = false;
+    m_filetype       = file.type;
+    m_is_image       = isImageFormat(m_filetype);
+    m_filesize       = file.size;
 
     if (m_filetype == FileType::NONE)
     {
-        QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                  Qt::QueuedConnection);
+        postOpenFailed(id);
         return QtConcurrent::run([] {});
     }
 
     QFuture<void> future;
     if (m_filetype == FileType::DJVU)
-        future = openAsync_djvu(canonPath);
+        future = openAsync_djvu(file.path);
     else if (m_is_image)
-        future = openAsync_image(canonPath);
+        future = openAsync_image(file.path);
     else
-        future = openAsync_mupdf(canonPath);
+        future = openAsync_mupdf(file.path);
 
     trackOpen(future);
     return future;
+}
+
+void
+Model::postOpenFailed(quint64 open_id) noexcept
+{
+    QMetaObject::invokeMethod(this, [this, open_id]()
+    {
+        if (open_id == m_open_id)
+            emit openFileFailed();
+    }, Qt::QueuedConnection);
 }
 
 void
@@ -725,18 +749,20 @@ Model::trackOpen(const QFuture<void> &future) noexcept
 QFuture<void>
 Model::openAsync_image(const QString &canonPath) noexcept
 {
-    return QtConcurrent::run([this, canonPath, type = m_filetype]
+    return QtConcurrent::run(
+        [this, canonPath, type = m_filetype, id = m_open_id]
     {
         DecodedImage decoded = decodeImage(canonPath, type);
         if (decoded.image.isNull())
         {
-            QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                      Qt::QueuedConnection);
+            postOpenFailed(id);
             return;
         }
         QMetaObject::invokeMethod(
-            this, [this, decoded = std::move(decoded)]() mutable
+            this, [this, id, decoded = std::move(decoded)]() mutable
         {
+            if (id != m_open_id)
+                return;
             installImage(std::move(decoded));
             emit openFileFinished();
         }, Qt::QueuedConnection);
@@ -746,15 +772,15 @@ Model::openAsync_image(const QString &canonPath) noexcept
 QFuture<void>
 Model::openAsync_djvu(const QString &canonPath) noexcept
 {
+    const quint64 id = m_open_id;
     auto &djvu = DjVuLib::get();
     if (!djvu.ok)
     {
-        QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                  Qt::QueuedConnection);
+        postOpenFailed(id);
         return QtConcurrent::run([] {});
     }
 
-    return QtConcurrent::run([this, canonPath]
+    return QtConcurrent::run([this, canonPath, id]
     {
         auto &djvu                 = DjVuLib::get();
         void *ctx                  = djvu.ctx_create("LEKTRA");
@@ -770,8 +796,7 @@ Model::openAsync_djvu(const QString &canonPath) noexcept
         if (!doc)
         {
             djvu.ctx_release(ctx);
-            QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                      Qt::QueuedConnection);
+            postOpenFailed(id);
             return;
         }
 
@@ -784,8 +809,7 @@ Model::openAsync_djvu(const QString &canonPath) noexcept
             {
                 djvu.job_release(doc);
                 djvu.ctx_release(ctx);
-                QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                          Qt::QueuedConnection);
+                postOpenFailed(id);
                 return;
             }
             djvu.msg_pop(ctx);
@@ -795,8 +819,7 @@ Model::openAsync_djvu(const QString &canonPath) noexcept
         {
             djvu.job_release(doc);
             djvu.ctx_release(ctx);
-            QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                      Qt::QueuedConnection);
+            postOpenFailed(id);
             return;
         }
 
@@ -808,16 +831,22 @@ Model::openAsync_djvu(const QString &canonPath) noexcept
         {
             djvu.job_release(doc);
             djvu.ctx_release(ctx);
-            QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                      Qt::QueuedConnection);
+            postOpenFailed(id);
             return;
         }
         std::vector<PageDimension> sizes(std::max(page_count, 1));
         sizes[0] = {static_cast<float>(info.width) / info.dpi * 72.0f,
                     static_cast<float>(info.height) / info.dpi * 72.0f};
 
-        QMetaObject::invokeMethod(this, [this, ctx, doc, page_count, sizes]()
+        QMetaObject::invokeMethod(this,
+                                  [this, id, ctx, doc, page_count, sizes]()
         {
+            if (id != m_open_id)
+            {
+                DjVuLib::get().job_release(doc);
+                DjVuLib::get().ctx_release(ctx);
+                return;
+            }
             waitForPendingRenders();
             m_render_cancelled.store(false, std::memory_order_release);
             cleanup_mupdf(); // drops MuPDF state
@@ -874,15 +903,16 @@ struct OpenedDoc
 QFuture<void>
 Model::openAsync_mupdf(const QString &canonPath) noexcept
 {
+    const quint64 id   = m_open_id;
     fz_context *bg_ctx = cloneContext();
     if (!bg_ctx)
     {
-        QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                  Qt::QueuedConnection);
+        postOpenFailed(id);
         return QtConcurrent::run([] {});
     }
 
-    return QtConcurrent::run([this, canonPath, bg_ctx, css = m_reflow_css]
+    return QtConcurrent::run([this, canonPath, bg_ctx, id, type = m_filetype,
+                              css = m_reflow_css]
     {
         struct Guard
         {
@@ -951,14 +981,13 @@ Model::openAsync_mupdf(const QString &canonPath) noexcept
 
         if (outcome != Outcome::Ok)
         {
-            QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                      Qt::QueuedConnection);
+            postOpenFailed(id);
             return;
         }
 
         // --- encrypted? park and stop ---
         bool needs_password = false;
-        if (m_filetype == FileType::PDF)
+        if (type == FileType::PDF)
         {
             fz_var(needs_password);
             fz_try(bg_ctx)
@@ -970,8 +999,7 @@ Model::openAsync_mupdf(const QString &canonPath) noexcept
                 fz_warn(bg_ctx, "Failed to open document: %s",
                         fz_caught_message(bg_ctx));
                 fz_ignore_error(bg_ctx);
-                QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                          Qt::QueuedConnection);
+                postOpenFailed(id);
                 return;
             }
         }
@@ -980,8 +1008,10 @@ Model::openAsync_mupdf(const QString &canonPath) noexcept
         {
             g.committed = true;
             auto owned = std::make_shared<OpenedDoc>(m_base_ctx, bg_ctx, doc);
-            QMetaObject::invokeMethod(this, [this, owned]
+            QMetaObject::invokeMethod(this, [this, owned, id]
             {
+                if (id != m_open_id)
+                    return;
                 owned->taken = true;
                 clearPending();
                 m_pending = {owned->ctx, owned->doc};
@@ -992,7 +1022,7 @@ Model::openAsync_mupdf(const QString &canonPath) noexcept
 
         // --- normal path ---
         g.committed = true;
-        _continueOpen(bg_ctx, doc, false);
+        _continueOpen(bg_ctx, doc, false, id);
     });
 }
 
@@ -1022,7 +1052,8 @@ Model::submitPassword(const QString &password) noexcept
     if (!ctx || !doc)
         return QtConcurrent::run([] {});
 
-    QFuture<void> future = QtConcurrent::run([this, password, ctx, doc]
+    QFuture<void> future
+        = QtConcurrent::run([this, password, ctx, doc, id = m_open_id]
     {
         const std::string passwordStr = password.toStdString();
         bool accepted                 = false;
@@ -1044,16 +1075,17 @@ Model::submitPassword(const QString &password) noexcept
             // Not a wrong password: asking again would not help
             fz_drop_document(ctx, doc);
             fz_drop_context(ctx);
-            QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                      Qt::QueuedConnection);
+            postOpenFailed(id);
             return;
         }
         if (!accepted)
         {
             // Wrong password — put it back so the user can retry
             auto owned = std::make_shared<OpenedDoc>(m_base_ctx, ctx, doc);
-            QMetaObject::invokeMethod(this, [this, owned]
+            QMetaObject::invokeMethod(this, [this, owned, id]
             {
+                if (id != m_open_id)
+                    return;
                 owned->taken = true;
                 clearPending();
                 m_pending = {owned->ctx, owned->doc};
@@ -1069,7 +1101,7 @@ Model::submitPassword(const QString &password) noexcept
             QMetaObject::invokeMethod(this, [this]
             { m_cached_password.clear(); }, Qt::QueuedConnection);
 
-        _continueOpen(ctx, doc, true);
+        _continueOpen(ctx, doc, true, id);
     });
 
     trackOpen(future);
@@ -1113,7 +1145,7 @@ Model::initialPageSizes(fz_context *ctx, fz_document *doc, int page_count,
 
 void
 Model::_continueOpen(fz_context *ctx, fz_document *doc,
-                     bool needsPassword) noexcept
+                     bool needsPassword, quint64 id) noexcept
 {
     int page_count = 0;
     float w = 0, h = 0;
@@ -1138,8 +1170,7 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc,
         fz_ignore_error(ctx);
         fz_drop_document(ctx, doc);
         fz_drop_context(ctx);
-        QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                  Qt::QueuedConnection);
+        postOpenFailed(id);
         return;
     }
 
@@ -1150,8 +1181,7 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc,
         fz_warn(ctx, "Document has no pages");
         fz_drop_document(ctx, doc);
         fz_drop_context(ctx);
-        QMetaObject::invokeMethod(this, &Model::openFileFailed,
-                                  Qt::QueuedConnection);
+        postOpenFailed(id);
         return;
     }
 
@@ -1159,8 +1189,10 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc,
 
     auto owned = std::make_shared<OpenedDoc>(m_base_ctx, ctx, doc);
     QMetaObject::invokeMethod(
-        this, [this, owned, page_count, sizes, needsPassword]
+        this, [this, owned, page_count, sizes, needsPassword, id]
     {
+        if (id != m_open_id)
+            return;
         owned->taken     = true;
         fz_context *ctx  = owned->ctx;
         fz_document *doc = owned->doc;
@@ -1189,6 +1221,7 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc,
 void
 Model::close() noexcept
 {
+    ++m_open_id;
     m_filepath.clear();
     cancelBackgroundWork();
 

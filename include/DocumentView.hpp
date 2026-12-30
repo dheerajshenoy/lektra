@@ -145,6 +145,7 @@ public:
 
     Config &localConfig() noexcept
     {
+        finishProbe(); // sets the options for the type of the file
         return m_config;
     }
 
@@ -157,6 +158,9 @@ public:
     // top-level config section that changed (e.g. "page", "scrollbars");
     // several changes in one event-loop tick are applied together.
     void localConfigChanged(const QString &section) noexcept;
+    // After openAsync() the type of the file is found out in the background.
+    // This waits for it, for who needs the type or the options set for it.
+    void finishProbe() noexcept;
 
     void cancelAllRenders() noexcept;
     // Starts the time after which a hidden view sleeps (tabs.sleep_after)
@@ -1173,7 +1177,8 @@ private:
     QSet<QString> m_pending_config_sections;
     void applyLocalConfigChanges() noexcept;
     // Applies the [filetype.<type>] overrides of the opened document.
-    void applyFiletypeOverrides(const QString &filePath) noexcept;
+    void applyFiletypeOverrides(const Model::FileProbe &file) noexcept;
+    void openProbed(const Model::FileProbe &file) noexcept;
     void applyReflowStyle(bool atOpen) noexcept;
     QString m_reflow_style_key;
     std::string m_override_type;
@@ -1530,6 +1535,9 @@ private:
     QPointF m_last_selection_start, m_last_selection_end;
     std::vector<PageLocation> m_loc_history;
     QFutureWatcher<void> m_open_future_watcher;
+    // The first part of an open: finding out what kind of file it is
+    QFutureWatcher<Model::FileProbe> m_probe_watcher;
+    bool m_probing = false;
     std::vector<LinkHint *> m_kb_link_hints;
     std::vector<double> m_page_offsets;
     std::set<int> m_visible_pages_cache;

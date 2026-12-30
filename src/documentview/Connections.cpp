@@ -120,9 +120,33 @@ DocumentView::openAsync(const QString &filePath,
     m_spinner->start();
     m_spinner->show();
 
+    const QString path
+        = filePath.isEmpty() ? filePath : QFileInfo(filePath).absoluteFilePath();
+    m_model->prepareOpen(QDir::cleanPath(path));
+
+    // Not here: it reads the file, which a network folder can hold up
+    m_probing = true;
+    m_probe_watcher.disconnect(this);
+    connect(&m_probe_watcher, &QFutureWatcher<Model::FileProbe>::finished,
+            this, &DocumentView::finishProbe);
+    m_probe_watcher.setFuture(
+        QtConcurrent::run(&Model::probeFile, m_model->filePath()));
+}
+
+void
+DocumentView::finishProbe() noexcept
+{
+    if (!std::exchange(m_probing, false))
+        return;
+    openProbed(m_probe_watcher.future().result()); // waits for it
+}
+
+void
+DocumentView::openProbed(const Model::FileProbe &file) noexcept
+{
     // Options for this kind of document must be in place before it opens:
     // MuPDF styles reflowable text (EPUB font, line spacing) while loading.
-    applyFiletypeOverrides(filePath);
+    applyFiletypeOverrides(file);
     m_model->setReflowStyle(m_config.reflow.font_family,
                             m_config.reflow.line_spacing);
     m_reflow_style_key = QString("%1|%2")
@@ -137,7 +161,7 @@ DocumentView::openAsync(const QString &filePath,
     m_open_future_watcher.disconnect(this);
     connect(&m_open_future_watcher, &QFutureWatcher<void>::finished, this,
             &DocumentView::handleOpenFileFinished, Qt::SingleShotConnection);
-    QFuture<void> future = m_model->openAsync(QDir::cleanPath(filePath));
+    QFuture<void> future = m_model->openAsync(file);
     m_open_future_watcher.setFuture(future);
 }
 
@@ -1025,6 +1049,7 @@ DocumentView::CloseFile() noexcept
     // Disconnect watcher before cancelling to prevent handleOpenFileFinished
     // firing for the old future
     m_open_future_watcher.cancel();
+    m_probing = false;
     m_spinner->stop(); // it may still have been loading
     m_spinner->hide();
 
@@ -1596,13 +1621,13 @@ DocumentView::freshLocalConfig() const noexcept
 }
 
 void
-DocumentView::applyFiletypeOverrides(const QString &filePath) noexcept
+DocumentView::applyFiletypeOverrides(const Model::FileProbe &file) noexcept
 {
     if (m_thumbnail_mode || !m_global.filetype_overrides)
         return;
 
     const std::string type
-        = Model::fileTypeName(Model::getFileTypeForPath(filePath), filePath)
+        = Model::fileTypeName(file.type, file.path)
               .toLower()
               .toStdString();
     if (type == m_override_type)
