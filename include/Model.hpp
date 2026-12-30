@@ -493,7 +493,7 @@ public:
     {
         return m_filepath;
     }
-    // Makes `path` the file of this document (call reloadDocument after, to
+    // Makes `path` the file of this document (call reloadAsync() after, to
     // read it)
     void setFilePath(const QString &path) noexcept
     {
@@ -1034,6 +1034,8 @@ signals:
     void urlLinksReady(int pageno);
     void passwordRequired();
     void wrongPassword();
+    // The end of reloadAsync(); `reloaded` is false if nothing was replaced
+    void reloadFinished(bool reloaded);
     void reloadPasswordRequired();
     void openFileFailed();
     void openFileFinished();
@@ -1472,7 +1474,15 @@ private:
     void forgetUrlLinks(int pageno = -1) noexcept;
     [[nodiscard]] static FileType getFileType(const QString &filepath) noexcept;
     [[nodiscard]] static FileType sniffMuPdfImage(const QString &path) noexcept;
-    [[nodiscard]] bool reloadDocument() noexcept;
+    // Reads the file again on a worker thread and puts it in place of what is
+    // open, which stays usable until then, and stays if that fails. `wanted` is
+    // asked right before. Ends with reloadFinished(), unless it is cancelled,
+    // replaced by another reload or the document is closed. GUI thread only.
+    void reloadAsync(std::function<bool()> wanted) noexcept;
+    void cancelReload() noexcept
+    {
+        ++m_reload_id;
+    }
     [[nodiscard]] size_t maxSharedImageBytes() const noexcept;
     void waitForPendingRenders() noexcept;
     // Work on a worker thread that uses the document must be tracked: closing
@@ -1564,6 +1574,7 @@ private:
     // The open going on: what an earlier one, or one that was closed, still
     // posts is dropped. GUI thread only.
     quint64 m_open_id = 0;
+    quint64 m_reload_id = 0; // the same for reloadAsync()
     QRegularExpression m_url_link_re;
     // The URLs found so far by page, and the running searches (page, id); the
     // result of one that is not listed any more is ignored. GUI thread only.

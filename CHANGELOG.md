@@ -32,6 +32,10 @@
 
 ### Bug Fixes
 
+- Reloading a document, finding out the type of a file that is opened, generating an outline and listing folders in the file picker no longer freeze the window, e.g. with large files or slow network folders. The old document stays usable until the reloaded one is ready
+- An edit made while a document is reloaded after saving it is kept. While a file changed by another program is reloaded, saving is refused so that it cannot overwrite the change
+- Opening a file while another one is still loading in the same view no longer ends up showing the other one
+- Changing the font or line spacing of an open EPUB or other reflowable document (`reflow`) now takes effect; before, it only did when the document was opened again
 - A SyncTeX forward search now focuses the split it moves, and uses the current split if it shows the PDF
 - A message is shown if the editor for a SyncTeX jump cannot be started
 - `--synctex-forward` only replaces a `~` at the start of a path with the home folder, so files and folders with a `~` in their name work

@@ -944,6 +944,10 @@ private:
     QRectF narrowSceneRect() const noexcept;
     void onFileReloadRequested(const QString &path) noexcept;
     void tryReloadLater(int attempt) noexcept;
+    void startReload(bool ownSave) noexcept;
+    void handleReloadFinished(bool reloaded) noexcept;
+    // Whether the document may be saved now. If not, says why.
+    [[nodiscard]] bool canSaveNow() noexcept;
     void watchFile() noexcept;
     void onFolderChanged() noexcept;
     void noteOwnSave() noexcept;
@@ -1308,6 +1312,10 @@ private:
     qint64 m_last_reload_observed_size        = -1;
     // The reload going on was started by a change of the file, not asked for
     bool m_reload_automatic = false;
+    // The file is being read again in the background (Model::reloadAsync())
+    bool m_reload_running = false;
+    bool m_reload_own     = false; // because of our own save, see isOwnSave()
+    bool m_reload_again   = false; // the file changed meanwhile
     // The file as our last save left it (size -1: not saved), to tell that
     // save from a change made by another program
     qint64 m_own_save_size = -1;

@@ -251,7 +251,7 @@ decodeMuPdfImage(const QString &path) noexcept
     if (!ctx)
         return {};
 
-    // Nothing with a destructor lives inside fz_try (see reloadDocument).
+    // Nothing with a destructor lives inside fz_try (see read_document).
     fz_image *volatile image = nullptr;
     fz_pixmap *volatile pix  = nullptr;
     fz_pixmap *volatile rgb  = nullptr;
@@ -689,6 +689,7 @@ void
 Model::prepareOpen(const QString &path) noexcept
 {
     ++m_open_id;
+    cancelReload();
     m_filepath = path;
     m_success  = false;
     m_filetype = FileType::NONE;
@@ -1222,6 +1223,8 @@ void
 Model::close() noexcept
 {
     ++m_open_id;
+    cancelReload();
+    m_reload_password.clear();
     m_filepath.clear();
     cancelBackgroundWork();
 
@@ -1377,145 +1380,182 @@ Model::encrypt(const EncryptInfo &info) noexcept
     return true;
 }
 
-bool
-Model::reloadDocument() noexcept
+namespace
 {
-    if (m_filepath.isEmpty())
-        return false;
+// What reloadAsync() read, on its way to the GUI thread
+struct ReloadedDoc
+{
+    std::unique_ptr<OpenedDoc> opened; // its document is null if that failed
+    bool is_protected   = false;
+    bool needs_password = false; // and it is not known
+    int page_count      = 0;
+    float w = 0, h = 0; // of the first page
+};
 
-    // What is read now is what is on disk, without unsaved redactions
-    m_redacted = false;
+// Runs on a worker thread, with a context of its own
+void
+read_document(ReloadedDoc &out, const std::string &path,
+              const std::string &password, const QByteArray &css)
+{
+    fz_context *ctx = out.opened->ctx;
+
+    // Nothing with a destructor lives inside fz_try and it is never left with
+    // a return: a MuPDF error jumps straight to fz_catch, skipping
+    // destructors, and an early return would leave the try frame on MuPDF's
+    // stack.
+    fz_document *volatile doc = nullptr;
+    fz_page *page             = nullptr;
+    fz_var(doc);
+    fz_var(page);
+    fz_try(ctx)
+    {
+        doc = open_document_any(ctx, path.c_str());
+        // The font and line spacing for reflowable documents, as when opening
+        fz_style_document(ctx, doc, 1, css.constData());
+
+        out.is_protected = fz_needs_password(ctx, doc);
+        out.needs_password
+            = out.is_protected
+              && (password.empty()
+                  || !fz_authenticate_password(ctx, doc, password.c_str()));
+        if (!out.needs_password)
+        {
+            out.page_count = fz_count_pages(ctx, doc);
+            if (out.page_count > 0)
+            {
+                page      = fz_load_page(ctx, doc, 0);
+                fz_rect r = fz_bound_page(ctx, page);
+                out.w     = r.x1 - r.x0;
+                out.h     = r.y1 - r.y0;
+            }
+        }
+    }
+    fz_always(ctx)
+    {
+        fz_drop_page(ctx, page);
+    }
+    fz_catch(ctx)
+    {
+        qWarning() << "Reload: failed to open:" << fz_caught_message(ctx);
+        fz_ignore_error(ctx);
+        fz_drop_document(ctx, doc);
+        doc                = nullptr;
+        out.needs_password = false;
+    }
+    out.opened->doc = doc;
+}
+} // namespace
+
+void
+Model::reloadAsync(std::function<bool()> wanted) noexcept
+{
+    const quint64 id = ++m_reload_id;
+
+    // Ends the reload on the GUI thread
+    const auto post = [this, id](auto &&finish)
+    {
+        QMetaObject::invokeMethod(
+            this, [this, id, finish = std::move(finish)]() mutable
+        {
+            if (id == m_reload_id)
+                finish();
+        }, Qt::QueuedConnection);
+    };
 
     if (m_is_image)
     {
-        DecodedImage decoded = decodeImage(m_filepath, m_filetype);
-        if (decoded.image.isNull())
-            return false; // keep what is open
-        installImage(std::move(decoded));
-        return true;
-    }
-
-    // Open the fresh document BEFORE cleanup() drops the old one.
-    // cleanup() calls fz_drop_document(m_ctx, m_doc) and nulls m_doc,
-    // so we must have the new handle ready before that happens.
-    //
-    // Nothing with a destructor lives inside fz_try and it is never left with
-    // a return: a MuPDF error jumps straight to fz_catch, skipping destructors
-    // (a lock_guard would stay locked) and an early return would leave the
-    // try frame on MuPDF's stack.
-    fz_document *volatile new_doc = nullptr;
-    bool needsPassword            = false; // and it is not known
-    bool isProtected              = false;
-    fz_var(isProtected);
-    {
-        const QByteArray filePathBytes = m_filepath.toUtf8();
-        const std::string filePathStr(filePathBytes.constData(),
-                                      filePathBytes.size());
-        // After encrypting, the new password is known even if it is not cached
-        QString password = std::exchange(m_reload_password, {});
-        if (password.isEmpty() && m_config.behavior.cache_password)
-            password = m_cached_password;
-        const bool canAuth              = !password.isEmpty();
-        const std::string knownPassword = password.toStdString();
-
-        std::lock_guard<std::mutex> lock(m_doc_mutex);
-        fz_var(needsPassword);
-        fz_var(new_doc);
-        fz_try(m_ctx)
+        trackOpen(QtConcurrent::run([this, post, wanted = std::move(wanted),
+                                     path = m_filepath, type = m_filetype]
         {
-            new_doc     = open_document_any(m_ctx, filePathStr.c_str());
-            isProtected = new_doc && fz_needs_password(m_ctx, new_doc);
-            if (isProtected
-                && !(canAuth
-                     && fz_authenticate_password(m_ctx, new_doc,
-                                                 knownPassword.c_str())))
-                needsPassword = true;
-        }
-        fz_catch(m_ctx)
+            post([this, wanted, decoded = decodeImage(path, type)]() mutable
+            {
+                // Keep what is open if it cannot be read
+                const bool ok = !decoded.image.isNull() && wanted();
+                if (ok)
+                    installImage(std::move(decoded));
+                emit reloadFinished(ok);
+            });
+        }));
+        return;
+    }
+
+    fz_context *ctx = m_filepath.isEmpty() ? nullptr : cloneContext();
+    if (!ctx)
+    {
+        post([this]() { emit reloadFinished(false); });
+        return;
+    }
+
+    // After encrypting, the new password is known even if it is not cached
+    QString password = m_reload_password;
+    if (password.isEmpty() && m_config.behavior.cache_password)
+        password = m_cached_password;
+
+    auto read    = std::make_shared<ReloadedDoc>();
+    read->opened = std::make_unique<OpenedDoc>(m_base_ctx, ctx, nullptr);
+
+    trackOpen(QtConcurrent::run(
+        [this, post, read = std::move(read), wanted = std::move(wanted),
+         path = m_filepath.toStdString(), password = password.toStdString(),
+         css = m_reflow_css]() mutable
+    {
+        read_document(*read, path, password, css);
+
+        std::vector<PageDimension> sizes;
+        if (read->opened->doc && read->page_count > 0)
+            sizes = initialPageSizes(read->opened->ctx, read->opened->doc,
+                                     read->page_count, {read->w, read->h});
+
+        post([this, read = std::move(read), wanted = std::move(wanted),
+              sizes = std::move(sizes)]()
         {
-            qWarning() << "reloadDocument: failed to open:"
-                       << fz_caught_message(m_ctx);
-            fz_ignore_error(m_ctx);
-            if (new_doc)
-                fz_drop_document(m_ctx, new_doc);
-            return false;
-        }
-    }
+            m_reload_password.clear();
 
-    if (!new_doc)
-        return false;
+            if (read->needs_password)
+            {
+                emit reloadFinished(false);
+                emit reloadPasswordRequired();
+                return;
+            }
 
-    if (needsPassword)
-    {
-        fz_drop_document(m_ctx, new_doc);
-        emit reloadPasswordRequired();
-        return false;
-    }
+            // Keep the current document if the new file has no pages yet (e.g.
+            // it is still being rewritten); the next change of the file
+            // reloads it again.
+            if (sizes.empty() || !wanted())
+            {
+                emit reloadFinished(false);
+                return;
+            }
 
-    int page_count = 0;
-    float w = 0, h = 0;
-    fz_page *page = nullptr;
-    fz_var(h);
-    fz_var(page);
-    fz_var(page_count);
-    fz_var(w);
-    fz_try(m_ctx)
-    {
-        page_count = fz_count_pages(m_ctx, new_doc);
-        if (page_count > 0)
-        {
-            page      = fz_load_page(m_ctx, new_doc, 0);
-            fz_rect r = fz_bound_page(m_ctx, page);
-            w         = r.x1 - r.x0;
-            h         = r.y1 - r.y0;
-        }
-    }
-    fz_always(m_ctx)
-    {
-        fz_drop_page(m_ctx, page);
-    }
-    fz_catch(m_ctx)
-    {
-        fz_ignore_error(m_ctx);
-        fz_drop_document(m_ctx, new_doc);
-        return false;
-    }
+            // Most likely still right, so the pages stay where they are
+            // meanwhile
+            std::vector<PageDimension> oldSizes;
+            {
+                std::lock_guard<std::mutex> lk(m_page_dim_mutex);
+                oldSizes = m_page_dim_cache.dimensions;
+            }
 
-    // Keep the current document if the new file has no pages yet (e.g. it is
-    // still being rewritten); the next change of the file reloads it again.
-    if (page_count <= 0)
-    {
-        fz_drop_document(m_ctx, new_doc);
-        return false;
-    }
+            waitForPendingRenders();
+            m_render_cancelled.store(false, std::memory_order_release);
+            // Also empties the MuPDF store, so that cloned contexts do not
+            // serve entries of the old document to buildPageCache
+            cleanup_mupdf();
 
-    const auto sizes = initialPageSizes(m_ctx, new_doc, page_count, {w, h});
-    // Most likely still right, so the pages stay where they are meanwhile
-    std::vector<PageDimension> oldSizes;
-    {
-        std::lock_guard<std::mutex> lk(m_page_dim_mutex);
-        oldSizes = m_page_dim_cache.dimensions;
-    }
+            // The document does not depend on the context it was read with
+            m_doc        = std::exchange(read->opened->doc, nullptr);
+            m_pdf_doc    = pdf_specifics(m_ctx, m_doc);
+            m_page_count = read->page_count;
+            m_success    = true;
+            // This is what is on disk, without unsaved redactions
+            m_redacted       = false;
+            m_needs_password = read->is_protected;
 
-    waitForPendingRenders();
-    m_render_cancelled.store(false, std::memory_order_release);
-    cleanup_mupdf();
+            setPageSizes(sizes, oldSizes);
+            measurePagesAsync();
 
-    // Flush the MuPDF store so cloned contexts won't serve stale entries
-    // from the old document's object graph to buildPageCache.
-    fz_empty_store(m_ctx);
-
-    m_doc        = new_doc;
-    m_pdf_doc    = pdf_specifics(m_ctx, m_doc);
-    m_page_count = page_count;
-    m_success    = true;
-
-    m_needs_password = isProtected;
-
-    setPageSizes(sizes, oldSizes);
-    measurePagesAsync();
-
-    return true;
+            emit reloadFinished(true);
+        });
+    }));
 }
 
 // Writes the whole document to `file` and puts it in place of the old one,

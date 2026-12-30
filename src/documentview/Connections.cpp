@@ -488,6 +488,9 @@ DocumentView::initConnections() noexcept
     connect(m_model, &Model::reloadRequested, this,
             &DocumentView::handleReloadRequested, Qt::UniqueConnection);
 
+    connect(m_model, &Model::reloadFinished, this,
+            &DocumentView::handleReloadFinished, Qt::UniqueConnection);
+
     connect(m_model, &Model::reloadPasswordRequired, this,
             &DocumentView::handleReloadPasswordRequired, Qt::UniqueConnection);
 
@@ -817,7 +820,7 @@ DocumentView::SaveFile() noexcept
 {
     if (!m_is_modified)
         return true;
-    if (!m_model->supports_save())
+    if (!m_model->supports_save() || !canSaveNow())
         return false;
 
     if (m_config.behavior.save_mode != Config::Behavior::SaveMode::Overwrite
@@ -827,6 +830,9 @@ DocumentView::SaveFile() noexcept
         if (result != NewFileSave::Original)
             return result == NewFileSave::Saved;
     }
+
+    if (!canSaveNow()) // a reload may have started while a dialog was open
+        return false;
 
 #ifndef NDEBUG
     qDebug() << "DocumentView::SaveFile(): Saving file with unsaved changes.";
@@ -886,6 +892,9 @@ DocumentView::saveToNewFile() noexcept
     if (QFileInfo(target).absoluteFilePath() == info.absoluteFilePath())
         return NewFileSave::Original;
 
+    if (!canSaveNow())
+        return NewFileSave::Cancelled;
+
     stopPendingRenders();
 
     // Redactions renumber the objects, so the undo steps no longer match
@@ -927,7 +936,7 @@ DocumentView::SaveAsFile() noexcept
     const QString filename
         = QFileDialog::getSaveFileName(this, "Save as", QString());
 
-    if (filename.isEmpty())
+    if (filename.isEmpty() || !canSaveNow())
         return;
 
     if (!m_model->SaveAs(filename))
@@ -1028,6 +1037,9 @@ DocumentView::ApplyRedactions() noexcept
             continue;
         }
 
+        if (!canSaveNow())
+            return;
+
         if (!m_model->SaveAs(filename))
         {
             QMessageBox::critical(this, tr("Saving as failed"),
@@ -1055,6 +1067,8 @@ DocumentView::CloseFile() noexcept
 
     // A reload still waiting for the old file must not hit the next one
     m_reload_pending = false;
+    m_reload_running = false;
+    m_reload_again   = false;
     m_own_save_size  = -1;
 
     // The undo steps belong to this file. Cleared while still connected, so
@@ -1266,6 +1280,9 @@ DocumentView::EncryptDocument() noexcept
         prompt = tr("The passwords did not match. Enter password:");
     }
 
+    if (!canSaveNow())
+        return false;
+
     Model::EncryptInfo encryptInfo;
     encryptInfo.user_password = password;
     stopPendingRenders();
@@ -1317,6 +1334,8 @@ DocumentView::DecryptDocument() noexcept
 
             if (m_model->authenticate(password))
             {
+                if (!canSaveNow())
+                    return false;
                 stopPendingRenders();
                 return finishEncryptionChange(m_model->decrypt());
             }
@@ -1396,6 +1415,13 @@ DocumentView::onFileReloadRequested(const QString &path) noexcept
     if (path != m_model->filePath())
         return;
 
+    // Let it finish first: a file that keeps changing would never be shown
+    if (m_reload_running)
+    {
+        m_reload_again = true;
+        return;
+    }
+
     if (m_reload_pending)
         return;
 
@@ -1423,6 +1449,10 @@ DocumentView::reloadFile() noexcept
 void
 DocumentView::noteOwnSave() noexcept
 {
+    // What a reload is reading is out of date now
+    m_model->cancelReload();
+    m_reload_running = false;
+
     const QFileInfo file(m_model->filePath());
     m_own_save_size     = file.size();
     m_own_save_time     = file.lastModified();
@@ -1518,10 +1548,39 @@ DocumentView::tryReloadLater(int attempt) noexcept
             return;
     }
 
-    if (!m_model->reloadDocument())
+    startReload(ownSave);
+}
+
+void
+DocumentView::startReload(bool ownSave) noexcept
+{
+    m_reload_running = true;
+    m_reload_own     = ownSave;
+    m_reload_again   = false;
+
+    // After our own save the file is what is open, so an edit made while it is
+    // read is worth more than reading it. Otherwise the file wins.
+    m_model->reloadAsync([this, ownSave, wasModified = m_is_modified]()
+    { return !ownSave || wasModified || !m_is_modified; });
+}
+
+void
+DocumentView::handleReloadFinished(bool reloaded) noexcept
+{
+    m_reload_running = false;
+
+    // Later, once this one is done
+    if (std::exchange(m_reload_again, false))
+        QMetaObject::invokeMethod(this, [this, path = m_model->filePath()]()
+        {
+            if (m_auto_reload)
+                onFileReloadRequested(path);
+        }, Qt::QueuedConnection);
+
+    if (!reloaded)
         return;
 
-    if (ownSave)
+    if (m_reload_own)
         m_own_save_reloaded = true;
 
     m_search_waiting = false;
@@ -1551,6 +1610,21 @@ DocumentView::tryReloadLater(int attempt) noexcept
 #ifdef WITH_LUA
     dispatchLuaEvent(DispatchType::OnFileReloaded);
 #endif
+}
+
+// While a file changed by another program is read, what is open is out of date:
+// saving it would overwrite that change, or damage the file.
+bool
+DocumentView::canSaveNow() noexcept
+{
+    if (!m_reload_running || m_reload_own)
+        return true;
+
+    if (auto *lektra = qobject_cast<Lektra *>(window()))
+        lektra->showMessage(tr("%1 is being reloaded and was not saved")
+                                .arg(fileName()),
+                            4.0f, MessageLog::Level::Warning);
+    return false;
 }
 
 void

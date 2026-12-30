@@ -30,7 +30,7 @@
 ### Performance and memory
 
 - [ ] Every open document has its own MuPDF store of up to 256 MB (`behavior.mupdf_store_size`), and `tabs.sleep_after` is off by default. Use one budget for all documents, or shrink the stores of hidden tabs.
-- [ ] Take slow work off the GUI thread: `reloadDocument` (opens the file, decodes images), `generateOutline` (reads the text of every page), file type detection in `openAsync` (slow on network folders), and listing folders in the file picker.
+- [ ] Take the last file access off the GUI thread: opening the SyncTeX file (`initSynctex`) and checking the file before a reload (`tryReloadLater`) still hold up the window on a slow network folder.
 - [ ] Search from the current page outwards instead of from page 1, so the first hit shows sooner in large documents.
 
 ## MEDIUM PRIORITY
