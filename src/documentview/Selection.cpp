@@ -1472,7 +1472,9 @@ DocumentView::handleContextMenuRequested(const QPoint &globalPos,
         hasActions = true;
     }
 
-    if (m_model->supports_annotations() && !m_thumbnail_mode)
+    // Only while editing annotations, so that it is not in the way when reading
+    if (m_gview->mode() == GraphicsView::Mode::AnnotSelect
+        && m_model->supports_annotations() && !m_thumbnail_mode)
     {
         if (hasActions)
             menu->addSeparator();
