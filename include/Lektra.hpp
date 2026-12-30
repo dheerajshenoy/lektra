@@ -257,6 +257,8 @@ public:
     void Fit_height_smart() noexcept;
     void ShowOutline() noexcept;
     void GenerateOutline() noexcept;
+    // For the current document; `outline` is null if no headings were found
+    void showGeneratedOutline(fz_outline *outline, float ratio) noexcept;
     void ExportOutline() noexcept;
     // Print the current document, asking for the printer and the pages.
     void Print() noexcept;

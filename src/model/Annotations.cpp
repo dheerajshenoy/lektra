@@ -323,11 +323,10 @@ Model::getOutline() noexcept
 }
 
 fz_outline *
-Model::generateOutline(float min_ratio, int max_levels) noexcept
+Model::generateOutline(fz_context *ctx, int page_count, float min_ratio,
+                       int max_levels,
+                       const std::function<bool()> &cancelled) noexcept
 {
-    if (!m_doc || !m_ctx || m_page_count == 0)
-        return nullptr;
-
     // Phase 1: collect font size frequencies (bucketed to 0.1pt) and the lines
     // of all pages. Each page is read into a copy of its own: another thread can
     // drop a cached one meanwhile.
@@ -340,28 +339,31 @@ Model::generateOutline(float min_ratio, int max_levels) noexcept
     };
     std::map<int, int> size_freq; // key = round(size * 10)
     std::vector<Line> lines;
-    for (int pageno = 0; pageno < m_page_count; ++pageno)
+    for (int pageno = 0; pageno < page_count; ++pageno)
     {
+        if (cancelled())
+            return nullptr;
+
         fz_page *page        = nullptr;
         fz_stext_page *stext = nullptr;
         fz_var(page);
         fz_var(stext);
         {
             std::lock_guard<std::mutex> lock(m_doc_mutex);
-            fz_try(m_ctx)
+            fz_try(ctx)
             {
-                page  = fz_load_page(m_ctx, m_doc, pageno);
-                stext = fz_new_stext_page_from_page(m_ctx, page, nullptr);
+                page  = fz_load_page(ctx, m_doc, pageno);
+                stext = fz_new_stext_page_from_page(ctx, page, nullptr);
             }
-            fz_always(m_ctx)
+            fz_always(ctx)
             {
-                fz_drop_page(m_ctx, page);
+                fz_drop_page(ctx, page);
             }
-            fz_catch(m_ctx)
+            fz_catch(ctx)
             {
                 qWarning() << "generateOutline: skipped page" << pageno + 1
-                           << ":" << fz_caught_message(m_ctx);
-                fz_ignore_error(m_ctx);
+                           << ":" << fz_caught_message(ctx);
+                fz_ignore_error(ctx);
             }
         }
         if (!stext)
@@ -412,7 +414,7 @@ Model::generateOutline(float min_ratio, int max_levels) noexcept
                                      std::move(title)});
             }
         }
-        fz_drop_stext_page(m_ctx, stext);
+        fz_drop_stext_page(ctx, stext);
     }
 
     if (size_freq.empty())
@@ -459,7 +461,7 @@ Model::generateOutline(float min_ratio, int max_levels) noexcept
 
     {
         std::lock_guard<std::mutex> lock(m_doc_mutex);
-        fz_try(m_ctx)
+        fz_try(ctx)
         {
             for (const Line &line : lines)
             {
@@ -467,11 +469,11 @@ Model::generateOutline(float min_ratio, int max_levels) noexcept
                     continue;
 
                 // Linked before it is filled in, so that an error frees it too
-                fz_outline *node = fz_new_outline(m_ctx);
+                fz_outline *node = fz_new_outline(ctx);
                 *tail            = node;
                 tail             = &node->next;
 
-                node->title = fz_strdup(m_ctx, line.title.c_str());
+                node->title = fz_strdup(ctx, line.title.c_str());
                 // Use the real chapter-aware location, not fz_make_location(0,
                 // pageno) — for chaptered formats (EPUB, and anything else
                 // MuPDF splits into multiple fz_document chapters) `pageno`
@@ -481,29 +483,98 @@ Model::generateOutline(float min_ratio, int max_levels) noexcept
                 // every consumer can uniformly call
                 // fz_page_number_from_location() to get the global index back.
                 node->page
-                    = fz_location_from_page_number(m_ctx, m_doc, line.pageno);
+                    = fz_location_from_page_number(ctx, m_doc, line.pageno);
                 node->x       = line.origin.x;
                 node->y       = line.origin.y;
                 node->is_open = 1;
             }
         }
-        fz_catch(m_ctx)
+        fz_catch(ctx)
         {
-            qWarning() << "generateOutline failed:" << fz_caught_message(m_ctx);
-            fz_ignore_error(m_ctx);
+            qWarning() << "generateOutline failed:" << fz_caught_message(ctx);
+            fz_ignore_error(ctx);
             failed = true;
         }
     }
     if (failed)
     {
-        fz_drop_outline(m_ctx, root);
+        fz_drop_outline(ctx, root);
         return nullptr;
     }
 
-    fz_drop_outline(m_ctx, m_generated_outline);
-    m_generated_outline = root;
-    invalidateOutlineEntries();
-    return m_generated_outline;
+    return root;
+}
+
+namespace
+{
+// Owns an outline while it travels to the GUI thread inside a queued call,
+// which is dropped if the Model is destroyed first.
+struct OwnedOutline
+{
+    std::shared_ptr<fz_context> base; // released after ctx, a clone of it
+    fz_context *ctx;
+    fz_outline *outline = nullptr;
+
+    OwnedOutline(std::shared_ptr<fz_context> b, fz_context *c)
+        : base(std::move(b)), ctx(c)
+    {
+    }
+    OwnedOutline(const OwnedOutline &)            = delete;
+    OwnedOutline &operator=(const OwnedOutline &) = delete;
+    ~OwnedOutline()
+    {
+        fz_drop_outline(ctx, outline);
+        fz_drop_context(ctx);
+    }
+};
+} // namespace
+
+bool
+Model::generateOutlineAsync(float min_ratio, int max_levels,
+                            std::function<void(fz_outline *)> done) noexcept
+{
+    if (m_generate_future.isRunning())
+        return false;
+
+    fz_context *ctx = m_doc && m_page_count > 0 ? cloneContext() : nullptr;
+    if (!ctx)
+    {
+        done(nullptr);
+        return true;
+    }
+
+    auto owned = std::make_shared<OwnedOutline>(m_base_ctx, ctx);
+    m_generate_future = QtConcurrent::run(
+        [this, owned, page_count = m_page_count, min_ratio, max_levels,
+         generation = m_outline_generation,
+         done = std::move(done)](QPromise<void> &promise) mutable
+    {
+        owned->outline
+            = generateOutline(owned->ctx, page_count, min_ratio, max_levels,
+                              [&promise] { return promise.isCanceled(); });
+        if (promise.isCanceled())
+            return;
+
+        QMetaObject::invokeMethod(
+            this, [this, owned = std::move(owned), generation,
+                   done = std::move(done)]()
+        {
+            // Closed, reloaded or laid out again: the pages are other ones
+            if (generation != m_outline_generation)
+                return;
+
+            fz_outline *outline = std::exchange(owned->outline, nullptr);
+            if (outline)
+            {
+                fz_drop_outline(m_ctx, m_generated_outline);
+                m_generated_outline = outline;
+                invalidateOutlineEntries();
+            }
+            done(outline);
+        }, Qt::QueuedConnection);
+    });
+    trackWork(m_generate_future);
+    return true;
 }
 
 int

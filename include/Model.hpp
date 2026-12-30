@@ -772,7 +772,13 @@ public:
     {
         return m_generated_outline;
     }
-    fz_outline *generateOutline(float min_ratio, int max_levels) noexcept;
+    // Makes an outline from the lines in a larger font, on a worker thread, and
+    // calls `done` on the GUI thread with it (null if there are none). `done` is
+    // not called if the document was closed, reloaded or laid out again
+    // meanwhile. Returns false if one is being generated already. GUI thread
+    // only.
+    bool generateOutlineAsync(float min_ratio, int max_levels,
+                              std::function<void(fz_outline *)> done) noexcept;
 
     // The outline as a flat list (one entry per node, in document order, with
     // the document-wide page of each). Built once and kept, so opening the
@@ -1574,6 +1580,14 @@ private:
     bool m_outline_entries_valid      = false;
     int m_outline_generation          = 0; // bumped when the entries go stale
     QFuture<void> m_outline_future;
+    // generateOutlineAsync(); GUI thread only
+    QFuture<void> m_generate_future;
+    // Any thread, with a context of its own. Null if there are no headings, it
+    // failed or it was cancelled.
+    [[nodiscard]] fz_outline *
+    generateOutline(fz_context *ctx, int page_count, float min_ratio,
+                    int max_levels,
+                    const std::function<bool()> &cancelled) noexcept;
     std::mutex m_work_mutex; // guards m_work_futures and m_export_cancels
     std::vector<std::weak_ptr<RenderCancel>> m_export_cancels;
     std::vector<QFuture<void>> m_work_futures;

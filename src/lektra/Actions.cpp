@@ -484,7 +484,28 @@ Lektra::GenerateOutline() noexcept
     const float ratio = m_config.outline.generate_heading_ratio;
     const int levels  = m_config.outline.generate_max_levels;
 
-    fz_outline *outline = m_doc->model()->generateOutline(ratio, levels);
+    DocumentView *view = m_doc;
+    const bool started = view->model()->generateOutlineAsync(
+        ratio, levels, [this, view, ratio](fz_outline *outline)
+    {
+        // The view is there, or its model would not have called this
+        if (view != m_doc)
+        {
+            showMessage(outline ? tr("Generated the outline of %1")
+                                      .arg(view->fileName())
+                                : tr("No headings found in %1")
+                                      .arg(view->fileName()));
+            return;
+        }
+        showGeneratedOutline(outline, ratio);
+    });
+    showMessage(started ? tr("Generating the outline...")
+                        : tr("The outline is still being generated"));
+}
+
+void
+Lektra::showGeneratedOutline(fz_outline *outline, float ratio) noexcept
+{
     if (!outline)
     {
         QMessageBox::information(
