@@ -12,6 +12,7 @@
 #include "SaveSessionDialog.hpp"
 #include "SearchBar.hpp"
 #include "StartupWidget.hpp"
+#include "SynctexTarget.hpp"
 #include "TabBar.hpp"
 #include "toml.hpp"
 #include "utils.hpp"
@@ -38,8 +39,6 @@
 #include <QWindow>
 #include <memory>
 #include <variant>
-
-const char *HOME_DIR = getenv("HOME");
 
 Lektra::Lektra() noexcept
 {
@@ -950,55 +949,7 @@ Lektra::handleIPCMessage(const QByteArray &data)
 #ifdef WITH_SYNCTEX
     const QString synctexArg = msg["synctex_forward"].toString();
     if (!synctexArg.isEmpty())
-    {
-        static const QRegularExpression re(
-            QStringLiteral(R"(^(.*)#(.*):(\d+):(\d+)$)"));
-        QRegularExpressionMatch match = re.match(synctexArg);
-        if (match.hasMatch())
-        {
-            const QString pdfPath = match.captured(1).replace(
-                QLatin1Char('~'), QString::fromLatin1(HOME_DIR));
-            const QString texPath = match.captured(2).replace(
-                QLatin1Char('~'), QString::fromLatin1(HOME_DIR));
-            const int fwdLine = match.captured(3).toInt();
-            const int fwdCol  = match.captured(4).toInt();
-
-            // Find an already-open view for this PDF and jump in-place.
-            DocumentView *existing = nullptr;
-            const QFileInfo pdfInfo(pdfPath);
-            for (int i = 0; i < m_tab_widget->count(); ++i)
-            {
-                DocumentContainer *c = m_tab_widget->container(i);
-                if (!c)
-                    continue;
-                for (DocumentView *v : c->getAllViews())
-                {
-                    if (v && QFileInfo(v->filePath()) == pdfInfo)
-                    {
-                        existing = v;
-                        m_tab_widget->setCurrentIndex(i);
-                        break;
-                    }
-                }
-                if (existing)
-                    break;
-            }
-
-            if (existing)
-            {
-                existing->synctexForwardSearch(texPath, fwdLine, fwdCol);
-            }
-            else
-            {
-                OpenFileInNewTab(pdfPath, [texPath, fwdLine, fwdCol](void *ptr)
-                {
-                    auto *lektra = static_cast<Lektra *>(ptr);
-                    if (auto *view = lektra->currentDocument())
-                        view->synctexForwardSearch(texPath, fwdLine, fwdCol);
-                });
-            }
-        }
-    }
+        synctexForward(synctexArg);
 #endif
 
     if (!commandsDeferred && (syncViews || !cmd.isEmpty()))
@@ -1011,6 +962,52 @@ Lektra::handleIPCMessage(const QByteArray &data)
     if (!isActiveWindow())
         QApplication::alert(this, 0);
 }
+
+#ifdef WITH_SYNCTEX
+// Goes to the place in a PDF that belongs to a line of its source, in the view
+// that shows the PDF already, or else in a new tab.
+void
+Lektra::synctexForward(const QString &arg) noexcept
+{
+    const auto target = SynctexTarget::parse(arg);
+    if (!target)
+    {
+        showMessage(tr("SyncTeX: expected file.pdf#file.tex:line:column, got "
+                       "\"%1\"")
+                        .arg(arg),
+                    6.0f, MessageLog::Level::Warning);
+        return;
+    }
+
+    const QFileInfo pdfInfo(target->pdfPath);
+    for (int i = 0; i < m_tab_widget->count(); ++i)
+    {
+        DocumentContainer *c = m_tab_widget->container(i);
+        if (!c)
+            continue;
+        for (DocumentView *v : c->getAllViews())
+        {
+            if (v && QFileInfo(v->filePath()) == pdfInfo)
+            {
+                m_tab_widget->setCurrentIndex(i);
+                v->synctexForwardSearch(target->texPath, target->line,
+                                        target->column);
+                return;
+            }
+        }
+    }
+
+    // Pass as callback so remember_last_visited doesn't override the synctex
+    // jump position (callback presence suppresses savedPage).
+    OpenFileInNewTab(target->pdfPath, [target = *target](void *ptr)
+    {
+        auto *lektra = static_cast<Lektra *>(ptr);
+        if (auto *view = lektra->currentDocument())
+            view->synctexForwardSearch(target.texPath, target.line,
+                                       target.column);
+    });
+}
+#endif
 
 void
 Lektra::startIPCServer(const QString &name)

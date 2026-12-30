@@ -32,6 +32,8 @@
 
 ### Bug Fixes
 
+- `--synctex-forward` only replaces a `~` at the start of a path with the home folder, so files and folders with a `~` in their name work
+- A SyncTeX forward search that fails now says why in the message bar, also in an instance that is already running
 - Images can be dragged out of pages that also have text again; only pressing on the text itself selects text
 - "Insert Image Here..." is only in the right click menu in annotation edit mode, no longer while reading or selecting text
 - Moving the window to a screen with another scale now updates all tabs, splits and thumbnail panels, not only the current view

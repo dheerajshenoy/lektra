@@ -474,6 +474,9 @@ private:
             m_search_bar->focusSearchInput();
     }
 
+#ifdef WITH_SYNCTEX
+    void synctexForward(const QString &arg) noexcept;
+#endif
     void startIPCServer(const QString &name);
 
     void restoreSplitNode(DocumentContainer *container,

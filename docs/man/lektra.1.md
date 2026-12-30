@@ -120,7 +120,8 @@ Command line options are described below:
 
 `--synctex-forward {pdf-file}#{src-file}:{line}:{col}`
 : Perform a SyncTeX forward search, jumping to the location in the PDF that
-  corresponds to the given source position.
+  corresponds to the given source position. A `~` at the start of a path stands
+  for the home folder. If the search fails, the message bar says why.
 
     **Only available when lektra is compiled with synctex support.**
 

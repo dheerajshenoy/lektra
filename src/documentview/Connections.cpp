@@ -732,26 +732,32 @@ void
 DocumentView::synctexForwardSearch(const QString &texPath, int line,
                                    int col) noexcept
 {
+    // In the message bar: editors can ask for this at every save, so a dialog
+    // would be in the way.
+    const auto fail = [this](const QString &message)
+    {
+        if (auto *lektra = qobject_cast<Lektra *>(window()))
+            lektra->showMessage(message, 6.0f, MessageLog::Level::Warning);
+    };
+
     if (!m_synctex_scanner)
     {
-        qWarning()
-            << "DocumentView::synctexForwardSearch(): no synctex scanner";
+        fail(tr("SyncTeX: %1 has no SyncTeX data (compile it with -synctex=1)")
+                 .arg(fileName()));
         return;
     }
 
     const int hits = synctex_display_query(
         m_synctex_scanner, texPath.toUtf8().constData(), line, col, -1);
 
-    if (hits <= 0)
+    synctex_node_p node
+        = hits > 0 ? synctex_scanner_next_result(m_synctex_scanner) : nullptr;
+    if (!node)
     {
-        qWarning() << "DocumentView::synctexForwardSearch(): no result for"
-                   << texPath << "line" << line;
+        fail(tr("SyncTeX: nothing found for %1, line %2")
+                 .arg(QFileInfo(texPath).fileName(), QString::number(line)));
         return;
     }
-
-    synctex_node_p node = synctex_scanner_next_result(m_synctex_scanner);
-    if (!node)
-        return;
 
     const int page = synctex_node_page(node) - 1; // 0-based
     const float x  = synctex_node_box_visible_h(node);

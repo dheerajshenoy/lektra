@@ -11,6 +11,7 @@
 #include "SaveSessionDialog.hpp"
 #include "SearchBar.hpp"
 #include "StartupWidget.hpp"
+#include "SynctexTarget.hpp"
 #include "TabBar.hpp"
 #include "utils.hpp"
 
@@ -34,8 +35,6 @@
 #include <QWheelEvent>
 #include <QWindow>
 #include <variant>
-
-extern const char *HOME_DIR;
 
 // A file name from the command line; main() makes the arguments UTF-8 on Windows
 static QString
@@ -179,22 +178,11 @@ Lektra::Read_args_parser(const argparse::ArgumentParser &argparser) noexcept
                 // Format: file.pdf#file.tex:line:column
                 QString arg = QString::fromStdString(
                     argparser.get<std::string>("--synctex-forward"));
-                static const QRegularExpression re(
-                    QStringLiteral(R"(^(.*)#(.*):(\d+):(\d+)$)"));
-                const QRegularExpressionMatch match = re.match(arg);
-                if (match.hasMatch())
-                {
-                    const auto expand = [&](QString p)
-                    {
-                        return absolutePath(
-                            p.replace(QLatin1Char('~'),
-                                      QString::fromLatin1(HOME_DIR)));
-                    };
-                    arg = QStringLiteral("%1#%2:%3:%4")
-                              .arg(expand(match.captured(1)),
-                                   expand(match.captured(2)),
-                                   match.captured(3), match.captured(4));
-                }
+                if (const auto target = SynctexTarget::parse(arg))
+                    arg = absolutePath(target->pdfPath) + '#'
+                          + absolutePath(target->texPath) + ':'
+                          + QString::number(target->line) + ':'
+                          + QString::number(target->column);
                 msg["synctex_forward"] = arg;
             }
 #endif
@@ -258,42 +246,9 @@ Lektra::Read_args_parser(const argparse::ArgumentParser &argparser) noexcept
         m_config.behavior._startpage_override = argparser.get<int>("--page");
 
 #ifdef WITH_SYNCTEX
-    if (argparser.is_used("synctex-forward"))
-    {
-        // Format: --synctex-forward={pdf}#{src}:{line}:{column}
-        // Example: --synctex-forward=test.pdf#main.tex:14
-        const QString &arg = QString::fromStdString(
-            argparser.get<std::string>("--synctex-forward"));
-
-        // Format: file.pdf#file.tex:line
-        static const QRegularExpression re(
-            QStringLiteral(R"(^(.*)#(.*):(\d+):(\d+)$)"));
-        QRegularExpressionMatch match = re.match(arg);
-
-        if (match.hasMatch())
-        {
-            const QString pdfPath = match.captured(1).replace(
-                QLatin1Char('~'), QString::fromLatin1(HOME_DIR));
-            const QString texPath = match.captured(2).replace(
-                QLatin1Char('~'), QString::fromLatin1(HOME_DIR));
-            const int line = match.captured(3).toInt();
-            const int col  = match.captured(4).toInt();
-
-            // Pass as callback so remember_last_visited doesn't override the
-            // synctex jump position (callback presence suppresses savedPage).
-            OpenFileInNewTab(pdfPath, [texPath, line, col](void *ptr)
-            {
-                auto *lektra = static_cast<Lektra *>(ptr);
-                if (auto *view = lektra->currentDocument())
-                    view->synctexForwardSearch(texPath, line, col);
-            });
-        }
-        else
-        {
-            qWarning() << tr("Invalid --synctex-forward format. Expected "
-                             "file.pdf#file.tex:line:column");
-        }
-    }
+    if (hasSynctexForward)
+        synctexForward(QString::fromStdString(
+            argparser.get<std::string>("--synctex-forward")));
 #endif
 
     bool hsplit = false;
