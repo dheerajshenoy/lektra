@@ -1,10 +1,14 @@
 #include "FilePicker.hpp"
 
+#include "WaitingSpinnerWidget.hpp"
+
 #include <QDir>
 #include <QEvent>
 #include <QFileInfo>
+#include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QtConcurrent/QtConcurrent>
 
 FilePicker::FilePicker(const Config::Picker &config, QWidget *parent) noexcept
     : Picker(config, parent), m_currentDir(QDir::homePath())
@@ -13,6 +17,27 @@ FilePicker::FilePicker(const Config::Picker &config, QWidget *parent) noexcept
         {{.header = "Name", .stretch = 2}, {.header = "Path", .stretch = 3}});
     setStructureMode(StructureMode::Flat);
     setSearchModes(PickerFilterProxy::SearchMode::Fixed);
+
+    m_spinner = new WaitingSpinnerWidget(this, false, false);
+    m_spinner->setInnerRadius(5);
+    m_spinner->setColor(palette().color(QPalette::Text));
+    m_spinner->hide();
+
+    auto *footer = new QHBoxLayout();
+    footer->addStretch();
+    footer->addWidget(m_spinner);
+    layout()->addItem(footer);
+
+    m_spinner_delay.setSingleShot(true);
+    m_spinner_delay.setInterval(150);
+    connect(&m_spinner_delay, &QTimer::timeout, this, [this]()
+    {
+        m_spinner->show();
+        m_spinner->start();
+    });
+
+    connect(&m_watcher, &QFutureWatcher<Listing>::finished, this,
+            &FilePicker::onFolderRead);
 }
 
 static QString
@@ -29,17 +54,34 @@ shortenPath(const QString &path)
 void
 FilePicker::launch() noexcept
 {
-    navigateTo(QDir::homePath(), QString());
+    cancelRequest();
+    m_currentDir = QDir::homePath();
+    m_items.clear();
+    setPrompt(shortenPath(m_currentDir));
     Picker::launch();
+    openFolder(m_currentDir);
 }
 
-QList<Picker::Item>
-FilePicker::collectItems()
+void
+FilePicker::hideEvent(QHideEvent *event)
 {
-    QList<Item> items;
-    const QDir dir(m_currentDir);
+    Picker::hideEvent(event);
+    if (!event->spontaneous())
+        cancelRequest();
+}
 
-    QDir parent(m_currentDir);
+FilePicker::Listing
+FilePicker::readFolder(const QString &path)
+{
+    Listing listing;
+    listing.isDir = QFileInfo(path).isDir();
+    if (!listing.isDir)
+        return listing;
+
+    QList<Item> &items = listing.items;
+    const QDir dir(path);
+
+    QDir parent(path);
     if (parent.cdUp())
     {
         items.push_back(
@@ -61,15 +103,33 @@ FilePicker::collectItems()
                          .data     = fi.absoluteFilePath(),
                          .children = {}});
     }
-    return items;
+    return listing;
+}
+
+QList<Picker::Item>
+FilePicker::collectItems()
+{
+    return m_items;
+}
+
+// As readFolder() named it, so that this does not have to ask the disk
+bool
+FilePicker::isFolder(const Item &item) noexcept
+{
+    const QString name = item.columns.value(0);
+    return name == QLatin1String("..") || name.endsWith(QLatin1Char('/'));
 }
 
 void
 FilePicker::onItemAccepted(const Item &item)
 {
+    // The list is still that of the folder before
+    if (m_request != Request::None)
+        return;
+
     const QString path = item.data.toString();
-    if (QFileInfo(path).isDir())
-        navigateTo(path, QString());
+    if (isFolder(item))
+        openFolder(path);
     else
         emit fileRequested(path);
 }
@@ -77,15 +137,23 @@ FilePicker::onItemAccepted(const Item &item)
 bool
 FilePicker::keepOpenOnAccept(const Item &item) const
 {
-    return QFileInfo(item.data.toString()).isDir();
+    return m_request != Request::None || isFolder(item);
 }
 
 void
 FilePicker::onFilterChanged(int)
 {
+    // What is typed meanwhile is for the folder being opened, and is looked at
+    // once that is there
+    if (m_request == Request::Open)
+        return;
+
     const QString text = m_searchBox->text();
     if (text.isEmpty())
+    {
+        cancelRequest();
         return;
+    }
 
     QString expanded = text;
     if (expanded.startsWith(QLatin1Char('~')))
@@ -96,19 +164,26 @@ FilePicker::onFilterChanged(int)
 
     expanded = QDir::cleanPath(expanded);
 
+    QString dir, filter;
     if (text.endsWith(QLatin1Char('/')) || text.endsWith(QLatin1Char('\\')))
     {
-        if (QFileInfo(expanded).isDir())
-            navigateTo(expanded, QString());
-        return;
+        dir = expanded;
+    }
+    else
+    {
+        const QFileInfo fi(expanded);
+        dir    = fi.absolutePath();
+        filter = fi.fileName();
+        if (dir == m_currentDir)
+        {
+            cancelRequest();
+            return;
+        }
     }
 
-    const QFileInfo fi(expanded);
-    const QString dirPart  = fi.absolutePath();
-    const QString namePart = fi.fileName();
-
-    if (dirPart != m_currentDir && QFileInfo(dirPart).isDir())
-        navigateTo(dirPart, namePart);
+    m_requestedFilter = filter;
+    if (m_request != Request::Typed || dir != m_requestedDir)
+        request(dir, Request::Typed);
 }
 
 bool
@@ -120,9 +195,7 @@ FilePicker::eventFilter(QObject *watched, QEvent *event)
         if ((key->key() == Qt::Key_Backspace || key->key() == Qt::Key_Delete)
             && m_searchBox->text().isEmpty())
         {
-            QDir parent(m_currentDir);
-            if (parent.cdUp())
-                navigateTo(parent.absolutePath(), QString());
+            openParentFolder();
             return true;
         }
     }
@@ -145,6 +218,9 @@ FilePicker::keyPressEvent(QKeyEvent *event)
 void
 FilePicker::completeFromBestMatch() noexcept
 {
+    if (m_request != Request::None)
+        return;
+
     int startRow = 0;
     if (m_proxy->rowCount() > 0
         && m_proxy->index(0, 0).data().toString() == QStringLiteral(".."))
@@ -159,7 +235,7 @@ FilePicker::completeFromBestMatch() noexcept
 
     if (name.endsWith(QLatin1Char('/')))
     {
-        navigateTo(QDir(m_currentDir).filePath(name), QString());
+        openFolder(QDir(m_currentDir).filePath(name));
     }
     else
     {
@@ -171,13 +247,70 @@ FilePicker::completeFromBestMatch() noexcept
 }
 
 void
-FilePicker::navigateTo(const QString &dir, const QString &filter) noexcept
+FilePicker::openFolder(const QString &dir) noexcept
 {
-    m_currentDir = QDir::cleanPath(dir);
-    setPrompt(shortenPath(m_currentDir));
-    repopulate();
     m_searchBox->blockSignals(true);
-    m_searchBox->setText(filter);
+    m_searchBox->clear();
     m_searchBox->blockSignals(false);
+    m_proxy->setFilterText({}, Qt::CaseInsensitive);
+    request(QDir::cleanPath(dir), Request::Open);
+}
+
+void
+FilePicker::openParentFolder() noexcept
+{
+    // While a folder is being opened, go up from that one: it may never answer
+    const QString from
+        = m_request == Request::Open ? m_requestedDir : m_currentDir;
+    const QString parent = QFileInfo(from).absolutePath();
+    if (parent != from)
+        openFolder(parent);
+}
+
+void
+FilePicker::request(const QString &dir, Request kind) noexcept
+{
+    m_request      = kind;
+    m_requestedDir = dir;
+    if (!m_spinner->isVisible())
+        m_spinner_delay.start();
+    // The result of the request before, if it was still going on, is dropped
+    m_watcher.setFuture(QtConcurrent::run(&FilePicker::readFolder, dir));
+}
+
+void
+FilePicker::cancelRequest() noexcept
+{
+    m_request = Request::None;
+    m_spinner_delay.stop();
+    m_spinner->stop();
+    m_spinner->hide();
+}
+
+void
+FilePicker::onFolderRead() noexcept
+{
+    if (m_request == Request::None || !m_watcher.future().isFinished())
+        return;
+
+    const Request kind    = m_request;
+    const Listing listing = m_watcher.result();
+    cancelRequest();
+
+    if (!listing.isDir && kind == Request::Typed)
+        return; // no such folder (yet), so it only filters the list
+
+    m_currentDir = m_requestedDir;
+    m_items      = listing.items;
+    setPrompt(shortenPath(m_currentDir));
+
+    if (kind == Request::Typed)
+    {
+        m_searchBox->blockSignals(true);
+        m_searchBox->setText(m_requestedFilter);
+        m_searchBox->blockSignals(false);
+    }
+    const QString filter = m_searchBox->text();
     m_proxy->setFilterText(filter, caseSensitivity(filter));
+    repopulate();
 }
