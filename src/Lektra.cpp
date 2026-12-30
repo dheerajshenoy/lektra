@@ -980,6 +980,17 @@ Lektra::synctexForward(const QString &arg) noexcept
     }
 
     const QFileInfo pdfInfo(target->pdfPath);
+    const auto showsPdf = [&pdfInfo](const DocumentView *view)
+    { return view && QFileInfo(view->filePath()) == pdfInfo; };
+
+    // The current view if it can be, as the PDF may be open more than once
+    if (showsPdf(m_doc))
+    {
+        m_doc->synctexForwardSearch(target->texPath, target->line,
+                                    target->column);
+        return;
+    }
+
     for (int i = 0; i < m_tab_widget->count(); ++i)
     {
         DocumentContainer *c = m_tab_widget->container(i);
@@ -987,9 +998,11 @@ Lektra::synctexForward(const QString &arg) noexcept
             continue;
         for (DocumentView *v : c->getAllViews())
         {
-            if (v && QFileInfo(v->filePath()) == pdfInfo)
+            if (showsPdf(v))
             {
                 m_tab_widget->setCurrentIndex(i);
+                c->focusView(v); // the right split of the tab
+                setCurrentDocumentView(v);
                 v->synctexForwardSearch(target->texPath, target->line,
                                         target->column);
                 return;

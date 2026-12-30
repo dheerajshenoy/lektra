@@ -723,7 +723,12 @@ DocumentView::synctexLocateInDocument(const char *texFileName,
     args.replaceInStrings("%l", QString::number(line));
     args.replaceInStrings("%f", texFileName);
 
-    QProcess::startDetached(editor, args);
+    if (!QProcess::startDetached(editor, args))
+        if (auto *lektra = qobject_cast<Lektra *>(window()))
+            lektra->showMessage(tr("SyncTeX: could not start the editor "
+                                   "\"%1\" (see synctex.editor_command)")
+                                    .arg(editor),
+                                6.0f, MessageLog::Level::Warning);
 }
 #endif
 #ifdef WITH_SYNCTEX

@@ -32,6 +32,8 @@
 
 ### Bug Fixes
 
+- A SyncTeX forward search now focuses the split it moves, and uses the current split if it shows the PDF
+- A message is shown if the editor for a SyncTeX jump cannot be started
 - `--synctex-forward` only replaces a `~` at the start of a path with the home folder, so files and folders with a `~` in their name work
 - A SyncTeX forward search that fails now says why in the message bar, also in an instance that is already running
 - Images can be dragged out of pages that also have text again; only pressing on the text itself selects text
