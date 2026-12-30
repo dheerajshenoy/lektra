@@ -197,7 +197,7 @@ void
 Lektra::handleFileNameChanged(const QString &name) noexcept
 {
     m_statusbar->setFilePath(name);
-    this->setWindowTitle(name);
+    updateWindowTitle();
 }
 
 void
@@ -255,6 +255,7 @@ Lektra::handleCurrentTabChanged(int index) noexcept
     if (!container)
     {
         setCurrentDocumentView(nullptr);
+        updateWindowTitle(); // from one tab without a document to another
         return;
     }
 
@@ -732,9 +733,6 @@ Lektra::openInExplorerForIndex(int index) noexcept
 void
 Lektra::initTabConnections(DocumentView *docwidget) noexcept
 {
-    connect(docwidget, &DocumentView::statusbarNameChanged, m_statusbar,
-            &Statusbar::setFilePath);
-
     connect(docwidget, &DocumentView::openFileFinished, this,
             [this](DocumentView *doc, Model::FileType /* ft */)
     {
@@ -745,6 +743,7 @@ Lektra::initTabConnections(DocumentView *docwidget) noexcept
         {
             updateStatusbar();
             updateUiEnabledState();
+            updateWindowTitle();
         }
 
         // Also drive the tab title, which suffers the same timing problem.
@@ -766,7 +765,12 @@ Lektra::initTabConnections(DocumentView *docwidget) noexcept
     });
 
     connect(docwidget, &DocumentView::modifiedChanged, this,
-            [this](bool) { updateUiEnabledState(); });
+            [this, docwidget](bool)
+    {
+        updateUiEnabledState();
+        if (m_doc == docwidget)
+            updateWindowTitle();
+    });
 
     connect(docwidget, &DocumentView::historyChanged, this, [this, docwidget]()
     {
@@ -831,9 +835,6 @@ Lektra::initTabConnections(DocumentView *docwidget) noexcept
             m_statusbar->setZoom(zoom);
     });
 
-    connect(docwidget, &DocumentView::searchBarSpinnerShow, m_search_bar,
-            &SearchBar::showSpinner);
-
     connect(docwidget, &DocumentView::requestFocus, this,
             [this](DocumentView *view)
     {
@@ -863,47 +864,69 @@ Lektra::initTabConnections(DocumentView *docwidget) noexcept
             m_actionRedo->setEnabled(canRedo);
     });
 
-    connect(m_statusbar, &Statusbar::modeChangeRequested, docwidget,
-            &DocumentView::NextSelectionMode);
-
-    connect(m_statusbar, &Statusbar::fitModeChangeRequested, docwidget,
-            &DocumentView::NextFitMode);
+    // The bars are shared by all views, and show the current one. A view that
+    // becomes it is shown by updateStatusbar() and updateSearchBar().
+    const auto ifCurrent = [this, docwidget](auto *bar, auto method)
+    {
+        return [this, docwidget, bar, method](const auto &...args)
+        {
+            if (m_doc == docwidget)
+                (bar->*method)(args...);
+        };
+    };
 
     connect(docwidget, &DocumentView::fileNameChanged, this,
-            &Lektra::handleFileNameChanged);
+            ifCurrent(this, &Lektra::handleFileNameChanged));
 
-    connect(docwidget, &DocumentView::pageChanged, m_statusbar,
-            &Statusbar::setPageNo);
+    connect(docwidget, &DocumentView::statusbarNameChanged, this,
+            ifCurrent(m_statusbar, &Statusbar::setFilePath));
 
-    connect(docwidget, &DocumentView::searchCountChanged, m_search_bar,
-            &SearchBar::setSearchCount);
+    connect(docwidget, &DocumentView::pageChanged, this,
+            ifCurrent(m_statusbar, &Statusbar::setPageNo));
 
-    connect(docwidget, &DocumentView::searchClearRequested, m_search_bar,
-            &SearchBar::clearSearch);
+    connect(docwidget, &DocumentView::totalPageCountChanged, this,
+            ifCurrent(m_statusbar, &Statusbar::setTotalPageCount));
 
-    connect(docwidget, &DocumentView::searchIndexChanged, m_search_bar,
-            &SearchBar::setSearchIndex);
+    connect(docwidget, &DocumentView::highlightColorChanged, this,
+            ifCurrent(m_statusbar, &Statusbar::setHighlightColor));
 
-    connect(docwidget, &DocumentView::totalPageCountChanged, m_statusbar,
-            &Statusbar::setTotalPageCount);
+    connect(docwidget, &DocumentView::selectionModeChanged, this,
+            ifCurrent(m_statusbar, &Statusbar::setMode));
 
-    connect(docwidget, &DocumentView::highlightColorChanged, m_statusbar,
-            &Statusbar::setHighlightColor);
+    connect(docwidget, &DocumentView::narrowModeChanged, this,
+            ifCurrent(m_statusbar, &Statusbar::setNarrowMode));
 
-    connect(docwidget, &DocumentView::selectionModeChanged, m_statusbar,
-            &Statusbar::setMode);
+    connect(docwidget, &DocumentView::narrowPageRangeChanged, this,
+            ifCurrent(m_statusbar, &Statusbar::setPageRangeInfo));
 
-    connect(docwidget, &DocumentView::narrowModeChanged, m_statusbar,
-            &Statusbar::setNarrowMode);
+    connect(docwidget, &DocumentView::searchBarSpinnerShow, this,
+            ifCurrent(m_search_bar, &SearchBar::showSpinner));
 
-    connect(docwidget, &DocumentView::narrowPageRangeChanged, m_statusbar,
-            &Statusbar::setPageRangeInfo);
+    connect(docwidget, &DocumentView::searchTermChanged, this,
+            ifCurrent(m_search_bar, &SearchBar::setTerm));
+
+    connect(docwidget, &DocumentView::searchCountChanged, this,
+            ifCurrent(m_search_bar, &SearchBar::setSearchCount));
+
+    connect(docwidget, &DocumentView::searchIndexChanged, this,
+            ifCurrent(m_search_bar, &SearchBar::setSearchIndex));
+
+    connect(docwidget, &DocumentView::searchClearRequested, this,
+            [this, docwidget]()
+    {
+        if (m_doc == docwidget)
+            m_search_bar->clearSearch();
+    });
 
     connect(docwidget, &DocumentView::clipboardContentChanged, this,
             [&](const QString &text) { m_clipboard->setText(text); });
 
     connect(docwidget, &DocumentView::autoResizeActionUpdate, this,
-            [&](bool state) { m_actionAutoresize->setChecked(state); });
+            [this, docwidget](bool state)
+    {
+        if (m_doc == docwidget)
+            m_actionAutoresize->setChecked(state);
+    });
 
     connect(docwidget, &DocumentView::insertToDBRequested, this,
             &Lektra::insertFileToDB);

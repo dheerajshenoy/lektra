@@ -159,7 +159,8 @@ SearchBar::setSearchCount(int count) noexcept
     if (count < 0)
     {
         m_searchCountLabel->clear();
-        m_searchIndexLabel->clear();
+        m_searchCountLabel->hide();
+        setSearchIndex(-1);
         return;
     }
 
@@ -173,6 +174,8 @@ SearchBar::setSearchIndex(int index) noexcept
     if (index < 0)
     {
         m_searchIndexLabel->clear();
+        m_searchIndexLabel->hide();
+        m_searchSeparator->hide();
         return;
     }
 
@@ -217,4 +220,26 @@ SearchBar::clearSearch() noexcept
     m_searchIndexLabel->hide();
     m_searchSeparator->hide();
     m_searchCountLabel->hide();
+}
+
+void
+SearchBar::setTerm(const QString &term, bool regex) noexcept
+{
+    if (m_searchInput->text() != term)
+        m_searchInput->setText(term);
+    m_searchInput->setStyleSheet("");
+    m_searchInput->setToolTip("");
+    setRegexMode(regex);
+}
+
+void
+SearchBar::showSearch(const SearchState &state) noexcept
+{
+    clearSearch();
+    setTerm(state.term, state.regex);
+    if (state.count >= 0)
+        setSearchCount(state.count);
+    if (state.index >= 0)
+        setSearchIndex(state.index);
+    showSpinner(state.busy);
 }

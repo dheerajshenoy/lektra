@@ -142,8 +142,9 @@ public:
     struct SearchHit
     {
         int page;
-        fz_quad quad;
+        fz_quad quad; // the match, or the part of it on its first line
         int index;
+        std::vector<fz_quad> more_lines; // the rest, one box for each line
     };
 
     // One line of text that matches a grep
@@ -1409,6 +1410,9 @@ private:
                                         const QString &text) noexcept;
     void removeAnnotations(const int pageno,
                            const std::vector<int> &objNums) noexcept;
+    static void addSearchHit(std::vector<SearchHit> &hits, int pageno,
+                             const std::vector<CachedTextChar> &text, int first,
+                             int last) noexcept;
     static std::vector<SearchHit>
     searchHelper(int pageno, const std::vector<CachedTextChar> &text,
                  const QString &term, bool caseSensitive) noexcept;

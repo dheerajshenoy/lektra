@@ -18,30 +18,12 @@
 - [ ] CAD Engineering drawing line width support
 - [ ] Search options: whole word, ignore accents, match across line breaks and hyphens
 
-### Data loss and wrong actions
-
-- [x] Tabs that were never loaded (`tabs.lazy_load`) are lost. They have no `DocumentContainer`, so `sessionToJson` and `saveTabsAsSession` skip them, and `moveTabsToNewWindow` and `mergeTabsAsSplits` close them without opening them again (`tabFilePaths` returns nothing for them).
-- [x] Cancelling a dialog still acts: `LoadSession` loads the first session, `GotoMark` jumps to the first mark and `DeleteMark` deletes it. `QInputDialog::getItem` returns the current item on cancel, so `ok` must be checked. Cancelling `SetMark` or `SetDPR` shows an error.
-- [x] Write bookmarks when they change. They are only saved in `closeEvent`, so a crash loses them.
-- [x] Several windows (separate processes) overwrite each other's recent files, bookmarks and command usage, as each loads the file once and rewrites it whole. Lock and merge on write. `command_usage.json` is also not written atomically.
-- [x] Do not tie the saved reading position to the recent files list: with `num_recent_files = 10`, the 11th file loses its page.
-- [x] Encrypting asks for the password only once and then rewrites the file in place, so a typo locks the user out. Ask twice. Decrypting should say that the password was wrong instead of just asking again.
-- [x] Auto-reload gives up after about 1.5 s with a modal box, and the file may then no longer be watched, so a longer LaTeX build ends auto-reload. Keep watching (also the folder), and show a notice instead of a box.
-
 ### Bugs
 
-- [ ] Views in background tabs drive the shared status bar and search bar (`initTabConnections`: page number, mode, narrow, colour, search count and index). Clicking the mode in the status bar changes the mode of every open document. Only the current view should be connected.
-- [ ] The search bar does not follow the current tab, so its text and count can belong to another document.
-- [ ] Jumping to a global mark in another tab does not switch to that tab, and renames the visible tab to the other file (`gotoMarkIn`, `setCurrentDocumentView`).
-- [ ] `OpenContainingFolder` uses `fileName()` (no folder), so it opens the working directory. Use `filePath()` and `QUrl::fromLocalFile`.
 - [ ] `behavior.open_last_visited` does nothing: its only call is inside the branch for files given on the command line, after it is set to false.
 - [ ] `ToggleNoneMode` turns on visual line mode.
-- [ ] `window.title_format` is not applied to the main window.
-- [ ] Search hits are not cleared or searched again after a reload, so they can point to the wrong places.
 - [ ] Searching a narrowed page range misses pages that are not loaded (`filterHitsToNarrow` needs the page item; use the page size from the layout).
 - [ ] `search`, `search_regex`, `search_below` and `search_above` only use their first word. Commands from the CLI and IPC have no quoting, so an argument cannot contain a space or `;`.
-- [ ] `search_regex` turns the regex button on, and `search` never turns it off.
-- [ ] A match over several lines is highlighted as one large box. Keep one quad per line.
 - [ ] "Change Color" for selected annotations cannot be undone, and reads the old colour from the current page rather than the annotation's page. Use `AnnotColorCommand` in an undo macro.
 - [ ] Moving to a screen with another scale only updates the current view; other tabs and splits stay blurry or oversized (`handleScreenChange`).
 - [ ] SyncTeX replaces every `~` in a path with the home folder, not only a leading one. Forward search failures are only logged; show them.

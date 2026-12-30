@@ -13,6 +13,7 @@
 #include "PageExport.hpp"
 #include "PageLocation.hpp"
 #include "ScrollBar.hpp"
+#include "SearchState.hpp"
 #include "WaitingSpinnerWidget.hpp"
 
 #ifdef WITH_SYNCTEX
@@ -639,6 +640,7 @@ public:
     void Search(const QString &term, bool useRegex) noexcept;
     void SearchInPage(int pageno, const QString &term) noexcept;
     void SearchCancel() noexcept;
+    [[nodiscard]] SearchState searchState() const noexcept;
     void setSearchScope(SearchScope scope) noexcept
     {
         m_search_scope = scope;
@@ -827,6 +829,7 @@ signals:
     void fileNameChanged(const QString &name);
     void searchCountChanged(int count);
     void searchIndexChanged(int index);
+    void searchTermChanged(const QString &term, bool regex);
     void searchClearRequested();
     void totalPageCountChanged(int total);
     void clipboardContentChanged(const QString &content);
@@ -1040,6 +1043,13 @@ private:
     void renderSearchHitsForPage(int pageno) noexcept;
     void renderSearchHitsInScrollbar() noexcept;
     void clearSearchHits() noexcept;
+    void setSearchBusy(bool busy) noexcept;
+    void setSearchTerm(const QString &term, bool regex) noexcept;
+    void dispatchSearch() noexcept;
+    void repeatSearch() noexcept;
+    void showRepeatedSearch() noexcept;
+    QPainterPath searchHitPath(const Model::SearchHit &hit,
+                               const QTransform &toScene) const noexcept;
     void filterHitsToNarrow(
         QMap<int, std::vector<Model::SearchHit>> &results) const noexcept;
     QGraphicsPathItem *m_current_search_hit_item{nullptr};
@@ -1502,6 +1512,17 @@ private:
     // A search found nothing, and which message to show depends on whether the
     // document has text at all. Reset by clearSearchHits().
     bool m_search_waiting = false;
+    // The search whose hits are shown, to repeat it once the file changed.
+    // No term: there is none.
+    QString m_search_term;
+    bool m_search_regex   = false;
+    int m_search_from     = 0;
+    int m_search_to       = -1; // -1: the last page
+    int m_search_one_page = -1; // only this page (SearchInPage())
+    bool m_search_busy    = false;
+    // The search is a repeated one: it does not move the view or say anything
+    bool m_search_quiet     = false;
+    HitRef m_search_old_hit = {-1, 0}; // the current hit before that
     QPointF m_selection_start, m_selection_end;
     QPointF m_last_selection_start, m_last_selection_end;
     std::vector<PageLocation> m_loc_history;

@@ -488,6 +488,8 @@ private:
                                       = Qt::Horizontal);
 
     void setCurrentDocumentView(DocumentView *view) noexcept;
+    void updateSearchBar() noexcept;
+    void updateWindowTitle() noexcept;
 
     // Insert a newly opened tab at the position dictated by
     // m_config.tabs.open_position (End / Start / AfterCurrent) and return

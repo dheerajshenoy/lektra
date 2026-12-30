@@ -778,6 +778,33 @@ Model::searchInPage(const int pageno, const QString &term,
     }));
 }
 
+// Adds the match from character `first` to `last`, with a box for each line. The
+// text has a '\n' after every line.
+void
+Model::addSearchHit(std::vector<SearchHit> &hits, int pageno,
+                    const std::vector<CachedTextChar> &text, int first,
+                    int last) noexcept
+{
+    std::vector<fz_quad> lines;
+    fz_rect line = fz_empty_rect;
+    for (int i = first; i <= last + 1; ++i)
+    {
+        if (i > last || text[i].rune == U'\n')
+        {
+            if (!fz_is_empty_rect(line))
+                lines.push_back(fz_quad_from_rect(line));
+            line = fz_empty_rect;
+        }
+        else if (!fz_is_empty_quad(text[i].quad))
+            line = fz_union_rect(line, fz_rect_from_quad(text[i].quad));
+    }
+    if (lines.empty())
+        return;
+
+    hits.push_back({pageno, lines.front(), first,
+                    std::vector<fz_quad>(lines.begin() + 1, lines.end())});
+}
+
 std::vector<Model::SearchHit>
 Model::searchHelper(int pageno, const std::vector<CachedTextChar> &text,
                     const QString &term, bool caseSensitive) noexcept
@@ -811,20 +838,7 @@ Model::searchHelper(int pageno, const std::vector<CachedTextChar> &text,
         if (!match)
             continue;
 
-        // Compute **single quad for entire match**
-        fz_rect bbox = fz_empty_rect;
-        for (int j = 0; j < m; ++j)
-        {
-            if (!fz_is_empty_quad(text[i + j].quad))
-            {
-                bbox = fz_union_rect(bbox, fz_rect_from_quad(text[i + j].quad));
-            }
-        }
-
-        if (!fz_is_empty_rect(bbox))
-        {
-            results.push_back({pageno, fz_quad_from_rect(bbox), i});
-        }
+        addSearchHit(results, pageno, text, i, i + m - 1);
     }
 
     return results;
@@ -877,13 +891,7 @@ Model::searchHelperRegex(int pageno, const std::vector<CachedTextChar> &text,
         const int charStart = strToChar[strStart];
         const int charEnd   = strToChar[strEnd];
 
-        fz_rect bbox = fz_empty_rect;
-        for (int k = charStart; k <= charEnd; ++k)
-            if (!fz_is_empty_quad(text[k].quad))
-                bbox = fz_union_rect(bbox, fz_rect_from_quad(text[k].quad));
-
-        if (!fz_is_empty_rect(bbox))
-            results.push_back({pageno, fz_quad_from_rect(bbox), charStart});
+        addSearchHit(results, pageno, text, charStart, charEnd);
     }
 
     return results;

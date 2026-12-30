@@ -335,6 +335,17 @@ Lektra::initConnections() noexcept
     connect(m_search_bar, &SearchBar::searchIndexChangeRequested, this,
             &Lektra::GotoHit);
     connect(m_search_bar, &SearchBar::nextHitRequested, this, &Lektra::NextHit);
+
+    connect(m_statusbar, &Statusbar::modeChangeRequested, this, [this]()
+    {
+        if (m_doc)
+            m_doc->NextSelectionMode();
+    });
+    connect(m_statusbar, &Statusbar::fitModeChangeRequested, this, [this]()
+    {
+        if (m_doc)
+            m_doc->NextFitMode();
+    });
     connect(m_search_bar, &SearchBar::prevHitRequested, this, &Lektra::PrevHit);
 
     connect(m_tab_widget, &TabWidget::tabCloseRequested, this,
@@ -725,15 +736,17 @@ Lektra::setCurrentDocumentView(DocumentView *view) noexcept
         updateUiEnabledState();
         updatePageNavigationActions();
         updateStatusbar();
+        updateSearchBar();
+        updateWindowTitle();
         return;
     }
 
     view->setActive(true);
 
-    const int tabIndex = m_tab_widget->currentIndex();
-
-    DocumentContainer *container = m_tab_widget->container(tabIndex);
-    if (!container)
+    // The tab of the view, which need not be the one that is shown
+    DocumentContainer *container = view->container();
+    const int tabIndex = container ? m_tab_widget->indexOf(container) : -1;
+    if (tabIndex == -1)
         return;
 
     m_tab_widget->tabBar()->setTabText(tabIndex, m_config.tabs.full_path
@@ -742,6 +755,33 @@ Lektra::setCurrentDocumentView(DocumentView *view) noexcept
     updateUiEnabledState();
     updatePageNavigationActions();
     updateStatusbar();
+    updateSearchBar();
+    updateWindowTitle();
+}
+
+// Shows the search of the current view in the search bar.
+void
+Lektra::updateSearchBar() noexcept
+{
+    m_search_bar->showSearch(m_doc ? m_doc->searchState() : SearchState{});
+}
+
+// The window title after `window.title_format`, with a * for unsaved changes.
+void
+Lektra::updateWindowTitle() noexcept
+{
+    QString name = m_doc ? m_doc->fileName() : QString();
+    if (name.isEmpty()) // start page, messages, or a file that failed to open
+        name = m_tab_widget->tabText(m_tab_widget->currentIndex());
+    if (name.isEmpty())
+    {
+        setWindowTitle(QString()); // only the name of the application
+        return;
+    }
+    if (m_doc && m_doc->isModified())
+        name += '*';
+
+    setWindowTitle(QString(m_config.window.title_format).replace("%1", name));
 }
 
 void

@@ -1,11 +1,13 @@
 #pragma once
 
+#include "SearchState.hpp"
 #include "WaitingSpinnerWidget.hpp"
 
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QWidget>
 
 class SearchBar : public QWidget
@@ -19,8 +21,14 @@ public:
     void clearSearch() noexcept;
     void search(const QString &term) noexcept;
 
+    // Shows a search, without starting one
+    void showSearch(const SearchState &state) noexcept;
+    void setTerm(const QString &term, bool regex) noexcept;
+
+    // Does not search again with the text that is there, unlike a click
     void setRegexMode(bool state) noexcept
     {
+        const QSignalBlocker blocker(m_regexButton);
         m_regexButton->setChecked(state);
     }
 

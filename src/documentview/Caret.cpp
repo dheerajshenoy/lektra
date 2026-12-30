@@ -235,7 +235,7 @@ DocumentView::handleTextLayerChecked(bool found) noexcept
 
     if (search)
     {
-        emit searchBarSpinnerShow(false);
+        setSearchBusy(false);
         if (found)
             QMessageBox::information(this, tr("Search"),
                                      tr("No matches found for "

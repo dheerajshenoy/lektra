@@ -32,6 +32,13 @@
 
 ### Bug Fixes
 
+- The status bar and search bar only show the current document: other tabs no longer change them, clicking the mode no longer changes it in every open document, and each tab and split shows its own search again when you go back to it
+- Jumping to a global mark in another tab now switches to that tab (and split), and no longer renames the tab that was shown
+- "Open Containing Folder" opens the folder of the document instead of the working directory
+- `window.title_format` now works. With the default, the window title is `file.pdf - lektra` instead of `file.pdf`, with a `*` after the name for unsaved changes; window manager rules that match the whole title may need a change
+- Search hits are searched again when a document is reloaded, without moving the page, instead of staying where they were in the old file
+- `search` turns off the regex mode that `search_regex` turned on
+- A search match over several lines is highlighted line by line instead of as one large box
 - Tabs that were not loaded yet (`tabs.lazy_load`) are no longer lost when a session is saved, or when tabs are moved to a new window or merged into a split; the splits of those tabs are kept too
 - Cancelling "Load Session", "Goto Mark" or "Delete Mark" no longer loads the first session, or goes to or deletes the first mark, and cancelling "Set Mark" or "Set DPR" no longer shows an error
 - Bookmarks are saved as soon as they change, so a crash no longer loses them

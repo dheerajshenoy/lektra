@@ -1509,6 +1509,7 @@ Lektra::Search(const QStringList &args) noexcept
         if (m_doc->model()->supports_text_search())
         {
             m_search_bar->setVisible(true);
+            m_search_bar->setRegexMode(false);
             m_search_bar->focusSearchInput();
         }
         else
@@ -1563,6 +1564,7 @@ Lektra::SearchDirectional(const QStringList &args,
     if (args.isEmpty())
     {
         m_search_bar->setVisible(true);
+        m_search_bar->setRegexMode(false);
         m_search_bar->focusSearchInput();
     }
     else
@@ -1998,6 +2000,13 @@ Lektra::gotoMarkIn(DocumentView *view, const QString &key) noexcept
         DocumentView *target = get_view_by_id(mark->docId);
         if (!target)
             return false;
+        if (DocumentContainer *container = target->container())
+        {
+            const int index = m_tab_widget->indexOf(container);
+            if (index != -1 && index != m_tab_widget->currentIndex())
+                m_tab_widget->setCurrentIndex(index);
+            container->focusView(target); // the right split of it
+        }
         setCurrentDocumentView(target);
         target->GotoLocationWithHistory(mark->plocation);
         return true;

@@ -376,14 +376,16 @@ Lektra::OpenFileInNewTab(const QString &filename, const CallbackFn &callback,
     });
 
     connect(container, &DocumentContainer::currentViewChanged, container,
-            [this](DocumentView *newView)
+            [this, container](DocumentView *newView)
     {
-        setCurrentDocumentView(newView);
-
-        const int index = m_tab_widget->currentIndex();
-        m_tab_widget->setTabTitle(index, m_config.tabs.full_path
-                                             ? newView->filePath()
-                                             : newView->fileName());
+        // Also sent while the splits of a tab in the background are set up
+        const int index = m_tab_widget->indexOf(container);
+        if (index != -1 && index == m_tab_widget->currentIndex())
+            setCurrentDocumentView(newView);
+        if (index != -1)
+            m_tab_widget->setTabTitle(index, m_config.tabs.full_path
+                                                 ? newView->filePath()
+                                                 : newView->fileName());
 
 #ifdef WITH_LUA
         dispatchLuaEvent(DispatchType::OnViewChanged, newView);
@@ -867,11 +869,9 @@ Lektra::reloadDocument() noexcept
 void
 Lektra::OpenContainingFolder() noexcept
 {
-    if (m_doc)
-    {
-        QString filepath = m_doc->fileName();
-        QDesktopServices::openUrl(QUrl(QFileInfo(filepath).absolutePath()));
-    }
+    if (m_doc && !m_doc->filePath().isEmpty())
+        QDesktopServices::openUrl(QUrl::fromLocalFile(
+            QFileInfo(m_doc->filePath()).absolutePath()));
 }
 
 void

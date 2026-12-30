@@ -1038,7 +1038,12 @@ DocumentView::CloseFile() noexcept
     m_caret_waiting  = false;
     m_caret_waiting_motion = nullptr;
     m_caret_text_page      = {};
-    emit searchBarSpinnerShow(false); // a search going on was cancelled
+    setSearchBusy(false); // a search going on was cancelled
+    clearSearchHits();
+    m_search_term.clear();
+    m_search_quiet = false;
+    m_current_search_hit_item->setPath(QPainterPath());
+    emit searchClearRequested();
     m_awaiting_first_render = false;
     m_save_redirected       = false;
 
@@ -1174,33 +1179,16 @@ DocumentView::setModified(bool modified) noexcept
         return;
 
     m_is_modified = modified;
-    QString title = m_global.window.title_format;
     QString fileName;
     if (m_global.statusbar.component.filename.full_path)
         fileName = filePath();
     else
         fileName = this->fileName();
-
     if (modified)
-    {
-        if (!title.endsWith("*"))
-            title.append("*");
-        if (!fileName.endsWith("*"))
-            fileName.append("*");
-    }
-    else
-    {
-        if (title.endsWith("*"))
-            title.chop(1);
-        if (fileName.endsWith("*"))
-            fileName.chop(1);
-    }
-
-    title = title.arg(this->fileName());
+        fileName.append("*");
 
     emit statusbarNameChanged(fileName);
     emit modifiedChanged(modified);
-    this->setWindowTitle(title);
 
 #ifndef NDEBUG
     qDebug() << "DocumentView::setModified(): Setting modified state to"
@@ -1503,7 +1491,6 @@ DocumentView::tryReloadLater(int attempt) noexcept
     m_caret_waiting  = false;
     m_caret_waiting_motion = nullptr;
     m_caret_text_page      = {};
-    emit searchBarSpinnerShow(false); // a search going on was cancelled
 
     if (m_model->isImage())
     {
@@ -1522,6 +1509,7 @@ DocumentView::tryReloadLater(int attempt) noexcept
         renderPages();
         emit totalPageCountChanged(m_model->m_page_count);
     }
+    repeatSearch();
 
 #ifdef WITH_LUA
     dispatchLuaEvent(DispatchType::OnFileReloaded);
