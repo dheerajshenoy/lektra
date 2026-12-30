@@ -1016,6 +1016,9 @@ signals:
     void openFileFailed();
     void openFileFinished();
     void documentRelayouted();
+    // Pages measured in the background turned out not to have the size that
+    // page_dimension_pts() gave for them until now.
+    void pageSizesChanged();
     void reloadRequested(int pageno);
     void
     searchResultsReady(const QMap<int, std::vector<Model::SearchHit>> &results);
@@ -1093,7 +1096,7 @@ private:
             if (p < 0 || p >= static_cast<int>(dimensions.size()))
                 return def;
 
-            return known[p] ? dimensions[p] : def;
+            return dimensions[p]; // a guess while it is not known
         }
 
         [[nodiscard]] PageDimension
@@ -1481,6 +1484,23 @@ private:
     PageDimensionCache m_page_dim_cache;
     mutable std::mutex m_page_dim_mutex;
     PageDimension m_default_page_dim;
+    // The running measurePagesAsync(); sizes from any other one are ignored.
+    // GUI thread only.
+    quint64 m_page_measure_id = 0;
+    // The sizes of all pages, empty for those that are not known. A PDF lists them,
+    // so there they take next to no time; other documents have to load each page,
+    // which is left to measurePagesAsync(). `first` is the size of the first page.
+    [[nodiscard]] static std::vector<PageDimension>
+    initialPageSizes(fz_context *ctx, fz_document *doc, int page_count,
+                     PageDimension first) noexcept;
+    // Takes over the sizes found while opening. The pages that are not measured
+    // yet (empty) get the size they have in `guess`, or else that of the first
+    // page.
+    void setPageSizes(const std::vector<PageDimension> &sizes,
+                      const std::vector<PageDimension> &guess = {}) noexcept;
+    // Measures the pages that setPageSizes() left out on a worker thread, see
+    // pageSizesChanged(). GUI thread only.
+    void measurePagesAsync() noexcept;
 
     // Cache for contentBBox() so we only rasterize the bbox device once per
     // page. Cleared alongside the page-dim cache on document swap.

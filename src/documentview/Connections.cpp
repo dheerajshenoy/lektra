@@ -470,6 +470,9 @@ DocumentView::initConnections() noexcept
     connect(m_model, &Model::documentRelayouted, this,
             &DocumentView::handleDocumentRelayouted, Qt::UniqueConnection);
 
+    connect(m_model, &Model::pageSizesChanged, this,
+            &DocumentView::handlePageSizesChanged, Qt::UniqueConnection);
+
     // A deeply zoomed page is only rendered around the visible part, so
     // panning along the axis the layout does not scroll in (sideways in a
     // vertical layout, up/down in a horizontal one) can leave that part and
@@ -1033,7 +1036,7 @@ DocumentView::CloseFile() noexcept
     clearDocumentItems();
     resetConnections();
     m_model->close();
-    m_trim_anchor = {};
+    m_layout_anchor = {};
     m_trim_boxes.clear();
     m_new_trim_boxes.clear();
     m_search_waiting = false;

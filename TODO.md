@@ -68,7 +68,6 @@
 
 ### Performance and efficiency
 
-- [ ] Only the first page is measured at open, so documents with mixed page sizes shift while scrolling. Measure the rest in the background.
 - [ ] Search and grep copy every page's characters (36 bytes each); share them instead. Evicting a page also drops its text, so repeated searches extract it again. Grep uses one thread.
 - [ ] Limit the page cache by bytes rather than page count.
 - [ ] Render ahead in the scroll direction instead of a fixed 3x3 window area, which is large on 4K screens.

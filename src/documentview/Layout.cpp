@@ -208,7 +208,7 @@ DocumentView::ToggleTrimMargins() noexcept
 
     if (!m_trim_margins)
         cancelTrimBoxes();
-    relayoutTrimmedPages();
+    relayoutKeepingView();
 }
 
 void

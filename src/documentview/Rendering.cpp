@@ -531,6 +531,13 @@ DocumentView::renderPagesImpl(bool skipCurrent) noexcept
     // If any rendered page revealed dimensions that differ from what
     // cachePageStride() assumed, recompute offsets before determining visible
     // pages — otherwise the wrong pages get rendered and gaps remain missing.
+    if (m_page_layout_stale && m_page_sizes_changed)
+    {
+        // Pages out of view changed as well: keep the place
+        m_page_sizes_changed = false;
+        relayoutKeepingView(); // comes back here
+        return;
+    }
     if (m_page_layout_stale)
     {
         cachePageStride(); // clears m_page_layout_stale
@@ -2193,11 +2200,37 @@ DocumentView::applyTrimBoxes() noexcept
     m_new_trim_boxes.clear();
 
     if (changed)
-        relayoutTrimmedPages();
+        relayoutKeepingView();
 }
 
 void
-DocumentView::relayoutTrimmedPages() noexcept
+DocumentView::handlePageSizesChanged() noexcept
+{
+    m_page_sizes_changed = true;
+    if (!m_asleep) // else endSleep() starts it, so that nothing is drawn now
+        m_page_sizes_timer->start(0);
+}
+
+void
+DocumentView::applyPageSizes() noexcept
+{
+    if (!m_page_sizes_changed || m_asleep)
+        return;
+
+    // Do not move the page away under something that is being dragged
+    if (QGuiApplication::mouseButtons() != Qt::NoButton)
+    {
+        m_page_sizes_timer->start(100);
+        return;
+    }
+
+    m_page_sizes_changed = false;
+    if (m_model->numPages() > 0 && !m_model->isImage())
+        relayoutKeepingView();
+}
+
+void
+DocumentView::relayoutKeepingView() noexcept
 {
     // What to hold on to: the point of the page in the middle of the view, or
     // of the nearest page if the middle is in a gap or a margin.
@@ -2215,7 +2248,7 @@ DocumentView::relayoutTrimmedPages() noexcept
     QPointF anchor = onPage ? item->mapFromScene(middle) : QPointF();
 
     // Still where the last update left it: hold on to the same point
-    if (const TrimAnchor &last = m_trim_anchor;
+    if (const LayoutAnchor &last = m_layout_anchor;
         last.pageno >= 0
         && last.scroll == QPoint(m_hscroll->value(), m_vscroll->value())
         && last.viewport == m_gview->viewport()->size()
@@ -2302,13 +2335,13 @@ DocumentView::relayoutTrimmedPages() noexcept
                               ? page->mapToScene(anchor)
                               : middle + pageScenePos(anchorPage) - anchorSlot);
     }
-    m_trim_anchor          = {};
-    m_trim_anchor.pageno   = onPage ? anchorPage : -1;
-    m_trim_anchor.point    = anchor;
-    m_trim_anchor.scroll   = {m_hscroll->value(), m_vscroll->value()};
-    m_trim_anchor.viewport = m_gview->viewport()->size();
-    m_trim_anchor.layout   = m_layout_mode;
-    m_trim_anchor.look     = currentPageRenderKey();
+    m_layout_anchor          = {};
+    m_layout_anchor.pageno   = onPage ? anchorPage : -1;
+    m_layout_anchor.point    = anchor;
+    m_layout_anchor.scroll   = {m_hscroll->value(), m_vscroll->value()};
+    m_layout_anchor.viewport = m_gview->viewport()->size();
+    m_layout_anchor.layout   = m_layout_mode;
+    m_layout_anchor.look     = currentPageRenderKey();
 
     // The scene rect may have changed the scroll values while their signals
     // were blocked, and the view only learns of it through them. Not before
@@ -2609,6 +2642,8 @@ DocumentView::endSleep() noexcept
     if (!m_asleep)
         return;
     m_asleep = false;
+    if (m_page_sizes_changed)
+        m_page_sizes_timer->start(0);
     startSleepTimer(); // drawn while hidden, e.g. after a reload
 }
 

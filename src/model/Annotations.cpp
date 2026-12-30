@@ -2259,6 +2259,7 @@ Model::cancelBackgroundWork() noexcept
     m_search_cancelled.store(true); // search() looks at this one
     m_text_layer_check    = 0;
     m_text_page_search.id = 0;
+    ++m_page_measure_id;
     for (QFuture<void> &f : futures)
         f.cancel();
     for (QFuture<void> &f : futures)

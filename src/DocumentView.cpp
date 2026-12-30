@@ -171,6 +171,11 @@ DocumentView::initGui() noexcept
     connect(m_trim_timer, &QTimer::timeout, this,
             &DocumentView::applyTrimBoxes);
 
+    m_page_sizes_timer = new QTimer(this);
+    m_page_sizes_timer->setSingleShot(true);
+    connect(m_page_sizes_timer, &QTimer::timeout, this,
+            &DocumentView::applyPageSizes);
+
     m_aa_refine_timer = new QTimer(this);
     m_aa_refine_timer->setInterval(300);
     m_aa_refine_timer->setSingleShot(true);

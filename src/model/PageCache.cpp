@@ -7,6 +7,7 @@
 #include "PixmapPost.hpp"
 #include "utils.hpp"
 
+#include <QElapsedTimer>
 #include <QFile>
 #include <QImageReader>
 #include <QJsonArray>
@@ -1263,16 +1264,121 @@ Model::invalidatePageCaches() noexcept
     std::lock_guard<std::recursive_mutex> cache_lock(m_page_cache_mutex);
     m_page_lru_cache.clear();
 
-    // DjVu comes here for every zoom and rotation, for the images above. The
-    // text and the page sizes stay right until the document is closed.
-    // An image has only the one size, which nothing would find out again.
+    // The page sizes stay right until the document is closed. So does the text
+    // of a DjVu file, which comes here for every zoom and rotation, for the
+    // images above.
     if (m_filetype == FileType::DJVU || m_is_image)
         return;
 
     forgetText();
+}
 
-    std::lock_guard<std::mutex> lk(m_page_dim_mutex);
-    m_page_dim_cache.reset(m_page_count);
+void
+Model::setPageSizes(const std::vector<PageDimension> &sizes,
+                    const std::vector<PageDimension> &guess) noexcept
+{
+    std::lock_guard<std::mutex> lock(m_page_dim_mutex);
+    m_default_page_dim = sizes.empty() ? PageDimension{} : sizes.front();
+    m_page_dim_cache.dimensions = guess;
+    m_page_dim_cache.dimensions.resize(sizes.size(), m_default_page_dim);
+    m_page_dim_cache.known.assign(sizes.size(), false);
+    for (int p = 0; p < static_cast<int>(sizes.size()); ++p)
+        if (sizes[p].width_pts > 0 && sizes[p].height_pts > 0)
+            m_page_dim_cache.set(p, sizes[p].width_pts, sizes[p].height_pts);
+}
+
+void
+Model::measurePagesAsync() noexcept
+{
+    // The pages of a reflowable document all have the size of its layout
+    if (m_is_image || supports_reflow())
+        return;
+
+    // With the sizes that the pages are laid out with until then
+    using Sizes = std::vector<std::pair<int, PageDimension>>;
+    Sizes todo;
+    for (int p = 0; p < m_page_count; ++p)
+        if (!page_dimension_known(p))
+            todo.emplace_back(p, page_dimension_pts(p));
+    if (todo.empty())
+        return;
+
+    const quint64 id = ++m_page_measure_id;
+
+    // On the GUI thread, so that the sizes do not change during a layout
+    auto apply = [this, id](const Sizes &sizes, bool changed)
+    {
+        if (id != m_page_measure_id)
+            return; // of a document that is gone
+
+        {
+            std::lock_guard<std::mutex> lock(m_page_dim_mutex);
+            for (const auto &[pageno, size] : sizes)
+                m_page_dim_cache.set(pageno, size.width_pts, size.height_pts);
+        }
+        if (changed)
+            emit pageSizesChanged();
+    };
+
+    trackWork(QtConcurrent::run(
+        [this, apply, todo = std::move(todo)](QPromise<void> &promise)
+    {
+        fz_context *ctx = cloneContext();
+        if (!ctx)
+            return;
+
+        Sizes sizes;
+        bool changed    = false;
+        const auto flush = [&]
+        {
+            if (!sizes.empty())
+                QMetaObject::invokeMethod(
+                    this, [apply, batch = std::exchange(sizes, {}),
+                           changed = std::exchange(changed, false)]
+                { apply(batch, changed); }, Qt::QueuedConnection);
+        };
+
+        QElapsedTimer sinceFlush;
+        sinceFlush.start();
+        for (const auto &[pageno, guess] : todo)
+        {
+            if (promise.isCanceled())
+                break;
+
+            fz_rect bounds = fz_empty_rect;
+            fz_var(bounds);
+            fz_try(ctx)
+            {
+                bounds = pageBoundsPts(ctx, pageno);
+            }
+            fz_catch(ctx)
+            {
+                fz_ignore_error(ctx); // keeps the size of the first page
+                bounds = fz_empty_rect;
+            }
+            const PageDimension size{bounds.x1 - bounds.x0,
+                                     bounds.y1 - bounds.y0};
+            if (size.width_pts > 0 && size.height_pts > 0)
+            {
+                sizes.emplace_back(pageno, size);
+                // Whatever the size is by now: a render that found it out does
+                // not lay the pages out again in every layout
+                changed |= size.width_pts != guess.width_pts
+                           || size.height_pts != guess.height_pts;
+            }
+
+            if (sinceFlush.elapsed() >= 250)
+            {
+                flush();
+                sinceFlush.restart();
+            }
+            // As in checkTextLayer()
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
+        }
+        if (!promise.isCanceled())
+            flush();
+        fz_drop_context(ctx);
+    }));
 }
 
 // Returns {page_to_dev, dev_to_page}, or {identity, identity} on failure

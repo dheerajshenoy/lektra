@@ -10,6 +10,7 @@
 #include "SvgSource.hpp"
 #include "utils.hpp"
 
+#include <QElapsedTimer>
 #include <QFile>
 #include <QImageReader>
 #include <QJsonArray>
@@ -811,10 +812,11 @@ Model::openAsync_djvu(const QString &canonPath) noexcept
                                       Qt::QueuedConnection);
             return;
         }
-        const float w = static_cast<float>(info.width) / info.dpi * 72.0f;
-        const float h = static_cast<float>(info.height) / info.dpi * 72.0f;
+        std::vector<PageDimension> sizes(std::max(page_count, 1));
+        sizes[0] = {static_cast<float>(info.width) / info.dpi * 72.0f,
+                    static_cast<float>(info.height) / info.dpi * 72.0f};
 
-        QMetaObject::invokeMethod(this, [this, ctx, doc, page_count, w, h]()
+        QMetaObject::invokeMethod(this, [this, ctx, doc, page_count, sizes]()
         {
             waitForPendingRenders();
             m_render_cancelled.store(false, std::memory_order_release);
@@ -828,15 +830,8 @@ Model::openAsync_djvu(const QString &canonPath) noexcept
             m_page_count = page_count;
             m_success    = true;
 
-            {
-                std::lock_guard<std::mutex> lk(m_page_dim_mutex);
-                m_default_page_dim = {w, h};
-                m_page_dim_cache.dimensions.assign(page_count,
-                                                   m_default_page_dim);
-                m_page_dim_cache.known.assign(page_count, 0);
-                if (page_count > 0)
-                    m_page_dim_cache.known[0] = true;
-            }
+            setPageSizes(sizes);
+            measurePagesAsync();
 
             emit openFileFinished();
         }, Qt::QueuedConnection);
@@ -1081,6 +1076,41 @@ Model::submitPassword(const QString &password) noexcept
     return future;
 }
 
+std::vector<Model::PageDimension>
+Model::initialPageSizes(fz_context *ctx, fz_document *doc, int page_count,
+                        PageDimension first) noexcept
+{
+    std::vector<PageDimension> sizes(page_count);
+    sizes[0] = first;
+
+    pdf_document *pdf = pdf_specifics(ctx, doc);
+    if (!pdf)
+        return sizes;
+
+    // Finding a page is slow if the list of pages is damaged
+    QElapsedTimer timer;
+    timer.start();
+    for (int p = 1; p < page_count && timer.elapsed() < 500; ++p)
+    {
+        fz_rect box = fz_empty_rect;
+        fz_var(box);
+        fz_try(ctx)
+        {
+            fz_matrix ctm;
+            pdf_page_obj_transform(ctx, pdf_lookup_page_obj(ctx, pdf, p), &box,
+                                   &ctm);
+            box = fz_transform_rect(box, ctm); // as fz_bound_page() does
+        }
+        fz_catch(ctx)
+        {
+            fz_ignore_error(ctx);
+            continue;
+        }
+        sizes[p] = {box.x1 - box.x0, box.y1 - box.y0};
+    }
+    return sizes;
+}
+
 void
 Model::_continueOpen(fz_context *ctx, fz_document *doc,
                      bool needsPassword) noexcept
@@ -1125,8 +1155,11 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc,
         return;
     }
 
+    const auto sizes = initialPageSizes(ctx, doc, page_count, {w, h});
+
     auto owned = std::make_shared<OpenedDoc>(m_base_ctx, ctx, doc);
-    QMetaObject::invokeMethod(this, [this, owned, page_count, w, h, needsPassword]
+    QMetaObject::invokeMethod(
+        this, [this, owned, page_count, sizes, needsPassword]
     {
         owned->taken     = true;
         fz_context *ctx  = owned->ctx;
@@ -1146,14 +1179,8 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc,
 
         m_needs_password = needsPassword;
 
-        {
-            std::lock_guard<std::mutex> lk(m_page_dim_mutex);
-            m_default_page_dim = {w, h};
-            m_page_dim_cache.dimensions.assign(page_count, m_default_page_dim);
-            m_page_dim_cache.known.assign(page_count, 0);
-            if (page_count > 0)
-                m_page_dim_cache.known[0] = true;
-        }
+        setPageSizes(sizes);
+        measurePagesAsync();
 
         emit openFileFinished();
     }, Qt::QueuedConnection);
@@ -1429,6 +1456,14 @@ Model::reloadDocument() noexcept
         return false;
     }
 
+    const auto sizes = initialPageSizes(m_ctx, new_doc, page_count, {w, h});
+    // Most likely still right, so the pages stay where they are meanwhile
+    std::vector<PageDimension> oldSizes;
+    {
+        std::lock_guard<std::mutex> lk(m_page_dim_mutex);
+        oldSizes = m_page_dim_cache.dimensions;
+    }
+
     waitForPendingRenders();
     m_render_cancelled.store(false, std::memory_order_release);
     cleanup_mupdf();
@@ -1444,14 +1479,8 @@ Model::reloadDocument() noexcept
 
     m_needs_password = isProtected;
 
-    {
-        std::lock_guard<std::mutex> lk(m_page_dim_mutex);
-        m_default_page_dim = {w, h};
-        m_page_dim_cache.dimensions.assign(page_count, m_default_page_dim);
-        m_page_dim_cache.known.assign(page_count, 0);
-        if (page_count > 0)
-            m_page_dim_cache.known[0] = true;
-    }
+    setPageSizes(sizes, oldSizes);
+    measurePagesAsync();
 
     return true;
 }

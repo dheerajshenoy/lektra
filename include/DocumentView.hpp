@@ -1204,9 +1204,16 @@ private:
     void startNextTrimBox() noexcept;
     void cancelTrimBoxes() noexcept;
     void applyTrimBoxes() noexcept;
-    // Lays the pages out again after their shown parts changed (not the zoom).
+    // Pages turned out to have another size than the layout has for them, see
+    // Model::pageSizesChanged(). Laid out again when the timer runs out.
+    bool m_page_sizes_changed  = false;
+    QTimer *m_page_sizes_timer = nullptr;
+    void handlePageSizesChanged() noexcept;
+    void applyPageSizes() noexcept;
+    // Lays the pages out again after their sizes or shown parts changed (not
+    // the zoom).
     // What is in the middle of the view stays there.
-    void relayoutTrimmedPages() noexcept;
+    void relayoutKeepingView() noexcept;
     void updateSelectionPath(QPointF start, QPointF end, int startPage,
                              int endPage) noexcept;
     int m_pending_page           = -1;
@@ -1451,10 +1458,10 @@ private:
     PageRenderKey m_svg_key;
     std::weak_ptr<SvgSource> m_svg_shown;
     bool m_svg_rendering = false;
-    // The point relayoutTrimmedPages() held on to last, and the view it left.
+    // The point relayoutKeepingView() held on to last, and the view it left.
     // The view scrolls by whole pixels, so measuring the point again for every
     // one of a series of updates would add up to a drift.
-    struct TrimAnchor
+    struct LayoutAnchor
     {
         int pageno = -1;
         QPointF point; // in the coordinates of the page item
@@ -1463,7 +1470,7 @@ private:
         LayoutMode layout = LayoutMode::VERTICAL;
         PageRenderKey look; // zoom, rotation, ...
     };
-    TrimAnchor m_trim_anchor;
+    LayoutAnchor m_layout_anchor;
     // Pages that must be rendered again even with unchanged settings: a render
     // was asked for and has not been applied yet (it may have been cancelled),
     // or repositionPages() removed their links and annotations.
