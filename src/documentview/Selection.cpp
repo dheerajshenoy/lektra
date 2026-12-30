@@ -1732,8 +1732,7 @@ DocumentView::imageAt(QPointF scenePos) noexcept
 
     // Text over the image (a scan with an OCR layer) wins: a press there is
     // the start of a text selection, not of dragging the image out.
-    if (!m_model->selectWordAt(pageno, m_model->toPDFSpace(pageno, logicalPt))
-             .empty())
+    if (m_model->hasTextAt(pageno, logicalPt))
         return {};
 
     return m_model->imageAt(pageno, logicalPt).image;

@@ -930,6 +930,9 @@ public:
     std::vector<QPolygonF> computeTextSelectionQuad(int pageno, QPointF start,
                                                     QPointF end) noexcept;
     std::vector<QPolygonF> selectWordAt(int pageno, fz_point pt) noexcept;
+    // Whether there is text at a point of the page (in logical pixels, as for
+    // imageAt()). Unlike selectWordAt(), does not go to the nearest word.
+    [[nodiscard]] bool hasTextAt(int pageno, QPointF logicalPt) noexcept;
     std::vector<QPolygonF> selectLineAt(int pageno, fz_point pt) noexcept;
     std::vector<QPolygonF> selectParagraphAt(int pageno, fz_point pt) noexcept;
 

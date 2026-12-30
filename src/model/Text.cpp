@@ -533,6 +533,64 @@ Model::selectAtHelper(int pageno, fz_point pt, int snapMode) noexcept
     return out;
 }
 
+bool
+Model::hasTextAt(int pageno, QPointF logicalPt) noexcept
+{
+    if (m_is_image)
+        return false;
+
+    bool found                = false;
+    fz_stext_page *stext_page = nullptr;
+    fz_var(found);
+    fz_var(stext_page);
+    fz_try(m_ctx)
+    {
+        const fz_point pt = fz_transform_point(
+            {float(logicalPt.x()), float(logicalPt.y())},
+            buildPageTransforms(pageno).second);
+
+        stext_page = get_or_build_stext_page(m_ctx, pageno);
+        for (fz_stext_block *block = stext_page ? stext_page->first_block
+                                                : nullptr;
+             block && !found; block = block->next)
+        {
+            if (block->type != FZ_STEXT_BLOCK_TEXT)
+                continue;
+
+            for (fz_stext_line *line = block->u.t.first_line; line && !found;
+                 line                = line->next)
+            {
+                // Half a line around it, so that the gaps between the lines
+                // of a paragraph belong to the text too
+                const fz_rect &box = line->bbox;
+                const float margin
+                    = std::min(box.x1 - box.x0, box.y1 - box.y0) / 2;
+                if (!fz_is_point_inside_rect(pt, fz_expand_rect(box, margin)))
+                    continue;
+
+                // The box of slanted text, like a watermark, is mostly empty
+                const bool slanted = std::abs(line->dir.x) > 0.02f
+                                     && std::abs(line->dir.y) > 0.02f;
+                for (fz_stext_char *ch = line->first_char; ch && !found;
+                     ch                = ch->next)
+                    found = !QChar::isSpace(static_cast<char32_t>(ch->c))
+                            && (!slanted
+                                || fz_is_point_inside_quad(pt, ch->quad));
+            }
+        }
+    }
+    fz_always(m_ctx)
+    {
+        fz_drop_stext_page(m_ctx, stext_page);
+    }
+    fz_catch(m_ctx)
+    {
+        qWarning() << "hasTextAt() failed:" << fz_caught_message(m_ctx);
+        fz_ignore_error(m_ctx);
+    }
+    return found;
+}
+
 std::vector<QPolygonF>
 Model::selectWordAt(int pageno, fz_point pt) noexcept
 {
