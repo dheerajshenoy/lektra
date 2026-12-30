@@ -869,7 +869,8 @@ DocumentView::repeatSearch() noexcept
         m_search_old_hit = {-1, 0};
 
     clearSearchHits();
-    m_current_search_hit_item->setPath(QPainterPath());
+    if (m_current_search_hit_item) // thumbnails have none
+        m_current_search_hit_item->setPath(QPainterPath());
     if (m_search_term.isEmpty() || !m_model->supports_text_search())
     {
         setSearchBusy(false);

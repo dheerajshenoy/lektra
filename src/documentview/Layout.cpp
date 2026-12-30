@@ -1277,8 +1277,11 @@ DocumentView::showEvent(QShowEvent *event)
     QWidget::showEvent(event);
 
     m_sleep_timer->stop();
-    if (m_asleep)
+    if (m_asleep || m_dpr_outdated)
+    {
+        m_dpr_outdated = false;
         renderPages();
+    }
 
     if (!m_deferred_fit)
         return;

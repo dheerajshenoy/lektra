@@ -32,6 +32,7 @@
 
 ### Bug Fixes
 
+- Moving the window to a screen with another scale now updates all tabs, splits and thumbnail panels, not only the current view
 - The status bar and search bar only show the current document: other tabs no longer change them, clicking the mode no longer changes it in every open document, and each tab and split shows its own search again when you go back to it
 - Jumping to a global mark in another tab now switches to that tab (and split), and no longer renames the tab that was shown
 - "Open Containing Folder" opens the folder of the document instead of the working directory

@@ -1195,8 +1195,10 @@ void
 Lektra::handleScreenChange(QScreen *screen) noexcept
 {
     m_dpr = effectiveDpr(screen);
-    if (m_doc)
-        m_doc->setDPR(m_dpr);
+
+    // Every split of every tab, the thumbnail panels and the link preview
+    for (DocumentView *view : findChildren<DocumentView *>())
+        view->updateDPR(m_dpr);
 
 #ifdef WITH_LUA
     dispatchLuaEvent(DispatchType::OnScreenChanged, screen);

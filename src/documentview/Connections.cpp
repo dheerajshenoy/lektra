@@ -1042,7 +1042,8 @@ DocumentView::CloseFile() noexcept
     clearSearchHits();
     m_search_term.clear();
     m_search_quiet = false;
-    m_current_search_hit_item->setPath(QPainterPath());
+    if (m_current_search_hit_item) // thumbnails have none
+        m_current_search_hit_item->setPath(QPainterPath());
     emit searchClearRequested();
     m_awaiting_first_render = false;
     m_save_redirected       = false;
@@ -1809,6 +1810,22 @@ DocumentView::setDPR(float dpr) noexcept
 {
     m_model->setDPR(dpr);
     renderPages();
+}
+
+void
+DocumentView::updateDPR(float dpr) noexcept
+{
+    if (m_model->DPR() == dpr)
+        return;
+
+    m_model->setDPR(dpr);
+    if (!m_model->success())
+        return; // nothing drawn yet
+
+    if (isVisible())
+        renderPages();
+    else
+        m_dpr_outdated = true;
 }
 
 bool

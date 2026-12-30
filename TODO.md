@@ -25,7 +25,6 @@
 - [ ] Searching a narrowed page range misses pages that are not loaded (`filterHitsToNarrow` needs the page item; use the page size from the layout).
 - [ ] `search`, `search_regex`, `search_below` and `search_above` only use their first word. Commands from the CLI and IPC have no quoting, so an argument cannot contain a space or `;`.
 - [ ] "Change Color" for selected annotations cannot be undone, and reads the old colour from the current page rather than the annotation's page. Use `AnnotColorCommand` in an undo macro.
-- [ ] Moving to a screen with another scale only updates the current view; other tabs and splits stay blurry or oversized (`handleScreenChange`).
 - [ ] SyncTeX replaces every `~` in a path with the home folder, not only a leading one. Forward search failures are only logged; show them.
 - [ ] Temporary PNG files from dragging an image out, or opening a region in a viewer, are never deleted.
 

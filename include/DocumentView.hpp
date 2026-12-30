@@ -484,6 +484,8 @@ public:
 
     void setAutoReload(bool state) noexcept;
     void setDPR(float dpr) noexcept;
+    // Like setDPR(), but a hidden view is only drawn again when it is shown
+    void updateDPR(float dpr) noexcept;
     QString selectionText(bool formatted = false,
                           const std::string &page_separator
                           = "\n") const noexcept;
@@ -1263,6 +1265,7 @@ private:
     QTimer *m_resize_timer                    = nullptr;
     QTimer *m_sleep_timer                     = nullptr;
     bool m_asleep                             = false;
+    bool m_dpr_outdated                       = false; // drawn at another DPR
     // Reading position (as a fraction of the page count) saved just before
     // Model::relayoutForViewport() is kicked off, consumed by
     // handleDocumentRelayouted() to restore roughly the same place under
