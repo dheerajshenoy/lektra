@@ -7,6 +7,16 @@
 - [ ] Clickable DOI
 - [ ] Implement an MCP for lektra
 - [ ] Version diffing
+- [ ] Auto-reload discards unsaved annotations when the file changes on disk (`DocumentView::onFileReloadRequested`, `Model::reloadDocument`). Ask first when the document is modified. The undo stack is not cleared either, so old undo steps then refer to objects of the new file.
+- [ ] `relayoutForViewport` (EPUB and other reflowable formats, `Reflow.cpp`) is not waited for on close, reload or destruction, so it can use a freed document. Its result is also applied without checking that the same document is still open, so an old page count can end up on a new file. `fz_layout_document` cannot be interrupted. Measure how long it takes on a large EPUB first, then either:
+    + Wait for it: track it with `Model::trackWork`, and ignore the result if the document changed meanwhile. Small change, but closing a large book during a layout pauses until it is done. Preferred if the pause is short.
+    + Let it finish in the background: the layout keeps its own reference to the document (`fz_keep_document`). Closing never pauses, but the document is then freed later, on another thread.
+- [ ] The crash handler has no alternate signal stack, so stack overflows are not reported; `backtrace()` is also not guaranteed safe there. It exits with `_exit(1)`, so no core dump is made.
+- [ ] Limit the page cache by bytes rather than page count.
+- [ ] Render ahead in the scroll direction instead of a fixed 3x3 window area, which is large on 4K screens.
+- [ ] Try link-time optimisation for release builds.
+- [ ] CAD Engineering drawing line width support
+- [ ] Search options: whole word, ignore accents, match across line breaks and hyphens
 
 ## MEDIUM PRIORITY
 
@@ -39,6 +49,10 @@
 
 - [ ] Pin Tabs
 - [ ] Duplicating a tab keep the page, zoom and scroll position of the original tab.
+- [ ] OCR for scanned pages
+- [ ] Encryption dialog with owner password and permissions
+- [ ] Toggle PDF layers (optional content)
+- [ ] Validate digital signatures, not just list them
 
 ## LOW PRIORITY
 
@@ -49,44 +63,8 @@
 - [ ] Bookmarks/history/sessions store raw `PageLocation{pageno,x,y}` (`include/PageLocation.hpp`), which an EPUB/reflowable-document relayout invalidates. Short-term (already shipped alongside reflow): clamp to new page count on load (approximately right page, not exact position). Real fix — anchoring EPUB bookmarks to `(chapter, uri-fragment, y-fraction)` like the outline now does (see `Model::resolveOutlineNode`) — is a `PageLocation`/`BookmarkManager` schema change and belongs in its own follow-up.
 - [ ] HDR / high bit depth image support: `rendering.hdr` config option, 16-bit decode (JXL, PNG, TIFF) into `QImage::Format_RGBA64` with its `QColorSpace`, and a wide-gamut/HDR `QSurfaceFormat` (scRGB or Rec.2020 PQ) on the OpenGL backend. Needs `Model::renderImage` checked to keep 16-bit through transform/scale, and real HDR output only works where the platform/compositor supports it.
 - [ ] EPUB/reflowable documents render as discrete book-like pages instead of a genuinely continuous flow (unlike mupdf). Root cause: `fz_layout_document(w, h, em)` chops each chapter's continuous flowed content into pages by dividing total flow height by `h` (`epub-doc.c`'s `ceilf(layout.b / page_h)`) — Lektra always passes a physical-page-sized `h` (`Model::layoutHeightPts()`), so every chapter gets fragmented into many short pages with hard breaks; `layout.spacing = 0` only hides the gap between items, it doesn't remove the underlying pagination. Fix: pass a much larger `h` for reflowable documents so each chapter becomes one continuous page. Tradeoff to resolve first: a chapter then renders as one potentially very tall bitmap — the existing viewport-clipped rendering (0.7.5) only applies above 2.5x zoom, so it may need extending to cover this case (or the height capped at some large-but-bounded value as a middle ground) to avoid rendering a whole long chapter in one shot at normal zoom.
-
-### Bugs: data loss
-
-- [ ] Auto-reload discards unsaved annotations when the file changes on disk (`DocumentView::onFileReloadRequested`, `Model::reloadDocument`). Ask first when the document is modified. The undo stack is not cleared either, so old undo steps then refer to objects of the new file.
-
-### Bugs: saving and encryption
-
-- [ ] Encrypting a document always fails but reports success. `encrypt()` calls `SaveChanges()`, which forces an incremental save, and MuPDF refuses to change encryption incrementally. The setting stays in `m_pdf_write_options`, so later saves fail too.
-    + `owner_password`, `perm_flags` and `enc_level` of `EncryptInfo` are ignored; the owner password is set to the user password.
-
-### Bugs: hangs and crashes
-
-- [ ] `relayoutForViewport` (EPUB and other reflowable formats, `Reflow.cpp`) is not waited for on close, reload or destruction, so it can use a freed document. Its result is also applied without checking that the same document is still open, so an old page count can end up on a new file. `fz_layout_document` cannot be interrupted. Measure how long it takes on a large EPUB first, then either:
-    + Wait for it: track it with `Model::trackWork`, and ignore the result if the document changed meanwhile. Small change, but closing a large book during a layout pauses until it is done. Preferred if the pause is short.
-    + Let it finish in the background: the layout keeps its own reference to the document (`fz_keep_document`). Closing never pauses, but the document is then freed later, on another thread.
-- [ ] The crash handler has no alternate signal stack, so stack overflows are not reported; `backtrace()` is also not guaranteed safe there. It exits with `_exit(1)`, so no core dump is made.
-
-### Performance and efficiency
-
-- [ ] Search and grep copy every page's characters (36 bytes each); share them instead. Evicting a page also drops its text, so repeated searches extract it again. Grep uses one thread.
-- [ ] Limit the page cache by bytes rather than page count.
-- [ ] Render ahead in the scroll direction instead of a fixed 3x3 window area, which is large on 4K screens.
-- [ ] Try link-time optimisation for release builds.
-
-### Maintainability
-
 - [ ] Add CI: build on Linux and Windows, run the config schema test and `tests/pixmap_post_test.cpp`.
 - [ ] Add tests for saving, encryption, search and annotations, including corrupt, repaired and CMYK files, and run them with ASan and TSan.
 - [ ] Add one RAII-safe wrapper for "lock, `fz_try`, catch" and use it everywhere.
-
-### Feature ideas
-
-- [ ] CAD Engineering drawing line width support
-- [ ] OCR for scanned pages
-- [ ] Search options: whole word, ignore accents, match across line breaks and hyphens
-- [ ] Encryption dialog with owner password and permissions
-- [ ] Toggle PDF layers (optional content)
-- [ ] Validate digital signatures, not just list them
 - [ ] Read aloud (text-to-speech)
 - [ ] Fill in PDF forms
-- [ ] Page operations: reorder, delete, extract, merge
