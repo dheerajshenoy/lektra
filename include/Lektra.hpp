@@ -400,6 +400,7 @@ public:
     void AddBookmark() noexcept;
     // Adds a bookmark and tells the OnBookmarkAdded listeners.
     void addBookmark(const Bookmark &bookmark) noexcept;
+    bool saveBookmarkChanges() noexcept;
     void RemoveBookmark() noexcept;
     void ensureBookmarkPicker() noexcept;
     void saveAttachment(const Model::EmbeddedFile &file) noexcept;
@@ -578,6 +579,7 @@ private:
     void searchFromHere(const QString &term = {},
                         bool use_regex      = false) noexcept;
     void searchCancel() noexcept;
+    QJsonObject tabToJson(int index) const noexcept;
     QJsonArray sessionToJson() const noexcept;
     void writeSessionToFile() noexcept;
 
@@ -616,6 +618,7 @@ private:
     void showMultiTabMenu(const QList<int> &indices,
                           const QPoint &globalPos) noexcept;
     QStringList tabFilePaths(const QList<int> &indices) noexcept;
+    QString lazyTabPath(int index) const noexcept;
     // Asks about unsaved changes once for all the tabs, and closes none of
     // them if that is cancelled.
     bool closeTabs(const QList<int> &indices) noexcept;

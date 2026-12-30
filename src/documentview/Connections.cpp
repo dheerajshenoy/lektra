@@ -863,7 +863,6 @@ DocumentView::saveToNewFile() noexcept
         return NewFileSave::Cancelled;
     }
 
-    const QString oldPath = m_model->filePath();
     m_model->setFilePath(QFileInfo(target).canonicalFilePath());
     m_save_redirected = true;
 
@@ -871,11 +870,7 @@ DocumentView::saveToNewFile() noexcept
         m_model->undoStack()->clear();
     m_model->undoStack()->setClean();
 
-    if (m_file_watcher)
-    {
-        m_file_watcher->removePath(oldPath);
-        m_file_watcher->addPath(m_model->filePath());
-    }
+    watchFile();
 
     // Read the saved file, which is what the view is now
     noteOwnSave();
@@ -1219,19 +1214,34 @@ DocumentView::EncryptDocument() noexcept
     if (!m_model->supports_encryption())
         return false;
 
-    Model::EncryptInfo encryptInfo;
-    bool ok;
-    QString password = QInputDialog::getText(
-        this, tr("Encrypt Document"), tr("Enter password:"),
-        QLineEdit::Password, QString(), &ok);
-    if (!ok || password.isEmpty())
-        return false;
-    if (password.toUtf8().size() > Model::MAX_PASSWORD_BYTES)
+    // Asked for twice: the file is replaced, so a typo would lock it for good
+    QString password;
+    QString prompt = tr("Enter password:");
+    while (true)
     {
-        QMessageBox::warning(this, tr("Encrypt Document"),
-                             tr("The password is too long."));
-        return false;
+        bool ok  = false;
+        password = QInputDialog::getText(this, tr("Encrypt Document"), prompt,
+                                         QLineEdit::Password, QString(), &ok);
+        if (!ok || password.isEmpty())
+            return false;
+        if (password.toUtf8().size() > Model::MAX_PASSWORD_BYTES)
+        {
+            QMessageBox::warning(this, tr("Encrypt Document"),
+                                 tr("The password is too long."));
+            return false;
+        }
+
+        const QString repeated = QInputDialog::getText(
+            this, tr("Encrypt Document"), tr("Enter the password again:"),
+            QLineEdit::Password, QString(), &ok);
+        if (!ok)
+            return false;
+        if (repeated == password)
+            break;
+        prompt = tr("The passwords did not match. Enter password:");
     }
+
+    Model::EncryptInfo encryptInfo;
     encryptInfo.user_password = password;
     stopPendingRenders();
     return finishEncryptionChange(m_model->encrypt(encryptInfo));
@@ -1270,11 +1280,12 @@ DocumentView::DecryptDocument() noexcept
     {
         bool ok;
         QString password;
+        QString prompt = tr("Enter password:");
 
         while (true)
         {
             password = QInputDialog::getText(
-                this, tr("Decrypt Document"), tr("Enter password:"),
+                this, tr("Decrypt Document"), prompt,
                 QLineEdit::Password, QString(), &ok);
             if (!ok)
                 return false;
@@ -1284,6 +1295,7 @@ DocumentView::DecryptDocument() noexcept
                 stopPendingRenders();
                 return finishEncryptionChange(m_model->decrypt());
             }
+            prompt = tr("Wrong password. Enter password:");
         }
     }
     return true;
@@ -1292,28 +1304,64 @@ DocumentView::DecryptDocument() noexcept
 void
 DocumentView::setAutoReload(bool state) noexcept
 {
-    m_auto_reload          = state;
-    const QString filepath = m_model->filePath();
+    m_auto_reload = state;
     if (m_auto_reload)
     {
         if (!m_file_watcher)
             m_file_watcher = new QFileSystemWatcher(this);
 
-        if (!m_file_watcher->files().contains(filepath))
-            m_file_watcher->addPath(filepath);
+        watchFile();
 
         connect(m_file_watcher, &QFileSystemWatcher::fileChanged, this,
                 &DocumentView::onFileReloadRequested, Qt::UniqueConnection);
+        connect(m_file_watcher, &QFileSystemWatcher::directoryChanged, this,
+                &DocumentView::onFolderChanged, Qt::UniqueConnection);
     }
     else
     {
         if (m_file_watcher)
         {
-            m_file_watcher->removePath(filepath);
+            m_file_watcher->disconnect(this);
             m_file_watcher->deleteLater();
             m_file_watcher = nullptr;
         }
     }
+}
+
+// Watches the open file, and its folder: a file that is deleted is no longer
+// watched itself, and only the folder tells when it is there again.
+void
+DocumentView::watchFile() noexcept
+{
+    if (!m_file_watcher)
+        return;
+
+    const QStringList watched
+        = m_file_watcher->files() + m_file_watcher->directories();
+    if (!watched.isEmpty())
+        m_file_watcher->removePaths(watched);
+
+    m_file_gone        = false;
+    const QString path = m_model->filePath();
+    if (path.isEmpty())
+        return;
+    if (QFileInfo::exists(path))
+        m_file_watcher->addPath(path);
+    m_file_watcher->addPath(QFileInfo(path).absolutePath());
+}
+
+// Something in the folder of the file changed. That only matters if the file
+// was gone and is back; other changes of it are reported for the file itself.
+void
+DocumentView::onFolderChanged() noexcept
+{
+    const QString path = m_model->filePath();
+    if (path.isEmpty() || m_reload_pending || !m_file_watcher)
+        return;
+
+    if ((m_file_gone || !m_file_watcher->files().contains(path))
+        && QFileInfo::exists(path))
+        onFileReloadRequested(path);
 }
 
 // Slot to handle file change notifications for auto-reload
@@ -1363,34 +1411,56 @@ DocumentView::isOwnSave(const QFileInfo &file) const noexcept
            && file.lastModified() == m_own_save_time;
 }
 
-// Try to reload the document, if the file is not yet readable, wait and try
-// again a few times before giving up.
+// Try to reload the document. While the file is being written, wait and try
+// again. If it stays missing or empty, stop: the file watcher starts this again
+// once there is something to read.
 // We compare the file size across two consecutive attempts to detect when the
 // write has stabilised — a single non-zero size reading is not enough because
 // tools like latexmk first truncate the file to 0 bytes and then write to it.
 void
 DocumentView::tryReloadLater(int attempt) noexcept
 {
-    if (attempt > 15) // ~15 * 100ms = 1.5s
+    const QString filepath = m_model->filePath();
+    const QFileInfo fi(filepath);
+
+    // If the file was replaced, the old one is still what is watched. Done
+    // before looking at the size, so that no change goes unnoticed in between.
+    m_file_gone = !fi.exists();
+    if (m_file_watcher && !m_file_gone)
     {
-        m_reload_pending = false;
-        const QString missingPath = m_model->filePath();
-        if (!QFileInfo::exists(missingPath))
-        {
-            QMessageBox::warning(
-                this, tr("Auto-reload failed"),
-                tr("The file was moved, renamed or deleted:\n%1")
-                    .arg(missingPath));
-            return;
-        }
-        QMessageBox::warning(this, tr("Auto-reload failed"),
-                             tr("Could not reload the document."));
-        return;
+        m_file_watcher->removePath(filepath);
+        m_file_watcher->addPath(filepath);
     }
 
-    const QString filepath = m_model->filePath();
-    QFileInfo fi(filepath);
-    const qint64 currentSize = fi.exists() ? fi.size() : 0;
+    const qint64 currentSize = fi.exists() ? QFileInfo(filepath).size() : 0;
+
+    if (attempt > 15 && currentSize <= 0) // ~15 * 100ms = 1.5s
+    {
+        m_reload_pending = false;
+
+        if (!m_reload_automatic) // asked for, so say that it failed
+        {
+            QMessageBox::warning(
+                this, tr("Reload failed"),
+                fi.exists()
+                    ? tr("Could not reload the document.")
+                    : tr("The file was moved, renamed or deleted:\n%1")
+                          .arg(filepath));
+            return;
+        }
+
+        // It may be in a tab that is not even shown, and a program that is
+        // still building the file is nothing to interrupt the user for.
+        if (auto *lektra = qobject_cast<Lektra *>(window()))
+            lektra->showMessage(
+                (fi.exists() ? tr("%1 is empty. It is reloaded once it is "
+                                  "written.")
+                             : tr("%1 is gone. It is reloaded once it is "
+                                  "back."))
+                    .arg(fi.fileName()),
+                4.0f, MessageLog::Level::Warning);
+        return;
+    }
 
     // File must be non-empty and its size must be stable across two ticks
     const bool stable
@@ -1406,12 +1476,6 @@ DocumentView::tryReloadLater(int attempt) noexcept
         });
         return;
     }
-
-    // IMPORTANT: file may have been removed and replaced → watcher loses it.
-    // Re-add unconditionally here so future saves are caught even if the
-    // reload below fails.
-    if (m_file_watcher && !m_file_watcher->files().contains(filepath))
-        m_file_watcher->addPath(filepath);
 
     m_reload_pending = false;
 

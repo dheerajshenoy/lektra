@@ -3250,7 +3250,7 @@
         "num_recent_files": {
           "type": "integer",
           "default": 10,
-          "description": "Max number of recent files to keep track (since 0.3.0)"
+          "description": "Max number of recent files to list (negative for no limit). The page a file was left on is remembered for more files than that; 0 forgets both (since 0.3.0)"
         },
         "cache_pages": {
           "type": "integer",
@@ -4438,7 +4438,7 @@
               "num_recent_files": {
                 "type": "integer",
                 "default": 10,
-                "description": "Max number of recent files to keep track (since 0.3.0)"
+                "description": "Max number of recent files to list (negative for no limit). The page a file was left on is remembered for more files than that; 0 forgets both (since 0.3.0)"
               },
               "cache_pages": {
                 "type": "integer",

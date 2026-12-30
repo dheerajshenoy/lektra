@@ -1966,7 +1966,11 @@ struct Config
         // @added 0.3.0
         bool recent_files = true;
 
-        // @desc Max number of recent files to keep track
+        // @desc {
+        // Max number of recent files to list (negative for no limit). The page
+        // a file was left on is remembered for more files than that; 0 forgets
+        // both
+        // }
         // @type int
         // @default 10
         // @added 0.3.0

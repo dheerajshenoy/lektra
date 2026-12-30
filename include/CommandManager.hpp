@@ -1,8 +1,11 @@
 #pragma once
 
+#include "SharedFileLock.hpp"
+
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
 #include <QStringList>
 #include <functional>
 
@@ -127,6 +130,7 @@ public:
     void recordUsage(const QString &name) noexcept
     {
         ++m_usage_counts[name];
+        ++m_usage_added[name];
     }
 
     int usageCount(const QString &name) const noexcept
@@ -141,31 +145,43 @@ public:
     // at 0.
     void loadUsageCounts(const QString &path) noexcept
     {
-        QFile file(path);
-        if (!file.open(QIODevice::ReadOnly))
-            return;
-        const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-        if (!doc.isObject())
-            return;
-        const QJsonObject obj = doc.object();
+        const QJsonObject obj = readUsageCounts(path);
         for (auto it = obj.constBegin(); it != obj.constEnd(); ++it)
             m_usage_counts[it.key()] = it.value().toInt();
     }
 
-    void saveUsageCounts(const QString &path) const noexcept
+    // Adds what was counted here to the file, which other windows also use.
+    void saveUsageCounts(const QString &path) noexcept
     {
-        QJsonObject obj;
-        for (const auto &[name, count] : m_usage_counts)
-            obj[name] = count;
-        QFile file(path);
-        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        if (m_usage_added.empty())
+            return;
+
+        const SharedFileLock lock(path);
+        QJsonObject obj = readUsageCounts(path);
+        for (const auto &[name, count] : m_usage_added)
+            obj[name] = obj.value(name).toInt() + count;
+
+        QSaveFile file(path); // written to a temp file, then renamed
+        if (!file.open(QIODevice::WriteOnly))
             return;
         file.write(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+        if (file.commit())
+            m_usage_added.clear();
     }
 
 private:
+    static QJsonObject readUsageCounts(const QString &path) noexcept
+    {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+            return {};
+        return QJsonDocument::fromJson(file.readAll()).object();
+    }
+
     Commands m_commands;
     QString m_last_name;
     QStringList m_last_args;
     std::unordered_map<QString, int> m_usage_counts;
+    // The part of them that is not in the file yet
+    std::unordered_map<QString, int> m_usage_added;
 };

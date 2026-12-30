@@ -287,7 +287,16 @@ Lektra::handleTabDataRequested(int index, TabBar::TabData *outData) noexcept
     // Get the DocumentContainer, not the widget directly
     DocumentContainer *container = m_tab_widget->container(index);
     if (!container)
+    {
+        // Not loaded yet: what it would be opened with
+        outData->filePath = lazyTabPath(index);
+        outData->fitMode  = static_cast<int>(m_config.layout.initial_fit);
+        if (!outData->filePath.isEmpty()
+            && m_config.behavior.remember_last_visited)
+            outData->currentPage = std::max(
+                1, m_recent_files_store.pageNumber(outData->filePath));
         return;
+    }
 
     DocumentView *doc = container->view();
     if (!doc)
@@ -325,10 +334,21 @@ Lektra::handleTabFilesRequested(int index, QStringList *outFiles) noexcept
         return;
     }
 
-    // A tab that is not loaded yet (tabs.lazy_load)
+    add(lazyTabPath(index));
+}
+
+// The file of a tab that is not loaded yet (tabs.lazy_load), or an empty string
+// if it is another kind of tab.
+QString
+Lektra::lazyTabPath(int index) const noexcept
+{
     const QWidget *widget = m_tab_widget->widget(index);
-    if (widget && widget->property("tabRole").toString() == "lazy")
-        add(widget->property("filePath").toString());
+    if (!widget || widget->property("tabRole").toString() != "lazy")
+        return {};
+    const QString file = widget->property("filePath").toString();
+    return file.isEmpty()
+               ? QString()
+               : QDir::cleanPath(QFileInfo(file).absoluteFilePath());
 }
 
 void
@@ -498,10 +518,10 @@ Lektra::tabFilePaths(const QList<int> &indices) noexcept
     QStringList paths;
     for (int index : indices)
     {
-        TabBar::TabData data;
-        handleTabDataRequested(index, &data);
-        if (!data.filePath.isEmpty())
-            paths << data.filePath;
+        // All splits of the tab, or the file of one that is not loaded yet
+        QStringList files;
+        handleTabFilesRequested(index, &files);
+        paths += files;
     }
     return paths;
 }
@@ -1373,6 +1393,14 @@ Lektra::restoreSplitNode(DocumentContainer *container, DocumentView *targetView,
         };
 
         if (path.isEmpty())
+        {
+            if (callback)
+                callback(this);
+            return;
+        }
+
+        // Saved before the file was loaded: nothing to apply
+        if (!node.contains("zoom") && !targetView->filePath().isEmpty())
         {
             if (callback)
                 callback(this);

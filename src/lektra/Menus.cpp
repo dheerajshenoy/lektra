@@ -1028,7 +1028,7 @@ Lektra::populateBookmarks() noexcept
     if (!bookmarksFile.exists())
         return;
 
-    // Quitting writes the bookmarks file again, so one that cannot be read, or
+    // Changing a bookmark writes the file again, so one that cannot be read, or
     // only in part, is kept as a .bak file first.
     const auto keepBackup = [this]
     {
@@ -1055,8 +1055,6 @@ Lektra::populateBookmarks() noexcept
     if (data.trimmed().isEmpty())
         return; // nothing to keep
 
-    std::vector<Bookmark> bookmarks;
-
     QJsonParseError parseError;
     QJsonDocument jsonDoc = QJsonDocument::fromJson(data, &parseError);
     if (parseError.error != QJsonParseError::NoError)
@@ -1075,35 +1073,7 @@ Lektra::populateBookmarks() noexcept
     }
 
     int skipped          = 0;
-    QJsonArray jsonArray = jsonDoc.array();
-    for (const auto &value : jsonArray)
-    {
-        if (!value.isObject())
-        {
-            ++skipped;
-            continue;
-        }
-
-        QJsonObject obj = value.toObject();
-
-        QString id       = obj["id"].toString();
-        QString label    = obj["label"].toString();
-        QString filePath = obj["file_path"].toString();
-        PageLocation loc;
-        try
-        {
-            loc = PageLocation::fromJson(obj["location"].toArray());
-        }
-        catch (const std::exception &)
-        {
-            ++skipped;
-            continue;
-        }
-        QDateTime created
-            = QDateTime::fromString(obj["added_on"].toString(), Qt::ISODate);
-
-        bookmarks.emplace_back(filePath, loc, created, id);
-    }
+    const auto bookmarks = BookmarkManager::fromJson(jsonDoc.array(), &skipped);
 
     if (skipped > 0)
     {
@@ -1131,7 +1101,7 @@ Lektra::populateRecentFiles() noexcept
     static QMimeDatabase mimeDb;
 
     m_recentFilesMenu->clear();
-    for (const RecentFileEntry &entry : m_recent_files_store.entries())
+    for (const RecentFileEntry &entry : m_recent_files_store.recentEntries())
     {
         if (entry.file_path.isEmpty())
             continue;

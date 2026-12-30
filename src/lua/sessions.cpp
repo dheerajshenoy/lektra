@@ -82,7 +82,7 @@ Lektra::initLuaSessions() noexcept
     {
         auto *lektra
             = static_cast<Lektra *>(lua_touserdata(L, lua_upvalueindex(1)));
-        const auto &entries = lektra->m_recent_files_store.entries();
+        const auto entries = lektra->m_recent_files_store.recentEntries();
         lua_createtable(L, static_cast<int>(entries.size()), 0);
         int i = 1;
         for (const RecentFileEntry &entry : entries)

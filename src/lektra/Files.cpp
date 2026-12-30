@@ -926,16 +926,14 @@ Lektra::CloseFile(const QString &filename) noexcept
 void
 Lektra::Show_recent_files_picker() noexcept
 {
-    const auto &entries = m_recent_files_store.entries();
+    const QStringList recentFiles = m_recent_files_store.recentFiles();
 
-    if (entries.empty())
+    if (recentFiles.isEmpty())
     {
         QMessageBox::information(this, tr("Recent Files"),
                                  tr("No recent files found."));
         return;
     }
-
-    const QStringList recentFiles = m_recent_files_store.files();
 
     if (!m_recent_file_picker)
     {

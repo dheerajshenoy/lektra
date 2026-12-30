@@ -27,7 +27,7 @@ StartupWidget::StartupWidget(RecentFilesStore *store, QWidget *parent)
     m_model = new RecentFilesModel(this);
     m_model->setDisplayHomePath(true);
     if (m_store)
-        m_model->setEntries(m_store->entries());
+        m_model->setEntries(m_store->recentEntries());
     else
         m_model->setEntries({});
     m_table_view->setEditTriggers(QAbstractItemView::NoEditTriggers);

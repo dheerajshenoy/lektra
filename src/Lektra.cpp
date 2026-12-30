@@ -163,6 +163,7 @@ Lektra::initDB() noexcept
 {
     QString recentf = m_app_data_dir.filePath("last_pages.json");
     m_recent_files_store.setFilePath(recentf);
+    m_recent_files_store.setRecentLimit(m_config.behavior.num_recent_files);
     if (!m_recent_files_store.load())
         qWarning() << "Failed to load recent files store";
 
@@ -392,7 +393,8 @@ Lektra::closeEvent(QCloseEvent *e)
         }
     }
 
-    if (!m_bookmark_manager.saveBookmarks(m_bookmarks_file_path))
+    // Only what could not be saved right away
+    if (!saveBookmarkChanges())
         QMessageBox::warning(
             this, tr("Bookmarks"),
             tr("Could not save bookmarks to %1").arg(m_bookmarks_file_path));
@@ -641,8 +643,6 @@ Lektra::SetDPR() noexcept
                            1.0, 0.0, 10.0, 2, &ok);
         if (ok)
             m_doc->setDPR(dpr);
-        else
-            QMessageBox::critical(this, tr("Set DPR"), tr("Invalid DPR value"));
     }
 }
 

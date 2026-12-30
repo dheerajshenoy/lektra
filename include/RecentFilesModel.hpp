@@ -33,6 +33,11 @@ public:
     void setEntries(std::vector<RecentFileEntry> entries,
                     bool markClean = true);
     const std::vector<RecentFileEntry> &entries() const noexcept;
+    // As they were set, or last marked clean
+    const std::vector<RecentFileEntry> &originalEntries() const noexcept
+    {
+        return m_original_entries;
+    }
     RecentFileEntry entryAt(int row) const;
     bool isDirty() const noexcept;
     void revertAll();

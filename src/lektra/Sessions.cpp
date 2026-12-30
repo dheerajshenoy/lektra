@@ -134,12 +134,9 @@ Lektra::saveTabsAsSession(const QList<int> &indices,
     QJsonArray sessionArray;
     for (int index : indices)
     {
-        DocumentContainer *container = m_tab_widget->container(index);
-        if (!container)
-            continue;
-        QJsonObject tabEntry;
-        tabEntry["splits"] = container->serializeSplits();
-        sessionArray.append(tabEntry);
+        const QJsonObject tabEntry = tabToJson(index);
+        if (!tabEntry.isEmpty())
+            sessionArray.append(tabEntry);
     }
 
     if (!writeSessionJson(fileName, sessionArray))
@@ -180,11 +177,13 @@ Lektra::LoadSession(QString sessionName) noexcept
 
     if (sessionName.isEmpty())
     {
-        bool ok;
+        bool ok     = false;
         sessionName = QInputDialog::getItem(
             this, tr("Load Session"),
             tr("Session to load (existing sessions are listed): "),
             existingSessions, 0, true, &ok);
+        if (!ok || sessionName.isEmpty())
+            return;
     }
 
     QFile file(m_session_dir.filePath(sessionName + ".json"));
@@ -314,6 +313,22 @@ Lektra::SaveSession() noexcept
     writeSessionToFile();
 }
 
+// The entry of a tab in a session file, or an empty object if the tab has no
+// documents (e.g. the message log).
+QJsonObject
+Lektra::tabToJson(int index) const noexcept
+{
+    if (const DocumentContainer *container = m_tab_widget->container(index))
+        return {{"splits", container->serializeSplits()}};
+
+    // Not loaded yet, so there is only the file: restoreSplitNode() leaves the
+    // rest as it is for any file that is opened.
+    const QString path = lazyTabPath(index);
+    if (path.isEmpty() || StdinFile::isStdinFile(path))
+        return {};
+    return {{"splits", QJsonObject{{"type", "view"}, {"file_path", path}}}};
+}
+
 QJsonArray
 Lektra::sessionToJson() const noexcept
 {
@@ -321,13 +336,9 @@ Lektra::sessionToJson() const noexcept
 
     for (int i = 0; i < m_tab_widget->count(); ++i)
     {
-        DocumentContainer *container = m_tab_widget->container(i);
-        if (!container)
-            continue;
-
-        QJsonObject tabEntry;
-        tabEntry["splits"] = container->serializeSplits();
-        sessionArray.append(tabEntry);
+        const QJsonObject tabEntry = tabToJson(i);
+        if (!tabEntry.isEmpty())
+            sessionArray.append(tabEntry);
     }
 
     return sessionArray;
@@ -391,7 +402,8 @@ Lektra::SaveAsSession(const QString &sessionPath) noexcept
     }
 }
 
-// Trims the recent files store to `num_recent_files` number of files
+// Trims the recent files store. More files than the `num_recent_files` that
+// are listed are kept, as it also has the page each file was left on.
 void
 Lektra::trimRecentFilesDatabase() noexcept
 {
@@ -400,7 +412,11 @@ Lektra::trimRecentFilesDatabase() noexcept
     if (m_config.behavior.num_recent_files < 0)
         return;
 
-    m_recent_files_store.trim(m_config.behavior.num_recent_files);
+    // 0 means that no files are to be remembered
+    constexpr int kRememberedPages = 1000;
+    const int recent               = m_config.behavior.num_recent_files;
+    m_recent_files_store.trim(
+        recent == 0 ? 0 : std::max(recent, kRememberedPages));
     if (!m_recent_files_store.save())
         qWarning() << tr("Failed to trim recent files store");
 }
@@ -525,10 +541,24 @@ void
 Lektra::addBookmark(const Bookmark &bookmark) noexcept
 {
     m_bookmark_manager.addBookmark(bookmark);
+    saveBookmarkChanges();
 #ifdef WITH_LUA
     Bookmark added = bookmark;
     dispatchLuaEvent(DispatchType::OnBookmarkAdded, &added);
 #endif
+}
+
+// Bookmarks are written as soon as they change, so that a crash loses none.
+bool
+Lektra::saveBookmarkChanges() noexcept
+{
+    if (!m_bookmark_manager.hasUnsavedChanges()
+        || m_bookmark_manager.saveChanges(m_bookmarks_file_path))
+        return true;
+
+    showMessage(tr("Could not save bookmarks to %1").arg(m_bookmarks_file_path),
+                5.0f, MessageLog::Level::Error);
+    return false;
 }
 
 void
@@ -607,7 +637,7 @@ Lektra::BookmarkImport(const QString &file_path) noexcept
     }
 
     // Merge, don't replace: import is idempotent on repeated runs.
-    auto existing = m_bookmark_manager.bookmarks();
+    const auto existing = m_bookmark_manager.bookmarks();
     QSet<Bookmark::BookmarkId> existing_ids;
     for (const auto &b : existing)
         existing_ids.insert(b.id());
@@ -642,15 +672,14 @@ Lektra::BookmarkImport(const QString &file_path) noexcept
         const QDateTime created
             = QDateTime::fromString(o["added_on"].toString(), Qt::ISODate);
 
-        existing.emplace_back(imported_file, loc, created, id);
+        m_bookmark_manager.addBookmark({imported_file, loc, created, id});
         if (!id.isEmpty())
             existing_ids.insert(id);
         ++added;
     }
 
-    m_bookmark_manager.setBookmarks(existing);
     // Write back to the live bookmarks file so the merge persists.
-    if (!m_bookmark_manager.saveBookmarks(m_bookmarks_file_path))
+    if (!m_bookmark_manager.saveChanges(m_bookmarks_file_path))
     {
         QMessageBox::warning(
             this, tr("Import Bookmarks"),

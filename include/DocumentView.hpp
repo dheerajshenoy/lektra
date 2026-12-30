@@ -935,6 +935,8 @@ private:
     QRectF narrowSceneRect() const noexcept;
     void onFileReloadRequested(const QString &path) noexcept;
     void tryReloadLater(int attempt) noexcept;
+    void watchFile() noexcept;
+    void onFolderChanged() noexcept;
     void noteOwnSave() noexcept;
     bool isOwnSave(const QFileInfo &file) const noexcept;
 
@@ -1280,6 +1282,9 @@ private:
     bool m_scroll_to_hit_pending              = false;
     QFileSystemWatcher *m_file_watcher        = nullptr;
     bool m_reload_pending                     = false;
+    // The file was gone when it was to be reloaded. The watcher cannot tell: it
+    // still lists a deleted file for as long as the document has it open.
+    bool m_file_gone                          = false;
     // Saved into a new file (behavior.save_mode); saves go there from now on
     bool m_save_redirected = false;
     qint64 m_last_reload_observed_size        = -1;

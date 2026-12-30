@@ -32,6 +32,13 @@
 
 ### Bug Fixes
 
+- Tabs that were not loaded yet (`tabs.lazy_load`) are no longer lost when a session is saved, or when tabs are moved to a new window or merged into a split; the splits of those tabs are kept too
+- Cancelling "Load Session", "Goto Mark" or "Delete Mark" no longer loads the first session, or goes to or deletes the first mark, and cancelling "Set Mark" or "Set DPR" no longer shows an error
+- Bookmarks are saved as soon as they change, so a crash no longer loses them
+- Several open windows no longer overwrite each other's recent files, bookmarks and command usage
+- The page you were on is now remembered for the last 1000 files, not only for the `behavior.num_recent_files` that are listed (0 still forgets both)
+- Encrypting a document asks for the password twice, and decrypting says when the password is wrong
+- `behavior.auto_reload` no longer gives up, with a message box, when a file takes longer to write or is gone for a while (e.g. a LaTeX build): it is reloaded once it is there again
 - Fix printing an image file always failing, and reloading one still showing the old picture
 - Fix the memory of a page drawing not being freed when the drawing was cancelled, and smaller leaks after a part of a document could not be read
 - Fix misleading `UNHANDLED EXCEPTION!` messages in the log

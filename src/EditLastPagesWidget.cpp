@@ -71,7 +71,8 @@ EditLastPagesWidget::initConnections() noexcept
         {
             if (m_store)
             {
-                m_store->setEntries(m_model->entries());
+                m_store->applyEdits(m_model->originalEntries(),
+                                    m_model->entries());
                 if (!m_store->save())
                 {
                     QMessageBox::warning(this, tr("Apply Changes"),

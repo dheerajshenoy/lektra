@@ -1658,7 +1658,10 @@ Lektra::ensureBookmarkPicker() noexcept
             [this](const QString &file_path) { OpenFileDWIM(file_path); });
     connect(m_bookmark_picker, &BookmarkPicker::bookmarkRemoveRequested, this,
             [this](const QString &id)
-    { m_bookmark_manager.removeBookmark(id); });
+    {
+        m_bookmark_manager.removeBookmark(id);
+        saveBookmarkChanges();
+    });
 }
 
 // If a jump marker was shown for the current document view, re-show it
@@ -1875,10 +1878,13 @@ Lektra::SetMark(const QStringList &args) noexcept
 
     if (args.isEmpty())
     {
-
-        key = QInputDialog::getText(
+        bool ok = false;
+        key     = QInputDialog::getText(
             this, tr("Set Mark"),
-            tr("Enter mark key (a-z for local, A-Z for global):"));
+            tr("Enter mark key (a-z for local, A-Z for global):"),
+            QLineEdit::Normal, QString(), &ok);
+        if (!ok)
+            return;
 
         if (key.isEmpty())
         {
@@ -1919,8 +1925,12 @@ Lektra::DeleteMark(const QStringList &args) noexcept
     if (args.isEmpty())
     {
         const QStringList existingMarks = m_marks_manager->allKeys(m_doc->id());
-        key = QInputDialog::getItem(this, tr("Delete Mark"),
-                                    tr("Mark to delete:"), existingMarks, 0);
+        bool ok = false;
+        key     = QInputDialog::getItem(this, tr("Delete Mark"),
+                                        tr("Mark to delete:"), existingMarks, 0,
+                                        true, &ok);
+        if (!ok)
+            return;
 
         if (key.isEmpty())
         {
@@ -1951,8 +1961,12 @@ Lektra::GotoMark(const QStringList &args) noexcept
     if (args.isEmpty())
     {
         const QStringList existingMarks = m_marks_manager->allKeys(m_doc->id());
-        key = QInputDialog::getItem(this, tr("Goto Mark"), tr("Mark to go to:"),
-                                    existingMarks, 0);
+        bool ok = false;
+        key     = QInputDialog::getItem(this, tr("Goto Mark"),
+                                        tr("Mark to go to:"), existingMarks, 0,
+                                        true, &ok);
+        if (!ok)
+            return;
 
         if (key.isEmpty())
         {
