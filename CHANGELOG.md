@@ -10,6 +10,8 @@
 
 ### New Features
 
+- Smooth scrolling with the mouse wheel, the scroll keys and the half page commands: `behavior.smooth_scroll` (off by default)
+- Touchscreens: drag a finger to scroll, and flick to keep the page moving. Set `behavior.kinetic_scroll = false` to select text with a finger as before
 - Lua: `view:open()` now takes the options `fit` and `zoom`, e.g. `view:open(file, { fit = "width" })`; they were ignored before
 - `lektra -` opens a document piped to stdin, e.g. `curl -s URL | lektra -`
 - Exporting pages no longer freezes the window; a longer export shows its progress and can be cancelled. The `export_pages` command now returns before the files are written

@@ -73,7 +73,6 @@
 
 - [ ] Keep the search history between runs, without duplicates, and start from the newest entry each time
 - [ ] Turn the page when scrolling past its edge in single page layout
-- [ ] Smooth scrolling (optional), and kinetic scrolling on touchscreens
 - [ ] Copy selected text to the primary selection on X11 and Wayland (middle-click paste)
 - [ ] Accept percentages in the zoom dialog, over the full 1% to 10000% range (now factors 0.1 to 10)
 - [ ] Keep the screen on in presentation mode

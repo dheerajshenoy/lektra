@@ -999,9 +999,7 @@ DocumentView::ScrollLeft() noexcept
     }
     else
     {
-        m_hscroll->setUpdatesEnabled(false);
-        m_hscroll->setValue(m_hscroll->value() - HSCROLL_STEP);
-        m_hscroll->setUpdatesEnabled(true);
+        m_hscroll->scrollBy(-HSCROLL_STEP);
     }
 }
 
@@ -1018,9 +1016,7 @@ DocumentView::ScrollRight() noexcept
     }
     else
     {
-        m_hscroll->setUpdatesEnabled(false);
-        m_hscroll->setValue(m_hscroll->value() + HSCROLL_STEP);
-        m_hscroll->setUpdatesEnabled(true);
+        m_hscroll->scrollBy(HSCROLL_STEP);
     }
 }
 
@@ -1037,9 +1033,7 @@ DocumentView::ScrollUp() noexcept
     }
     else
     {
-        m_vscroll->setUpdatesEnabled(false);
-        m_vscroll->setValue(m_vscroll->value() - VSCROLL_STEP);
-        m_vscroll->setUpdatesEnabled(true);
+        m_vscroll->scrollBy(-VSCROLL_STEP);
     }
 }
 
@@ -1050,9 +1044,7 @@ DocumentView::ScrollDown_HalfPage() noexcept
     if (!pageItem)
         return;
 
-    m_vscroll->setUpdatesEnabled(false);
-    m_vscroll->setValue(m_vscroll->value() + pageItem->visiblePixels().height() / 2);
-    m_vscroll->setUpdatesEnabled(true);
+    m_vscroll->scrollBy(pageItem->visiblePixels().height() / 2);
 }
 
 void
@@ -1062,9 +1054,7 @@ DocumentView::ScrollUp_HalfPage() noexcept
     if (!pageItem)
         return;
 
-    m_vscroll->setUpdatesEnabled(false);
-    m_vscroll->setValue(m_vscroll->value() - pageItem->visiblePixels().height() / 2);
-    m_vscroll->setUpdatesEnabled(true);
+    m_vscroll->scrollBy(-pageItem->visiblePixels().height() / 2);
 }
 
 void
@@ -1080,9 +1070,7 @@ DocumentView::ScrollDown() noexcept
     }
     else
     {
-        m_vscroll->setUpdatesEnabled(false);
-        m_vscroll->setValue(m_vscroll->value() + VSCROLL_STEP);
-        m_vscroll->setUpdatesEnabled(true);
+        m_vscroll->scrollBy(VSCROLL_STEP);
     }
 }
 

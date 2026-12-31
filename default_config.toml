@@ -443,6 +443,8 @@ recent_files          = true
 num_recent_files      = 10
 page_history          = 5         # location history depth per view (parser key: page_history)
 auto_scroll           = true      # scroll to keep out-of-view selection visible
+smooth_scroll         = false     # glide with the mouse wheel and the scroll keys
+kinetic_scroll        = true      # touchscreen: drag and flick the page with a finger
 close_on_last_tab     = false     # quit LEKTRA when the last tab is closed (confirm_on_quit still applies)
 
 [behavior.high_contrast]

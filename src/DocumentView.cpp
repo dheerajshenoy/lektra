@@ -245,6 +245,8 @@ DocumentView::initGui() noexcept
 
     m_vscroll->setSize(m_config.scrollbars.size);
     m_hscroll->setSize(m_config.scrollbars.size);
+    m_vscroll->setSmooth(m_config.behavior.smooth_scroll);
+    m_hscroll->setSmooth(m_config.behavior.smooth_scroll);
     m_gview->setScrollbarSize(m_config.scrollbars.size);
     m_gview->setScrollbarIdleTimeout(m_config.scrollbars.hide_timeout * 1000);
 

@@ -603,6 +603,8 @@ build()
     r.integer("mupdf_store_size", F(behavior.mupdf_store_size));
     r.integer("max_image_size_mb", F(behavior.max_image_size_mb)).range(0, 1048576);
     r.boolean("auto_scroll", F(behavior.auto_scroll));
+    r.boolean("smooth_scroll", F(behavior.smooth_scroll));
+    r.boolean("kinetic_scroll", F(behavior.kinetic_scroll));
     r.boolean("keep_view", F(behavior.keep_view));
     r.boolean("drag_image_out", F(behavior.drag_image_out));
     r.choice("save_mode", F(behavior.save_mode), kSaveMode);

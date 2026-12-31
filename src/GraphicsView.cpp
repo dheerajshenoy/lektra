@@ -79,10 +79,6 @@ GraphicsView::GraphicsView(const Config &config, QWidget *parent)
     grabGesture(Qt::PinchGesture);
     grabGesture(Qt::SwipeGesture);
 
-    // Optional: kinetic scrolling for touch (won’t harm trackpad, but mostly
-    // for touchscreen) QScroller::grabGesture(viewport(),
-    // QScroller::TouchGesture);
-
     if (!m_rubberBand)
         m_rubberBand = new QRubberBand(QRubberBand::Rectangle, this);
     m_rubberBand->hide();
@@ -95,6 +91,7 @@ GraphicsView::GraphicsView(const Config &config, QWidget *parent)
     }
 
     applyBackend();
+    updateTouchScrolling();
 }
 
 void
@@ -257,8 +254,37 @@ GraphicsView::setMode(Mode mode) noexcept
     const bool changed = m_mode != mode;
     m_mode             = mode;
     updateCursorForMode();
+    updateTouchScrolling();
     if (changed)
         emit modeChanged(mode);
+}
+
+void
+GraphicsView::updateTouchScrolling() noexcept
+{
+    QWidget *vp   = viewport();
+    const bool on = m_config.behavior.kinetic_scroll
+                    && (m_mode == Mode::None || m_mode == Mode::TextSelection
+                        || m_mode == Mode::VisualLine);
+    if (on == m_touch_scroll)
+        return;
+    m_touch_scroll = on;
+
+    if (!on)
+    {
+        QScroller::scroller(vp)->stop();
+        QScroller::ungrabGesture(vp);
+        return;
+    }
+
+    QScroller::grabGesture(vp, QScroller::TouchGesture);
+    QScroller *scroller      = QScroller::scroller(vp);
+    QScrollerProperties prop = scroller->scrollerProperties();
+    for (const auto metric : {QScrollerProperties::VerticalOvershootPolicy,
+                              QScrollerProperties::HorizontalOvershootPolicy})
+        prop.setScrollMetric(metric, QVariant::fromValue(
+                                         QScrollerProperties::OvershootAlwaysOff));
+    scroller->setScrollerProperties(prop);
 }
 
 void
@@ -854,10 +880,117 @@ GraphicsView::viewportEvent(QEvent *event)
         }
     }
 
+    if (event->type() == QEvent::ScrollPrepare)
+    {
+        // A finger on a scroll bar drags that
+        const auto *prepare = static_cast<QScrollPrepareEvent *>(event);
+        if (scrollbarAt(prepare->startPos().toPoint()))
+        {
+            event->ignore();
+            return true;
+        }
+        m_touch_scroll_pos
+            = {horizontalScrollBar()->value(), verticalScrollBar()->value()};
+    }
+
+    if (event->type() == QEvent::Scroll)
+    {
+        m_tap_possible = false;
+        m_touch_scroll_clock.start();
+
+        // Something else moved the view (a page jump, a key, a zoom): leave it
+        // there instead of pulling it back.
+        const auto pos = [this] {
+            return QPoint(horizontalScrollBar()->value(),
+                          verticalScrollBar()->value());
+        };
+        if (pos() != m_touch_scroll_pos)
+        {
+            QScroller::scroller(viewport())->stop();
+            return true;
+        }
+        const bool handled = QGraphicsView::viewportEvent(event);
+        m_touch_scroll_pos = pos();
+        return handled;
+    }
+
+    if ((event->type() == QEvent::TouchBegin
+         || event->type() == QEvent::TouchUpdate
+         || event->type() == QEvent::TouchEnd
+         || event->type() == QEvent::TouchCancel)
+        && handleTouchScroll(static_cast<QTouchEvent *>(event)))
+        return true;
+
     if (event->type() == QEvent::NativeGesture)
         return handleTouchpadGesture(static_cast<QNativeGestureEvent *>(event));
 
     return QGraphicsView::viewportEvent(event);
+}
+
+bool
+GraphicsView::handleTouchScroll(QTouchEvent *event)
+{
+    if (!m_touch_scroll || event->points().isEmpty())
+        return false;
+
+    const QPointF pos = event->points().constFirst().position();
+
+    if (event->type() == QEvent::TouchBegin)
+    {
+        if (scrollbarAt(pos.toPoint()))
+            return false;
+        // A touch that stops a flick is not a tap
+        m_tap_possible = !m_touch_scroll_clock.isValid()
+                         || m_touch_scroll_clock.elapsed() > 100;
+        m_tap_pos      = pos;
+    }
+
+    if (event->points().size() > 1
+        || (pos - m_tap_pos).manhattanLength()
+               > QApplication::startDragDistance())
+        m_tap_possible = false;
+
+    if (event->type() == QEvent::TouchEnd && m_tap_possible)
+        sendTap(event->modifiers());
+    if (event->type() == QEvent::TouchEnd
+        || event->type() == QEvent::TouchCancel)
+        m_tap_possible = false;
+
+    // Accepted, so that Qt does not turn the drag into one of the mouse, which
+    // would select text.
+    event->accept();
+    return true;
+}
+
+void
+GraphicsView::sendTap(Qt::KeyboardModifiers mods)
+{
+    const bool isDouble
+        = m_last_tap_clock.isValid()
+          && m_last_tap_clock.elapsed() < QApplication::doubleClickInterval()
+          && (m_tap_pos - m_last_tap_pos).manhattanLength()
+                 < QApplication::startDragDistance() * 2;
+    if (isDouble)
+        m_last_tap_clock.invalidate();
+    else
+        m_last_tap_clock.start();
+    m_last_tap_pos = m_tap_pos;
+
+    QPointer<QWidget> vp = viewport();
+    const QPointF pos    = m_tap_pos;
+    const QPointF global = vp->mapToGlobal(pos);
+    const auto send      = [&](QEvent::Type type, Qt::MouseButton button,
+                          Qt::MouseButtons buttons)
+    {
+        if (!vp) // a tap can close the document
+            return;
+        QMouseEvent e(type, pos, global, button, buttons, mods);
+        QCoreApplication::sendEvent(vp, &e);
+    };
+    send(QEvent::MouseMove, Qt::NoButton, Qt::NoButton);
+    send(isDouble ? QEvent::MouseButtonDblClick : QEvent::MouseButtonPress,
+         Qt::LeftButton, Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, Qt::LeftButton, Qt::NoButton);
 }
 
 void

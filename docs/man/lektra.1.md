@@ -227,6 +227,18 @@ while you type in the search bar, and the view moves to the first match after
 where you were. `Enter` keeps the match that is shown. `Esc` goes back to where
 you were and to the search before, if there was one.
 
+## SCROLLING
+
+With `behavior.smooth_scroll` enabled (default `false`), the view glides to the
+new position when you scroll with the mouse wheel, the scroll keys or the half
+page commands, instead of jumping there.
+
+On a touchscreen, drag a finger to scroll and flick to keep the page moving
+(`behavior.kinetic_scroll`, default `true`). This works in the modes for reading
+and selecting text; in the others, such as region selection and drawing
+annotations, a finger works like the mouse. Disable the option to select text
+with a finger.
+
 ## LOCATION HISTORY
 
 The `behavior.page_history` option sets how many positions each view keeps for

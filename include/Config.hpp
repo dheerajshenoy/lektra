@@ -1859,6 +1859,24 @@ struct Config
         bool auto_scroll = true;
 
         // @desc {
+        // Glide to the new position when scrolling with the mouse wheel or the
+        // scroll and half page commands, instead of jumping there
+        // }
+        // @type bool
+        // @default false
+        // @added 0.9.0
+        bool smooth_scroll = false;
+
+        // @desc {
+        // On a touchscreen, scroll by dragging a finger, and keep moving after
+        // a flick. When false, dragging a finger selects text like the mouse.
+        // }
+        // @type bool
+        // @default true
+        // @added 0.9.0
+        bool kinetic_scroll = true;
+
+        // @desc {
         // Keep the same part of the page in view when going to the next or
         // previous page, e.g. when zoomed into a region. Off: the view is
         // centered on the new page

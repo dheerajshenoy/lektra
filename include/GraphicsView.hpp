@@ -227,6 +227,10 @@ public:
     void clearRubberBand() noexcept;
     void applyBackend() noexcept;
 
+    // Lets a finger drag and flick the page (`behavior.kinetic_scroll`) in the
+    // modes where dragging has no other use than selecting text.
+    void updateTouchScrolling() noexcept;
+
 signals:
     void modeChanged(Mode mode);
     void textSelectionRequested(QPointF a, QPointF b);
@@ -472,6 +476,17 @@ private:
     QRectF m_visual_line_rect;
     QTimer m_scrollbar_hide_timer;
     QTimer m_autoscroll_timer;
+
+    // Touch scrolling. A tap is sent on as a click.
+    bool handleTouchScroll(QTouchEvent *event);
+    void sendTap(Qt::KeyboardModifiers mods);
+    bool m_touch_scroll = false; // the viewport has the gesture
+    QPoint m_touch_scroll_pos; // where the last touch scroll left the view
+    QElapsedTimer m_touch_scroll_clock;
+    bool m_tap_possible = false;
+    QPointF m_tap_pos;
+    QPointF m_last_tap_pos;
+    QElapsedTimer m_last_tap_clock;
     int m_autoscroll_dx = 0;
     int m_autoscroll_dy = 0;
 

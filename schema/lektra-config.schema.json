@@ -3324,6 +3324,16 @@
           "default": true,
           "description": "Auto scroll when selecting text that is out of view (since 0.7.1)"
         },
+        "smooth_scroll": {
+          "type": "boolean",
+          "default": false,
+          "description": "Glide to the new position when scrolling with the mouse wheel or the scroll and half page commands, instead of jumping there (since 0.9.0)"
+        },
+        "kinetic_scroll": {
+          "type": "boolean",
+          "default": true,
+          "description": "On a touchscreen, scroll by dragging a finger, and keep moving after a flick. When false, dragging a finger selects text like the mouse. (since 0.9.0)"
+        },
         "keep_view": {
           "type": "boolean",
           "default": true,
@@ -4516,6 +4526,16 @@
                 "type": "boolean",
                 "default": true,
                 "description": "Auto scroll when selecting text that is out of view (since 0.7.1)"
+              },
+              "smooth_scroll": {
+                "type": "boolean",
+                "default": false,
+                "description": "Glide to the new position when scrolling with the mouse wheel or the scroll and half page commands, instead of jumping there (since 0.9.0)"
+              },
+              "kinetic_scroll": {
+                "type": "boolean",
+                "default": true,
+                "description": "On a touchscreen, scroll by dragging a finger, and keep moving after a flick. When false, dragging a finger selects text like the mouse. (since 0.9.0)"
               },
               "keep_view": {
                 "type": "boolean",

@@ -1794,6 +1794,9 @@ DocumentView::applyLocalConfigChanges() noexcept
 
     if (sections.contains("behavior"))
     {
+        m_vscroll->setSmooth(m_config.behavior.smooth_scroll);
+        m_hscroll->setSmooth(m_config.behavior.smooth_scroll);
+        m_gview->updateTouchScrolling();
         m_model->setInvertColor(m_config.behavior.invert_mode);
         m_model->setCacheCapacity(m_config.behavior.cache_pages);
         m_model->setTextCacheCapacity(m_config.behavior.text_cache_size);
