@@ -745,7 +745,9 @@ public:
     // True if there is nothing left to save: false if saving failed or the
     // user cancelled choosing a file.
     bool SaveFile() noexcept;
-    void SaveAsFile() noexcept;
+    // Saves into `path` (asked for if empty) and goes on with that file. False
+    // if it was not saved.
+    bool SaveAsFile(const QString &path = {}) noexcept;
     // behavior.save_mode: saves into a new file instead, and follows it.
     // Original: the user chose the open file itself, so save into it.
     enum class NewFileSave
@@ -755,6 +757,8 @@ public:
         Original
     };
     NewFileSave saveToNewFile() noexcept;
+    bool saveAndFollow(const QString &target) noexcept;
+    bool saveInPlace() noexcept;
     void CloseFile() noexcept;
     void ToggleCommentMarkers() noexcept;
     void ToggleThumbnailPanel() noexcept;
@@ -1329,7 +1333,7 @@ private:
     // The file was gone when it was to be reloaded. The watcher cannot tell: it
     // still lists a deleted file for as long as the document has it open.
     bool m_file_gone                          = false;
-    // Saved into a new file (behavior.save_mode); saves go there from now on
+    // Saved into a new file (behavior.save_mode, Save As); saves go there from now on
     bool m_save_redirected = false;
     qint64 m_last_reload_observed_size        = -1;
     // The reload going on was started by a change of the file, not asked for

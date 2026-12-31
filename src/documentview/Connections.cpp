@@ -812,11 +812,20 @@ DocumentView::SaveFile() noexcept
             return result == NewFileSave::Saved;
     }
 
+    return saveInPlace();
+}
+
+// Save into the open file itself
+bool
+DocumentView::saveInPlace() noexcept
+{
+    if (!m_is_modified)
+        return true;
     if (!canSaveNow()) // a reload may have started while a dialog was open
         return false;
 
 #ifndef NDEBUG
-    qDebug() << "DocumentView::SaveFile(): Saving file with unsaved changes.";
+    qDebug() << "DocumentView::saveInPlace(): Saving file with unsaved changes.";
 #endif
 
     stopPendingRenders();
@@ -836,7 +845,7 @@ DocumentView::SaveFile() noexcept
             reloadFile();
 
 #ifndef NDEBUG
-        qDebug() << "DocumentView::SaveFile(): Save successful";
+        qDebug() << "DocumentView::saveInPlace(): Save successful";
 #endif
 #ifdef WITH_LUA
         dispatchLuaEvent(DispatchType::OnFileSaved);
@@ -850,8 +859,7 @@ DocumentView::SaveFile() noexcept
     return false;
 }
 
-// Save into a new file (behavior.save_mode), and follow it: the open document
-// becomes that file, so the original is never written to.
+// Save into a new file (behavior.save_mode), and follow it.
 DocumentView::NewFileSave
 DocumentView::saveToNewFile() noexcept
 {
@@ -873,8 +881,16 @@ DocumentView::saveToNewFile() noexcept
     if (QFileInfo(target).absoluteFilePath() == info.absoluteFilePath())
         return NewFileSave::Original;
 
+    return saveAndFollow(target) ? NewFileSave::Saved : NewFileSave::Cancelled;
+}
+
+// Save into `target` and go on with it: the open document becomes that file,
+// so the original is not written to, now or by later saves.
+bool
+DocumentView::saveAndFollow(const QString &target) noexcept
+{
     if (!canSaveNow())
-        return NewFileSave::Cancelled;
+        return false;
 
     stopPendingRenders();
 
@@ -885,7 +901,9 @@ DocumentView::saveToNewFile() noexcept
     {
         QMessageBox::critical(this, tr("Saving failed"),
                               tr("Could not save to %1.").arg(target));
-        return NewFileSave::Cancelled;
+        invalidateVisiblePagesCache();
+        renderPages();
+        return false;
     }
 
     m_model->setFilePath(QFileInfo(target).canonicalFilePath());
@@ -905,31 +923,64 @@ DocumentView::saveToNewFile() noexcept
 #ifdef WITH_LUA
     dispatchLuaEvent(DispatchType::OnFileSaved);
 #endif
-    return NewFileSave::Saved;
+    return true;
 }
 
-void
-DocumentView::SaveAsFile() noexcept
+bool
+DocumentView::SaveAsFile(const QString &path) noexcept
 {
     if (!m_model->supports_save())
-        return;
+        return false;
 
-    const QString filename
-        = QFileDialog::getSaveFileName(this, tr("Save as"), QString());
+    // The open file, maybe by another name (a symbolic link)
+    const auto isOpenFile = [this](const QFileInfo &file)
+    { return file.exists() && file == QFileInfo(filePath()); };
 
-    if (filename.isEmpty() || !canSaveNow())
-        return;
-
-    if (!m_model->SaveAs(filename))
+    QString target = path;
+    if (target.isEmpty())
     {
-        QMessageBox::critical(
-            this, tr("Saving as failed"),
-            tr("Could not perform save as operation on the file"));
-        return;
+        // A document from stdin is in a temporary file, which is no place to
+        // suggest
+        target = QFileDialog::getSaveFileName(
+            this, tr("Save as"),
+            StdinFile::isStdinFile(filePath()) ? QDir::homePath()
+                                               : filePath());
+        if (target.isEmpty())
+            return false;
     }
-#ifdef WITH_LUA
-    dispatchLuaEvent(DispatchType::OnFileSaved);
-#endif
+    else
+    {
+        if (target == QLatin1String("~") || target.startsWith("~/"))
+            target = QDir::homePath() + target.mid(1);
+        target = QDir::cleanPath(QFileInfo(target).absoluteFilePath());
+
+        const QFileInfo file(target);
+        if (file.isDir())
+        {
+            QMessageBox::critical(this, tr("Saving failed"),
+                                  tr("%1 is a folder.").arg(target));
+            return false;
+        }
+        if (!file.absoluteDir().exists())
+        {
+            QMessageBox::critical(
+                this, tr("Saving failed"),
+                tr("The folder %1 does not exist.").arg(file.absolutePath()));
+            return false;
+        }
+        // The dialog asks this itself
+        if (file.exists() && !isOpenFile(file)
+            && QMessageBox::question(
+                   this, tr("Save as"),
+                   tr("%1 already exists. Do you want to replace it?")
+                       .arg(target),
+                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+                   != QMessageBox::Yes)
+            return false;
+    }
+
+    return isOpenFile(QFileInfo(target)) ? saveInPlace()
+                                         : saveAndFollow(target);
 }
 
 // Permanently remove what is under the redaction marks

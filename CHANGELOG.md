@@ -36,9 +36,14 @@
 - The file picker starts in the folder of the current document instead of the home folder, and hides files that Lektra does not support; `Ctrl+H` shows them, and so does `file_picker.show_unsupported = true` from the start
 - `Esc` closes the message in the message bar; the new `message_dismiss` command does the same and can be bound to another key
 - A new message no longer waits until all earlier ones have had their full time: they are cut short, and the oldest are dropped when several queue up. All of them can still be read in the Messages tab (`messages`), which now also lists messages it left out before
+- "Save As" suggests the path of the current file and goes on with the new one: later saves go there, and the original stays as it was last saved
+- `file_save_as` takes a path, e.g. `file_save_as ~/copy.pdf`; it asks before replacing another file
+- Lua: add `view:save_as(path)`
 
 ### Bug Fixes
 
+- "Save As" into the file that is open no longer risks damaging it, and one that fails leaves an existing file as it was
+- The tab shows the new file name after saving to a new file (`behavior.save_mode`)
 - Starting a search while another one is running no longer mixes in matches of the old one
 - Fix a crash when opening a file in a split while the startup page, the messages or a tab that is not loaded yet is shown; the file now opens in a new tab
 - Opening files in a running instance: `--page` now also works with several files, `--command` waits until the file has loaded, and the first of several files is shown, as when starting Lektra

@@ -823,6 +823,20 @@ Lektra::initTabConnections(DocumentView *docwidget) noexcept
     connect(docwidget, &DocumentView::fileNameChanged, this,
             ifCurrent(this, &Lektra::handleFileNameChanged));
 
+    // The tab need not be the current one. Without a document its title says
+    // why, so leave that.
+    connect(docwidget, &DocumentView::fileNameChanged, this, [this, docwidget]()
+    {
+        DocumentContainer *container = docwidget->container();
+        const int index = container && container->view() == docwidget
+                              ? m_tab_widget->indexOf(container)
+                              : -1;
+        if (index != -1 && !docwidget->filePath().isEmpty())
+            m_tab_widget->tabBar()->setTabText(
+                index, m_config.tabs.full_path ? docwidget->filePath()
+                                               : docwidget->fileName());
+    });
+
     connect(docwidget, &DocumentView::statusbarNameChanged, this,
             ifCurrent(m_statusbar, &Statusbar::setFilePath));
 

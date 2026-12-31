@@ -1625,9 +1625,9 @@ Model::SaveAs(const QString &newFilePath) noexcept
     if (!m_doc || !m_pdf_doc)
         return false;
 
-    const QByteArray pathBytes = newFilePath.toUtf8();
-    const std::string pathStr(pathBytes.constData(), pathBytes.size());
-    // Outside fz_try, see SaveChanges()
+    // Outside fz_try, see SaveChanges(). Replaces the file only once all is
+    // written: it may be open, here or in another tab.
+    QSaveFile newFile(newFilePath);
     std::lock_guard<std::mutex> lock(m_doc_mutex);
     fz_try(m_ctx)
     {
@@ -1638,7 +1638,7 @@ Model::SaveAs(const QString &newFilePath) noexcept
         if (m_redacted)
             opts.do_garbage = std::max(opts.do_garbage, 2);
 
-        pdf_save_document(m_ctx, m_pdf_doc, pathStr.c_str(), &opts);
+        write_whole_document(m_ctx, m_pdf_doc, newFile, opts);
     }
     fz_catch(m_ctx)
     {

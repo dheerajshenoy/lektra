@@ -241,8 +241,9 @@ function View:is_modified() end
 ---Saves the current document. If the document has unsaved changes, it will be saved to its current file path.
 function View:save() end
 
----Saves the current document to a new file path. If the document has unsaved changes, it will be saved to the specified file path.
----@param file_path string The file path to save the document to.
+---Saves the document, with its unsaved changes, to another file (PDF only). The view goes on with that file: later saves go there, and the original stays as it was last saved. Asks before replacing an existing file.
+---@param file_path string The file path to save the document to. A `~` at the start is the home folder.
+---@return boolean saved False if it was not saved.
 function View:save_as(file_path) end
 
 ---Returns the text of the current page. This may return an empty string for certain file types (e.g., images) or if the page does not contain extractable text. Use `View:page_text()` for another page.

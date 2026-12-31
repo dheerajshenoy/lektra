@@ -84,7 +84,7 @@ needed to follow it, so it can be stored and passed to `view:follow_link()`, `vi
 | `view:close()` | — | Close the document in this view (asks about unsaved changes). The empty view stays. |
 | `view:reload()` | — | Reload the file from disk. |
 | `view:save()` | — | Save the document. |
-| `view:save_as()` | — | *(Not yet implemented — raises an error.)* |
+| `view:save_as(path)` | `boolean` | Save to another file (PDF only) and go on with it; the original stays as it was last saved. Asks before replacing an existing file. `false` if it was not saved. |
 | `view:undo()` | — | Undo the last action. |
 | `view:redo()` | — | Redo the last undone action. |
 | `view:extract_text(formatted)` | `string` | Text of the current page: plain text on one line, or with its line breaks if `formatted` is true. |

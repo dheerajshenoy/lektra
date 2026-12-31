@@ -1524,7 +1524,14 @@ static const luaL_Reg DocumentViewMethods[] = {
                 }),
 
     VIEW_METHOD("save_as",
-                { return luaL_error(L, "save_as: not yet implemented"); }),
+                {
+                    const char *path = luaL_checkstring(L, 2);
+                    luaL_argcheck(L, *path, 2, "path expected");
+                    lua_pushboolean(
+                        L, *view
+                               && (*view)->SaveAsFile(QString::fromUtf8(path)));
+                    return 1;
+                }),
 
     VIEW_METHOD("extract_text",
                 {

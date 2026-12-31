@@ -762,11 +762,10 @@ Lektra::SaveFile(const QString &filename) noexcept
 void
 Lektra::SaveAsFile(const QString &filename) noexcept
 {
-    Q_UNUSED(filename);
     if (!m_doc)
         return;
 
-    m_doc->SaveAsFile();
+    m_doc->SaveAsFile(filename);
 }
 
 void

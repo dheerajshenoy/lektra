@@ -772,8 +772,10 @@ Lektra::initCommands() noexcept
     m_command_manager->reg("file_save", tr("Save current file"),
                            [this](const QStringList &) { SaveFile(); });
     m_command_manager->reg("file_save_as",
-                           tr("Save current file as a new name"),
-                           [this](const QStringList &) { SaveAsFile(); });
+                           tr("Save to another file and go on with it "
+                              "(asks for the path if none is given)"),
+                           [this](const QStringList &args)
+    { SaveAsFile(args.join(' ')); }); // a path with spaces comes in parts
     m_command_manager->reg("print", tr("Print the document"),
                            [this](const QStringList &) { Print(); });
     m_command_manager->reg("file_encrypt", tr("Encrypt current document"),
