@@ -497,66 +497,42 @@ Lektra::OpenFileHSplit(const QString &filename, const CallbackFn &callback)
     return openFileSplitHelper(filename, callback, Qt::Vertical);
 }
 
-void
-Lektra::OpenFilesInNewWindow(const QStringList &filenames) noexcept
-{
-    if (filenames.empty())
-        return;
-
-    for (const QString &file : filenames)
-    {
-        OpenFileInNewWindow(file);
-    }
-}
-
 bool
-Lektra::OpenFileInNewWindow(const QString &filePath,
-                            const CallbackFn &callback) noexcept
+Lektra::OpenFilesInNewWindow(QStringList files) noexcept
 {
-    if (filePath.isEmpty())
-    {
-        QStringList files;
-        files = QFileDialog::getOpenFileNames(this, tr("Open File"), "",
-                                              tr("PDF Files") + " " + "(*.pdf)"
-                                                  + ";;" + tr("All Files") + " "
-                                                  + "(*)");
-        if (files.empty())
-            return false;
-        else
-        {
-            return OpenFileInNewWindow(files.first(), callback);
-        }
-    }
-
-    QString fp = filePath;
-
-    // expand ~
-    if (fp == "~")
-        fp = QDir::homePath();
-    else if (fp.startsWith("~/"))
-        fp = QDir(QDir::homePath()).filePath(fp.mid(2));
-
-    // make absolute + clean
-    fp = QDir::cleanPath(QFileInfo(fp).absoluteFilePath());
-
-    // make absolute
-    if (QDir::isRelativePath(fp))
-        fp = QDir::current().absoluteFilePath(fp);
-
-    if (!QFile::exists(fp))
-    {
-        QMessageBox::warning(this, tr("Open File"),
-                             tr("Unable to find %1").arg(fp));
+    files.removeAll(QString());
+    if (files.isEmpty())
+        files = QFileDialog::getOpenFileNames(this, tr("Open Files"), QString(),
+                                              supportedFormats());
+    if (files.isEmpty())
         return false;
+
+    QStringList found, missing;
+    for (QString file : std::as_const(files))
+    {
+        if (file == "~")
+            file = QDir::homePath();
+        else if (file.startsWith("~/"))
+            file = QDir(QDir::homePath()).filePath(file.mid(2));
+
+        file = QDir::cleanPath(QFileInfo(file).absoluteFilePath());
+        (QFile::exists(file) ? found : missing) << file;
     }
 
-    QStringList args{QStringLiteral("--new-window")};
-    args << fp;
-    bool started = QProcess::startDetached(
-        QCoreApplication::applicationFilePath(), args);
-    if (!started)
-        showMessage(tr("Failed to open file in new window"));
-    return started;
+    bool started = false;
+    if (!found.isEmpty())
+    {
+        started = QProcess::startDetached(
+            QCoreApplication::applicationFilePath(),
+            QStringList{QStringLiteral("--new-window")} + found);
+        if (!started)
+            showMessage(tr("Failed to open a new window"));
+    }
+
+    if (!missing.isEmpty())
+        QMessageBox::warning(this, tr("Open File"),
+                             tr("Unable to find %1").arg(missing.join('\n')));
+    return started && missing.isEmpty();
 }
 
 bool
@@ -822,7 +798,7 @@ Lektra::dropEvent(QDropEvent *e) noexcept
                 continue;
 
             if (mods & Qt::ShiftModifier)
-                OpenFileInNewWindow(url.toLocalFile());
+                OpenFilesInNewWindow({url.toLocalFile()});
             else
                 tabFiles.append(url.toLocalFile());
         }

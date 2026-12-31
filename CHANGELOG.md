@@ -55,6 +55,7 @@
 - Starting a search while another one is running no longer mixes in matches of the old one
 - Fix a crash when opening a file in a split while the messages or a tab that is not loaded yet is shown; the file now opens in a new tab
 - Opening files in a running instance: `--page` now also works with several files, `--command` waits until the file has loaded, and the first of several files is shown, as when starting Lektra
+- `file_open_window` opens every chosen file, as tabs of one new window, instead of only the first, and its dialog offers all supported formats instead of only PDF. It also takes several paths
 - An unknown command given with `--command` is now also reported in the message bar, and no longer ignored by a running instance
 - The document properties, the "Save as" dialog and parts of the pickers can now be translated
 - Reloading a document, finding out the type of a file that is opened, generating an outline and listing folders in the file picker no longer freeze the window, e.g. with large files or slow network folders. The old document stays usable until the reloaded one is ready

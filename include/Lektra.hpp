@@ -316,9 +316,9 @@ public:
     // Starts a new window (a process of its own, even in single-instance mode)
     // with a file, at the 1-based page `page` (-1: where it was left).
     bool startNewWindow(const QString &file, int page = -1) noexcept;
-    bool OpenFileInNewWindow(const QString &filename    = {},
-                             const CallbackFn &callback = {}) noexcept;
-    void OpenFilesInNewWindow(const QStringList &filenames) noexcept;
+    // Starts one new window with the files as tabs. Asks for the files if there
+    // are none. False if it was cancelled or a file could not be opened.
+    bool OpenFilesInNewWindow(QStringList files = {}) noexcept;
     DocumentView *OpenFileVSplit(const QString &filename    = {},
                                  const CallbackFn &callback = {});
     DocumentView *OpenFileHSplit(const QString &filename    = {},

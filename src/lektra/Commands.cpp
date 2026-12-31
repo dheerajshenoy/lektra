@@ -752,16 +752,11 @@ Lektra::initCommands() noexcept
     // the name used by the tutorial and prior user documentation.
     {
         auto handler = [this](const QStringList &args)
-        {
-            if (args.isEmpty())
-                OpenFileInNewWindow();
-            else
-                OpenFileInNewWindow(args.at(0));
-        };
+        { OpenFilesInNewWindow(args); };
         m_command_manager->reg("file_open_window",
-                               tr("Open file in a new window"), handler);
+                               tr("Open files in a new window"), handler);
         m_command_manager->reg("open_file_new_window",
-                               tr("Open file in a new window"), handler);
+                               tr("Open files in a new window"), handler);
     }
     m_command_manager->reg("file_close", tr("Close current file"),
                            [this](const QStringList &args)

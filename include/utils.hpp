@@ -227,7 +227,7 @@ supportedFormats()
            "*.ppm *.pgm *.pbm *.pam "
            "*.psd "
            "*.jp2 *.j2k *.jpx *.jpf *.j2c);;"
-           "All Files (*.*)";
+           "All Files (*)";
 }
 
 // The extensions in supportedFormats(), in lower case and without the dot

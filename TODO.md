@@ -89,10 +89,6 @@
 - [ ] Moving tabs to a new window or merging them as splits should keep page, zoom and rotation
 - [ ] Raise the window on Wayland when a file is opened from outside (activation token)
 
-### Files
-
-- [ ] "Open in new window" should offer all supported formats and open every chosen file
-
 ### Privacy
 
 - [ ] Allow the LLM API key to come from an environment variable or a command, not only as plain text in the config

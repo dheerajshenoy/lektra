@@ -120,8 +120,8 @@ Lektra::initLuaSessions() noexcept
                                 {QStringLiteral("--new-window")}));
             return 1;
         }
-        lua_pushboolean(L, lektra->OpenFileInNewWindow(
-                               QString::fromUtf8(luaL_checkstring(L, 1))));
+        lua_pushboolean(L, lektra->OpenFilesInNewWindow(
+                               {QString::fromUtf8(luaL_checkstring(L, 1))}));
         return 1;
     });
 
