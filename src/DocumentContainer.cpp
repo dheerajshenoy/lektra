@@ -64,7 +64,8 @@ DocumentContainer::split(DocumentView *view, Qt::Orientation orientation,
     DocumentView *newView = createViewFromTemplate(view);
 
     connect(newView, &DocumentView::openFileFinished, this, [view, newView]() {
-        newView->GotoLocation(view->CurrentLocation());
+        // Same place as in the other split, so there is no jump to point out
+        newView->GotoLocation(view->CurrentLocation(), false);
     }, Qt::SingleShotConnection);
 
     newView->openAsync(filePath);
@@ -103,6 +104,8 @@ DocumentContainer::split(DocumentView *view, Qt::Orientation orientation,
             equalizeAll(parentSplitter);
         }
     }
+
+    refitViews();
 
     emit viewCreated(newView);
     focusView(newView);
@@ -435,6 +438,21 @@ DocumentContainer::equalizeAll(QWidget *widget) noexcept
     equalizeStretch(splitter); // post-order: children first
 }
 
+// Lays out a new split and fits the documents to it in one go, so that they
+// are not shown cut off at their old size first.
+void
+DocumentContainer::refitViews() noexcept
+{
+    m_layout->activate();
+    for (int i = 0; i < m_layout->count(); ++i)
+    {
+        if (QWidget *widget = m_layout->itemAt(i)->widget())
+            widget->show(); // delivers the pending resizes
+    }
+    for (DocumentView *view : getAllViews())
+        view->refitNow();
+}
+
 void
 DocumentContainer::equalizeStretch(QSplitter *splitter) noexcept
 {
@@ -661,6 +679,8 @@ DocumentContainer::splitEmpty(DocumentView *view,
         if (parentSplitter)
             splitInSplitter(parentSplitter, view, newView, orientation);
     }
+
+    refitViews();
 
     m_current_view = newView;
 

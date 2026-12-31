@@ -620,7 +620,12 @@ public:
     // moves to the current page.
     void setFitMode(FitMode mode, bool keepPosition = true) noexcept;
     void GotoPage(int pageno) noexcept;
-    void GotoLocation(const PageLocation &targetlocation) noexcept;
+    // showMarker: point out the target with the jump marker
+    void GotoLocation(const PageLocation &targetlocation,
+                      bool showMarker = true) noexcept;
+    // Fits the document to the current size now, instead of once a resize
+    // has settled.
+    void refitNow() noexcept;
     void CenterOnLocation(const PageLocation &targetlocation) noexcept;
     void GotoPageWithHistory(int pageno) noexcept;
     void GotoLocationWithHistory(const PageLocation &targetlocation) noexcept;
@@ -901,6 +906,10 @@ private slots:
     void handleReloadRequested(int pageno = -1) noexcept;
     void handleReloadPasswordRequired() noexcept;
     void handleDeferredResize() noexcept;
+    // The spinner only appears if loading takes a moment, so that it does not
+    // flash for files that open quickly.
+    void startSpinner() noexcept;
+    void stopSpinner() noexcept;
     void handleDocumentRelayouted() noexcept;
 
 #ifdef WITH_SYNCTEX
@@ -1298,6 +1307,7 @@ private:
     JumpMarker *m_jump_marker                 = nullptr;
     QTimer *m_scroll_page_update_timer        = nullptr;
     QTimer *m_resize_timer                    = nullptr;
+    QTimer *m_spinner_timer                   = nullptr;
     QTimer *m_sleep_timer                     = nullptr;
     bool m_asleep                             = false;
     bool m_dpr_outdated                       = false; // drawn at another DPR
@@ -1311,6 +1321,7 @@ private:
     // at least once. Reset to the default on every new document open.
     float m_reflow_em                         = kReflowFontSizeDefault;
     PageLocation m_pending_jump               = {-1, 0, 0};
+    bool m_pending_jump_marker                = true;
     int m_search_index                        = -1;
     SearchScope m_search_scope                = SearchScope::All;
     int m_cached_hit_index                    = -2;

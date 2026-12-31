@@ -90,8 +90,7 @@ DocumentView::openAsync(const QString &filePath,
     connectModelFailureSignals();
 
     m_gview->forceHideScrollbars();
-    m_spinner->start();
-    m_spinner->show();
+    startSpinner();
 
     const QString path
         = filePath.isEmpty() ? filePath : QFileInfo(filePath).absoluteFilePath();
@@ -104,6 +103,19 @@ DocumentView::openAsync(const QString &filePath,
             this, &DocumentView::finishProbe);
     m_probe_watcher.setFuture(
         QtConcurrent::run(&Model::probeFile, m_model->filePath()));
+}
+
+void
+DocumentView::startSpinner() noexcept
+{
+    m_spinner_timer->start();
+}
+
+void
+DocumentView::stopSpinner() noexcept
+{
+    m_spinner_timer->stop();
+    m_spinner->stop();
 }
 
 void
@@ -142,8 +154,7 @@ void
 DocumentView::handleOpenFileFailed() noexcept
 {
     m_pending_page = -1;
-    m_spinner->stop();
-    m_spinner->hide();
+    stopSpinner();
     m_gview->forceHideScrollbars();
 
     // Captured before emitting openFileFailed(this) below — Lektra's
@@ -198,8 +209,7 @@ DocumentView::handleOpenFileFinished() noexcept
     // clear it here once we know this was an actual success.
     if (!m_model->success())
     {
-        m_spinner->stop();
-        m_spinner->hide();
+        stopSpinner();
         m_pending_page = -1;
         return;
     }
@@ -224,8 +234,7 @@ DocumentView::handleOpenFileFinished() noexcept
 
         // Image rendering above happens synchronously, so content is
         // already showing by this point.
-        m_spinner->stop();
-        m_spinner->hide();
+        stopSpinner();
     }
     else
     {
@@ -1094,8 +1103,7 @@ DocumentView::CloseFile() noexcept
     // firing for the old future
     m_open_future_watcher.cancel();
     m_probing = false;
-    m_spinner->stop(); // it may still have been loading
-    m_spinner->hide();
+    stopSpinner(); // it may still have been loading
 
     // A reload still waiting for the old file must not hit the next one
     m_reload_pending = false;
@@ -1676,8 +1684,7 @@ DocumentView::handle_password_required() noexcept
     // The first open attempt ended without a document, which is not a failure:
     // the open goes on in submitPassword().
     m_open_future_watcher.disconnect(this);
-    m_spinner->stop();
-    m_spinner->hide();
+    stopSpinner();
 
     bool ok                = false;
     const QString password = QInputDialog::getText(
@@ -1698,8 +1705,7 @@ DocumentView::handle_password_required() noexcept
             &DocumentView::handleOpenFileFinished,
             static_cast<Qt::ConnectionType>(Qt::UniqueConnection
                                             | Qt::SingleShotConnection));
-    m_spinner->start();
-    m_spinner->show();
+    startSpinner();
     m_model->submitPassword(password);
 }
 
