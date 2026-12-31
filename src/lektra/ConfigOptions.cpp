@@ -339,6 +339,7 @@ build()
     r.boolean("progressive", F(search.progressive));
     r.boolean("highlight_matches", F(search.highlight_matches));
     r.boolean("absolute_jump", F(search.absolute_jump));
+    r.boolean("incremental", F(search.incremental));
 
     // The glow of every annotation type that has not set its own (see
     // Config.cpp).

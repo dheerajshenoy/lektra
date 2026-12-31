@@ -2,12 +2,15 @@
 
 #include "Lektra.hpp"
 
+#include <QApplication>
 #include <QHBoxLayout>
 #include <QRegularExpression>
 #include <QShortcut>
 #include <QStyle>
+#include <utility>
 
-SearchBar::SearchBar(QWidget *parent) : QWidget(parent)
+SearchBar::SearchBar(const Config::Search &config, QWidget *parent)
+    : QWidget(parent), m_config(config)
 {
     m_spinner = new WaitingSpinnerWidget(this, false, true);
     m_spinner->setInnerRadius(5);
@@ -100,14 +103,38 @@ SearchBar::initConnections() noexcept
     connect(m_closeButton, &QPushButton::clicked, this, [this]()
     {
         m_searchInput->clearFocus();
+        stopTyping();
         clearSearch();
         emit searchRequested("", false);
         this->hide();
     });
 
+    connect(m_searchInput, &QLineEdit::textEdited, this,
+            [this]() { handleTyped(); });
+
+    // Long enough to not search for every letter of a word typed quickly
+    m_typing_timer.setInterval(150);
+    m_typing_timer.setSingleShot(true);
+    connect(&m_typing_timer, &QTimer::timeout, this, [this]()
+    {
+        const QString term = m_searchInput->text();
+        if (checkTerm(term))
+            emit termTyped(term, m_regexButton->isChecked());
+    });
+
+    // Not when the window loses the focus: then there is no `now`
+    connect(qApp, &QApplication::focusChanged, this,
+            [this](QWidget *, QWidget *now)
+    {
+        if (now && now != this && !isAncestorOf(now) && stopTyping())
+            emit typingLeft();
+    });
+
     connect(m_regexButton, &QPushButton::toggled, this, [this]()
     {
-        if (!m_searchInput->text().isEmpty())
+        if (m_config.incremental && m_searchInput->hasFocus())
+            handleTyped();
+        else if (!m_searchInput->text().isEmpty())
             search(m_searchInput->text());
     });
 
@@ -138,6 +165,7 @@ SearchBar::navigateHistoryDown() noexcept
                                    m_history_index + 1);
 
     m_searchInput->setText(m_history[m_history_index]);
+    handleTyped();
 }
 
 void
@@ -152,6 +180,7 @@ SearchBar::navigateHistoryUp() noexcept
         m_history_index = std::max(0, m_history_index - 1);
 
     m_searchInput->setText(m_history[m_history_index]);
+    handleTyped();
 }
 
 void
@@ -193,28 +222,55 @@ SearchBar::setSearchIndex(int index) noexcept
 }
 
 void
-SearchBar::search(const QString &term) noexcept
+SearchBar::handleTyped() noexcept
 {
-    if (term.isEmpty())
-    {
-        this->hide();
-        emit searchRequested("", false);
+    if (!m_config.incremental)
         return;
-    }
+    m_typing = true;
+    m_typing_timer.start();
+}
 
+bool
+SearchBar::stopTyping() noexcept
+{
+    m_typing_timer.stop();
+    return std::exchange(m_typing, false);
+}
+
+bool
+SearchBar::checkTerm(const QString &term) noexcept
+{
     if (m_regexButton->isChecked())
     {
-        QRegularExpression re(term);
+        const QRegularExpression re(term);
         if (!re.isValid())
         {
             m_searchInput->setStyleSheet("border: 1px solid red;");
             m_searchInput->setToolTip(re.errorString());
-            return;
+            return false;
         }
     }
 
     m_searchInput->setStyleSheet("");
     m_searchInput->setToolTip("");
+    return true;
+}
+
+void
+SearchBar::search(const QString &term) noexcept
+{
+    if (term.isEmpty())
+    {
+        stopTyping();
+        this->hide();
+        emit searchRequested("", false);
+        return;
+    }
+
+    if (!checkTerm(term))
+        return;
+
+    stopTyping();
     emit searchRequested(term, m_regexButton->isChecked());
     m_history.push_back(term);
 }
@@ -243,6 +299,7 @@ SearchBar::setTerm(const QString &term, bool regex) noexcept
 void
 SearchBar::showSearch(const SearchState &state) noexcept
 {
+    stopTyping();
     clearSearch();
     setTerm(state.term, state.regex);
     if (state.count >= 0)

@@ -232,7 +232,7 @@ Lektra::initGui() noexcept
     applyLuaStatusbar(); // the segments init.lua registered before the bar
                          // existed
 #endif
-    m_search_bar = new SearchBar(this);
+    m_search_bar = new SearchBar(m_config.search, this);
     m_search_bar->setVisible(false);
     m_message_bar = new MessageBar(this);
     for (const auto &[message, duration, level] :
@@ -316,7 +316,23 @@ Lektra::initConnections() noexcept
             [this](const QString &term, bool useRegex)
     {
         if (m_doc)
-            m_doc->Search(term, useRegex);
+            m_doc->acceptTypedSearch(term, useRegex);
+    });
+    connect(m_search_bar, &SearchBar::termTyped, this,
+            [this](const QString &term, bool useRegex)
+    {
+        if (m_doc)
+            m_doc->searchTyped(term, useRegex);
+    });
+    connect(m_search_bar, &SearchBar::typingCancelled, this, [this]()
+    {
+        if (m_doc)
+            m_doc->cancelTypedSearch();
+    });
+    connect(m_search_bar, &SearchBar::typingLeft, this, [this]()
+    {
+        if (m_doc)
+            m_doc->leaveTypedSearch();
     });
 
     connect(m_search_bar, &SearchBar::searchIndexChangeRequested, this,
@@ -743,7 +759,10 @@ Lektra::setCurrentDocumentView(DocumentView *view) noexcept
         return;
 
     if (m_doc)
+    {
         m_doc->setActive(false);
+        m_doc->leaveTypedSearch();
+    }
 
     // Clear the picker so it doesn't hold a stale pointer from the previous doc
     if (m_outline_picker)

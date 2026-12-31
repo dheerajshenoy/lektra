@@ -970,7 +970,9 @@ public:
                                   = TextMarkup::Highlight) noexcept;
     void invalidatePageCaches() noexcept;
     void invalidatePageCache(int pageno) noexcept;
-    void search(const QString &term, bool caseSensitive = false,
+    // The results carry `id`. Those of a search that was replaced may still
+    // arrive after the next one was started.
+    void search(const QString &term, qint64 id, bool caseSensitive = false,
                 int pageFrom = -1, bool useRegex = false,
                 int pageTo = -1) noexcept;
     void searchCancel() noexcept;
@@ -984,7 +986,7 @@ public:
     // future then has no result.
     [[nodiscard]] QFuture<std::vector<GrepHit>>
     grepAsync(const QString &pattern, bool caseSensitive) noexcept;
-    void searchInPage(const int pageno, const QString &term,
+    void searchInPage(const int pageno, const QString &term, qint64 id,
                       bool caseSensitive = false) noexcept;
 
     // `cancelled` is asked before each page; what was found so far is returned.
@@ -1044,10 +1046,12 @@ signals:
     // page_dimension_pts() gave for them until now.
     void pageSizesChanged();
     void reloadRequested(int pageno);
+    // `id` is the one given to search() or searchInPage()
     void
-    searchResultsReady(const QMap<int, std::vector<Model::SearchHit>> &results);
+    searchResultsReady(const QMap<int, std::vector<Model::SearchHit>> &results,
+                       qint64 id);
     void searchPartialResultsReady(
-        const QMap<int, std::vector<Model::SearchHit>> &results);
+        const QMap<int, std::vector<Model::SearchHit>> &results, qint64 id);
     void textLayerChecked(bool found);
     // `page` is -1 without one; it is right as long as textGeneration() is the
     // same as `generation`.

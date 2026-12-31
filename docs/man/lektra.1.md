@@ -210,6 +210,13 @@ default `links.url_regex` also detects DOIs, with or without a `doi:` prefix,
 and links them to `https://doi.org/`. Set `links.url_regex` to change what is
 detected.
 
+## INCREMENTAL SEARCH
+
+With `search.incremental` enabled (default `false`), the document is searched
+while you type in the search bar, and the view moves to the first match after
+where you were. `Enter` keeps the match that is shown. `Esc` goes back to where
+you were and to the search before, if there was one.
+
 ## LOCATION HISTORY
 
 The `behavior.page_history` option sets how many positions each view keeps for

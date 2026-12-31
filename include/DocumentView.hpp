@@ -647,6 +647,16 @@ public:
     void Search(const QString &term, bool useRegex) noexcept;
     void SearchInPage(int pageno, const QString &term) noexcept;
     void SearchCancel() noexcept;
+    // Searching while typing (search.incremental). The view shows the first
+    // match after where the typing began, or that place if there is none.
+    void searchTyped(const QString &term, bool useRegex) noexcept;
+    // Enter: keeps the match that is shown. Searches as usual if nothing was
+    // typed before.
+    void acceptTypedSearch(const QString &term, bool useRegex) noexcept;
+    // Escape: goes back to the old position and the old search
+    void cancelTypedSearch() noexcept;
+    // The user went on elsewhere: the view stays where it is
+    void leaveTypedSearch() noexcept;
     [[nodiscard]] SearchState searchState() const noexcept;
     void setSearchScope(SearchScope scope) noexcept
     {
@@ -860,10 +870,12 @@ private slots:
     void handleLinkMiddleClickRequested(QPointF scenePos) noexcept;
     void handleTextSelection(QPointF start, QPointF end) noexcept;
     void handleClickSelection(int clickType, QPointF scenePos) noexcept;
-    void handleSearchResults(
-        const QMap<int, std::vector<Model::SearchHit>> &results) noexcept;
+    void
+    handleSearchResults(const QMap<int, std::vector<Model::SearchHit>> &results,
+                        qint64 id) noexcept;
     void handlePartialSearchResults(
-        const QMap<int, std::vector<Model::SearchHit>> &results) noexcept;
+        const QMap<int, std::vector<Model::SearchHit>> &results,
+        qint64 id) noexcept;
     void handleAnnotSelectRequested(QRectF area) noexcept;
     void handleAnnotSelectRequested(QPointF area) noexcept;
     void handleAnnotSelectClearRequested() noexcept;
@@ -1057,7 +1069,12 @@ private:
     void clearSearchHits() noexcept;
     void setSearchBusy(bool busy) noexcept;
     void setSearchTerm(const QString &term, bool regex) noexcept;
+    void startSearch(const QString &term, bool useRegex) noexcept;
     void dispatchSearch() noexcept;
+    void beginTypedSearch() noexcept;
+    void returnToTypedSearchStart() noexcept;
+    int firstHitAfterTypedSearchStart() const noexcept;
+    void showNoHits() noexcept;
     void repeatSearch() noexcept;
     void showRepeatedSearch() noexcept;
     QPainterPath searchHitPath(const Model::SearchHit &hit,
@@ -1523,9 +1540,9 @@ private:
     QMap<int, std::vector<Model::SearchHit>> m_search_hits;
     std::vector<HitRef> m_search_hit_flat_refs;
     QHash<int, QGraphicsPathItem *> m_search_items;
-    // Bumped by clearSearchHits() / SearchCancel(). Snapshotted into
-    // m_search_dispatched_gen right before m_model->search(); the result
-    // handlers drop batches whose dispatched-gen no longer matches, so
+    // Bumped by clearSearchHits() and for each search, which gets it as its id
+    // (kept in m_search_dispatched_gen); the result
+    // handlers drop batches of another search or once it was bumped again, so
     // late partials from a superseded search cannot repopulate m_search_hits
     // and stale "No matches" popups from cancelled searches never fire.
     qint64 m_search_gen            = 0;
@@ -1544,6 +1561,30 @@ private:
     // The search is a repeated one: it does not move the view or say anything
     bool m_search_quiet     = false;
     HitRef m_search_old_hit = {-1, 0}; // the current hit before that
+    // A search while typing
+    struct TypedSearch
+    {
+        bool active = false; // still typing: no notices and no Lua events
+        // Where the view was
+        int pageno  = -1;
+        QPoint scroll;
+        QPointF topLeft; // in the scene
+        PageLocation location{-1, 0, 0};
+        double zoom       = 0.0;
+        LayoutMode layout = LayoutMode::VERTICAL;
+        SearchScope scope = SearchScope::All;
+        // The search before it, as in m_search_*
+        QString old_term;
+        bool old_regex   = false;
+        int old_from     = 0;
+        int old_to       = -1;
+        int old_one_page = -1;
+        HitRef old_hit   = {-1, 0};
+    };
+    TypedSearch m_typed_search;
+    // The hits are looked for from the start of m_typed_search. Stays on after
+    // Enter, for results that are still to come.
+    bool m_search_from_typed = false;
     QPointF m_selection_start, m_selection_end;
     QPointF m_last_selection_start, m_last_selection_end;
     std::vector<PageLocation> m_loc_history;

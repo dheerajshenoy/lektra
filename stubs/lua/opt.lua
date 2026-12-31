@@ -67,7 +67,8 @@ lektra.opt.synctex = {}
 ---@field highlight_matches? boolean Highlight all search matches.
 ---@field index_color? Color Color of the current match highlight (`Color`).
 ---@field match_color? Color Color of non-current match highlights (`Color`).
----@field progressive? boolean Enable progressive (incremental) search.
+---@field incremental? boolean Search while typing in the search bar (default false). Enter keeps the match that is shown, Escape goes back to where you were.
+---@field progressive? boolean Show the matches of a long search as they are found.
 lektra.opt.search = {}
 
 ---@class OptAnnotationsGlow

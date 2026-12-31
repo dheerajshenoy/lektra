@@ -70,6 +70,11 @@
           "type": "boolean",
           "default": false,
           "description": "When true, the \"next\" match is always the next index in the results list. When false, like in vim, \"next\" and \"previous\" are relative to where you are: once you have scrolled away from the current match, they go to the first match after the top of the view, or the last one before it. (since 0.6.9)"
+        },
+        "incremental": {
+          "type": "boolean",
+          "default": false,
+          "description": "Search while typing in the search bar. Enter keeps the match that is shown, Escape goes back to where you were (since 0.8.3)"
         }
       },
       "additionalProperties": false,
@@ -3711,6 +3716,11 @@
                 "type": "boolean",
                 "default": false,
                 "description": "When true, the \"next\" match is always the next index in the results list. When false, like in vim, \"next\" and \"previous\" are relative to where you are: once you have scrolled away from the current match, they go to the first match after the top of the view, or the last one before it. (since 0.6.9)"
+              },
+              "incremental": {
+                "type": "boolean",
+                "default": false,
+                "description": "Search while typing in the search bar. Enter keeps the match that is shown, Escape goes back to where you were (since 0.8.3)"
               }
             },
             "additionalProperties": false,

@@ -643,7 +643,7 @@ Model::searchCancel() noexcept
 }
 
 void
-Model::search(const QString &term, bool caseSensitive, int pageFrom,
+Model::search(const QString &term, qint64 id, bool caseSensitive, int pageFrom,
               bool use_regex, int pageTo) noexcept
 {
     if (m_search_future.isRunning())
@@ -656,10 +656,10 @@ Model::search(const QString &term, bool caseSensitive, int pageFrom,
 
     // Copy everything the lambda needs — no 'this' access in the thread
 
-    m_search_future
-        = QtConcurrent::run([this, pageFrom, pageTo, page_count = m_page_count,
-                             progressive = m_config.search.progressive,
-                             use_regex, term, caseSensitive]() mutable
+    m_search_future = QtConcurrent::run(
+        [this, id, pageFrom, pageTo, page_count = m_page_count,
+         progressive = m_config.search.progressive, use_regex, term,
+         caseSensitive]() mutable
     {
         if (m_search_cancelled.load())
             return;
@@ -667,7 +667,7 @@ Model::search(const QString &term, bool caseSensitive, int pageFrom,
         if (term.isEmpty())
         {
             if (!m_search_cancelled.load())
-                emit searchResultsReady({});
+                emit searchResultsReady({}, id);
             return;
         }
 
@@ -752,7 +752,7 @@ Model::search(const QString &term, bool caseSensitive, int pageFrom,
 
             if (progressive && !batchResults.isEmpty())
             {
-                emit searchPartialResultsReady(batchResults);
+                emit searchPartialResultsReady(batchResults, id);
             }
         }
 
@@ -760,24 +760,24 @@ Model::search(const QString &term, bool caseSensitive, int pageFrom,
             return;
 
         m_search_match_count = total;
-        emit searchResultsReady(results);
+        emit searchResultsReady(results, id);
     });
     trackWork(m_search_future);
 }
 
 void
-Model::searchInPage(const int pageno, const QString &term,
+Model::searchInPage(const int pageno, const QString &term, qint64 id,
                     bool caseSensitive) noexcept
 {
     trackWork(QtConcurrent::run(
-        [this, pageno, term, caseSensitive](QPromise<void> &promise)
+        [this, id, pageno, term, caseSensitive](QPromise<void> &promise)
     {
         QMap<int, std::vector<Model::SearchHit>> results;
         m_search_match_count = 0;
 
         if (term.isEmpty() || pageno < 0 || pageno >= m_page_count)
         {
-            emit searchResultsReady(results);
+            emit searchResultsReady(results, id);
             return;
         }
 
@@ -790,7 +790,7 @@ Model::searchInPage(const int pageno, const QString &term,
             m_search_match_count += hits.size();
             results[pageno] = std::move(hits);
         }
-        emit searchResultsReady(results);
+        emit searchResultsReady(results, id);
     }));
 }
 

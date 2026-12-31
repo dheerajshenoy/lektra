@@ -71,7 +71,6 @@
 
 ### Reading and searching
 
-- [ ] Incremental search: show hits while typing, and return to the old position on Escape
 - [ ] Keep the search history between runs, without duplicates, and start from the newest entry each time
 - [ ] Turn the page when scrolling past its edge in single page layout
 - [ ] Smooth scrolling (optional), and kinetic scrolling on touchscreens
@@ -93,7 +92,7 @@
 
 ### Files
 
-- [ ] Start the file picker in the folder of the current document, and hide hidden and unsupported files by default
+- [ ] Start the file picker in the folder of the current document, and hide unsupported files by default
 - [ ] "Save As" should suggest the current path and go on with the new file. `file_save_as` should accept a path.
 - [ ] "Open in new window" should offer all supported formats and open every chosen file
 - [ ] Startup page: open the selected file with Enter, and treat the search text as plain text rather than a regular expression

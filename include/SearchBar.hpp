@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Config.hpp"
 #include "SearchState.hpp"
 #include "WaitingSpinnerWidget.hpp"
 
@@ -8,6 +9,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QTimer>
 #include <QWidget>
 
 class SearchBar : public QWidget
@@ -15,7 +17,7 @@ class SearchBar : public QWidget
     Q_OBJECT
 
 public:
-    explicit SearchBar(QWidget *parent = nullptr);
+    explicit SearchBar(const Config::Search &config, QWidget *parent = nullptr);
     void setSearchCount(int count) noexcept;
     void setSearchIndex(int index) noexcept;
     void clearSearch() noexcept;
@@ -47,6 +49,10 @@ public:
     {
         if (state)
         {
+            // Disabling the bar would take the focus from the input, and with
+            // it what is typed during a search
+            if (!m_spinner->isSpinning())
+                m_spinner->setDisableParentWhenSpinning(!m_config.incremental);
             m_spinner->show();
             m_spinner->start();
         }
@@ -77,6 +83,8 @@ protected:
     {
         if (event->key() == Qt::Key_Escape)
         {
+            if (stopTyping())
+                emit typingCancelled();
             m_searchInput->clearFocus();
             this->hide();
             event->accept(); // or it would also dismiss a message
@@ -87,6 +95,12 @@ protected:
 
 signals:
     void searchRequested(const QString &term, bool use_regex);
+    // With search.incremental: the text changed, a moment ago
+    void termTyped(const QString &term, bool use_regex);
+    // Escape was pressed while typing
+    void typingCancelled();
+    // The focus went elsewhere while typing
+    void typingLeft();
     void searchIndexChangeRequested(int index);
     void nextHitRequested();
     void prevHitRequested();
@@ -104,5 +118,14 @@ private:
     QPushButton *m_regexButton{new QPushButton(".*", this)};
     std::vector<QString> m_history;
     int m_history_index{-1};
+    const Config::Search &m_config;
+    QTimer m_typing_timer; // waits for a pause in the typing
+    bool m_typing{false};
     void initConnections() noexcept;
+    // The text or the regex mode was changed by the user
+    void handleTyped() noexcept;
+    // Returns whether the user was typing
+    bool stopTyping() noexcept;
+    // Marks the input if it is an invalid regular expression
+    bool checkTerm(const QString &term) noexcept;
 };

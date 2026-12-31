@@ -1072,7 +1072,9 @@ DocumentView::CloseFile() noexcept
     setSearchBusy(false); // a search going on was cancelled
     clearSearchHits();
     m_search_term.clear();
-    m_search_quiet = false;
+    m_search_quiet      = false;
+    m_typed_search      = {};
+    m_search_from_typed = false;
     if (m_current_search_hit_item) // thumbnails have none
         m_current_search_hit_item->setPath(QPainterPath());
     emit searchClearRequested();

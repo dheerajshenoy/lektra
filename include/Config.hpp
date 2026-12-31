@@ -128,6 +128,15 @@ struct Config
         // @added 0.6.9
         bool absolute_jump = false;
 
+        // @desc {
+        // Search while typing in the search bar. Enter keeps the match that is
+        // shown, Escape goes back to where you were
+        // }
+        // @type bool
+        // @default false
+        // @added 0.8.3
+        bool incremental = false;
+
     } search;
     // @endsection
 

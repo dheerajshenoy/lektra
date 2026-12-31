@@ -71,6 +71,12 @@ public:
 
     bool isSpinning() const;
 
+    // Not while it is spinning, or the parent may stay disabled
+    void setDisableParentWhenSpinning(bool disable) noexcept
+    {
+        _disableParentWhenSpinning = disable;
+    }
+
 private slots:
     void rotate();
 

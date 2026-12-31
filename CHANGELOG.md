@@ -32,11 +32,13 @@
 - Tabs in the background can free their memory after a while: set `tabs.sleep_after` (seconds, 0 for never, the default). The document stays open and the pages are drawn again when you come back
 - Screen readers now read out the buttons that only show an icon or a symbol: the search bar, closing a tab or notice, the colors, the mode in the status bar and the LLM panel
 - Notices such as "No matches found", "Page 99 is out of range" or "This document has no outline" are shown in the message bar instead of a dialog that has to be closed
+- Add `search.incremental` to search while typing in the search bar: `Enter` keeps the match that is shown, `Esc` goes back to where you were (off by default)
 - `Esc` closes the message in the message bar; the new `message_dismiss` command does the same and can be bound to another key
 - A new message no longer waits until all earlier ones have had their full time: they are cut short, and the oldest are dropped when several queue up. All of them can still be read in the Messages tab (`messages`), which now also lists messages it left out before
 
 ### Bug Fixes
 
+- Starting a search while another one is running no longer mixes in matches of the old one
 - Fix a crash when opening a file in a split while the startup page, the messages or a tab that is not loaded yet is shown; the file now opens in a new tab
 - Opening files in a running instance: `--page` now also works with several files, `--command` waits until the file has loaded, and the first of several files is shown, as when starting Lektra
 - An unknown command given with `--command` is now also reported in the message bar, and no longer ignored by a running instance

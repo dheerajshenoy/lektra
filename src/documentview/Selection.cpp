@@ -22,6 +22,7 @@
 #include <qnamespace.h>
 #include <qpoint.h>
 #include <qpolygon.h>
+#include <utility>
 
 static bool
 mapRegionToPageRects(QRectF area, GraphicsImageItem *pageItem,
@@ -66,7 +67,7 @@ placeSelectionPath(QGraphicsPathItem *item, QPainterPath path,
 
 void
 DocumentView::handleSearchResults(
-    const QMap<int, std::vector<Model::SearchHit>> &results) noexcept
+    const QMap<int, std::vector<Model::SearchHit>> &results, qint64 id) noexcept
 {
 #ifndef NDEBUG
     qDebug() << "DocumentView::handleSearchResults(): Received"
@@ -75,7 +76,7 @@ DocumentView::handleSearchResults(
 
     // Drop results from a superseded search — no stale spinner-hide, no
     // stale "No matches" notice seconds after the user cancelled or moved on.
-    if (m_search_dispatched_gen != m_search_gen)
+    if (id != m_search_gen || m_search_dispatched_gen != m_search_gen)
         return;
 
     clearSearchHits();
@@ -93,7 +94,8 @@ DocumentView::handleSearchResults(
         return;
     }
 
-    if (filtered.isEmpty()
+    // While typing, Enter asks for the reason
+    if (filtered.isEmpty() && !m_typed_search.active
         && m_model->textLayer() == Model::TextLayer::Unknown)
     {
         // Maybe there is no text at all: handleTextLayerChecked() goes on
@@ -106,11 +108,7 @@ DocumentView::handleSearchResults(
 
     if (filtered.isEmpty())
     {
-        emit searchCountChanged(0);
-        emit searchIndexChanged(-1);
-        showNotice(tr("No matches found for "
-                      "the given term."),
-                   4.0f);
+        showNoHits();
         return;
     }
 
@@ -128,21 +126,24 @@ DocumentView::handleSearchResults(
 
     if (m_config.search.absolute_jump)
         GotoHit(m_search_index);
+    else if (m_search_from_typed)
+        GotoHit(std::max(0, firstHitAfterTypedSearchStart())); // or wrap
     else
         GotoHit(getClosestHitIndex());
 
 #ifdef WITH_LUA
-    dispatchLuaEvent(DispatchType::OnSearchFinished);
+    if (!m_typed_search.active)
+        dispatchLuaEvent(DispatchType::OnSearchFinished);
 #endif
 }
 
 void
 DocumentView::handlePartialSearchResults(
-    const QMap<int, std::vector<Model::SearchHit>> &results) noexcept
+    const QMap<int, std::vector<Model::SearchHit>> &results, qint64 id) noexcept
 {
     // Late partials from a superseded search would repopulate m_search_hits
     // after the user cancelled or launched a new query — drop them.
-    if (m_search_dispatched_gen != m_search_gen)
+    if (id != m_search_gen || m_search_dispatched_gen != m_search_gen)
         return;
 
     if (m_search_quiet)
@@ -167,6 +168,13 @@ DocumentView::handlePartialSearchResults(
     {
         if (m_config.search.absolute_jump)
             GotoHit(0);
+        else if (m_search_from_typed)
+        {
+            // The pages searched so far may all be before the start
+            const int index = firstHitAfterTypedSearchStart();
+            if (index >= 0)
+                GotoHit(index);
+        }
         else
             GotoHit(getClosestHitIndex());
     }
@@ -754,6 +762,7 @@ DocumentView::SearchCancel() noexcept
     if (!m_model->supports_text_search())
         return;
 
+    m_typed_search.active = false;
     m_model->searchCancel();
     setSearchBusy(false);
     clearSearchHits();
@@ -817,14 +826,15 @@ DocumentView::dispatchSearch() noexcept
         = std::any_of(m_search_term.cbegin(), m_search_term.cend(),
                       [](QChar c) { return c.isUpper(); });
 
-    // Snapshot the search generation just before dispatching so result
-    // handlers can distinguish this search from any that supersedes it.
-    m_search_dispatched_gen = m_search_gen;
+    // A number of its own for each search, which its results carry, so that the
+    // handlers can distinguish them from those of any other search.
+    m_search_dispatched_gen = ++m_search_gen;
     if (m_search_one_page >= 0)
-        m_model->searchInPage(m_search_one_page, m_search_term, caseSensitive);
+        m_model->searchInPage(m_search_one_page, m_search_term, m_search_gen,
+                              caseSensitive);
     else
-        m_model->search(m_search_term, caseSensitive, m_search_from,
-                        m_search_regex, m_search_to);
+        m_model->search(m_search_term, m_search_gen, caseSensitive,
+                        m_search_from, m_search_regex, m_search_to);
 }
 
 // Searches again after the file was read again, as the hits belong to the old
@@ -897,13 +907,24 @@ DocumentView::Search(const QString &term, bool useRegex) noexcept
 #ifndef NDEBUG
     qDebug() << "DocumentView::SearchFromHere(): Searching for term:" << term;
 #endif
+    m_typed_search.active = false;
+    m_search_from_typed   = false;
+    startSearch(term, useRegex);
+}
+
+void
+DocumentView::startSearch(const QString &term, bool useRegex) noexcept
+{
     if (!m_model->supports_text_search())
         return;
 
     // If it is not known yet, handleSearchResults() finds out when needed
     if (m_model->textLayer() == Model::TextLayer::No)
     {
-        showNoTextForSearch();
+        if (m_typed_search.active)
+            showNoHits();
+        else
+            showNoTextForSearch();
         return;
     }
 
@@ -946,7 +967,8 @@ DocumentView::Search(const QString &term, bool useRegex) noexcept
     // the single narrow page (handleSearchResults further trims hits by
     // the narrow rect). Otherwise honor m_search_scope for search_below
     // (from current page forward) and search_above (up to current page).
-    int pageFrom = 0;
+    const int here = m_search_from_typed ? m_typed_search.pageno : m_pageno;
+    int pageFrom   = 0;
     int pageTo   = -1;
     if (m_is_narrow)
     {
@@ -955,11 +977,11 @@ DocumentView::Search(const QString &term, bool useRegex) noexcept
     }
     else if (m_search_scope == SearchScope::Below)
     {
-        pageFrom = m_pageno;
+        pageFrom = here;
     }
     else if (m_search_scope == SearchScope::Above)
     {
-        pageTo = m_pageno;
+        pageTo = here;
     }
     m_search_from = pageFrom;
     m_search_to   = pageTo;
@@ -969,8 +991,233 @@ DocumentView::Search(const QString &term, bool useRegex) noexcept
     m_search_scope = SearchScope::All;
 
 #ifdef WITH_LUA
+    if (!m_typed_search.active)
+        dispatchLuaEvent(DispatchType::OnSearchStarted);
+#endif
+}
+
+// The end of a search without a match
+void
+DocumentView::showNoHits() noexcept
+{
+    emit searchCountChanged(0);
+    emit searchIndexChanged(-1);
+    if (m_search_from_typed)
+    {
+        m_current_search_hit_item->setPath(QPainterPath());
+        returnToTypedSearchStart();
+    }
+    if (!m_typed_search.active)
+        showNotice(tr("No matches found for "
+                      "the given term."),
+                   4.0f);
+}
+
+void
+DocumentView::beginTypedSearch() noexcept
+{
+    TypedSearch &t = m_typed_search;
+    t              = {};
+    t.active       = true;
+    t.pageno       = m_pageno;
+    t.scroll       = {m_hscroll->value(), m_vscroll->value()};
+    t.topLeft      = m_gview->mapToScene(m_gview->viewport()->rect().topLeft());
+    t.location     = CurrentLocation();
+    t.zoom         = m_current_zoom;
+    t.layout       = m_layout_mode;
+    t.scope        = std::exchange(m_search_scope, SearchScope::All);
+
+    t.old_term     = m_search_term;
+    t.old_regex    = m_search_regex;
+    t.old_from     = m_search_from;
+    t.old_to       = m_search_to;
+    t.old_one_page = m_search_one_page;
+    if (m_search_index >= 0
+        && m_search_index < static_cast<int>(m_search_hit_flat_refs.size()))
+        t.old_hit = m_search_hit_flat_refs[m_search_index];
+}
+
+void
+DocumentView::searchTyped(const QString &term, bool useRegex) noexcept
+{
+    if (!m_model->supports_text_search() || m_model->numPages() == 0)
+        return;
+
+    if (!m_typed_search.active)
+        beginTypedSearch();
+    m_search_from_typed = true;
+
+    if (term.isEmpty())
+    {
+        m_model->searchCancel();
+        setSearchBusy(false);
+        clearSearchHits();
+        m_search_term.clear();
+        m_search_quiet = false;
+        m_current_search_hit_item->setPath(QPainterPath());
+        emit searchCountChanged(-1);
+        emit searchIndexChanged(-1);
+        returnToTypedSearchStart();
+        return;
+    }
+
+    m_search_scope = m_typed_search.scope;
+    startSearch(term, useRegex);
+}
+
+void
+DocumentView::acceptTypedSearch(const QString &term, bool useRegex) noexcept
+{
+    if (!m_typed_search.active)
+    {
+        Search(term, useRegex);
+        return;
+    }
+
+    if (term.isEmpty())
+    {
+        searchTyped(term, useRegex);
+        m_typed_search.active = false;
+        emit searchClearRequested();
+        return;
+    }
+
+    m_typed_search.active = false;
+    if (term != m_search_term || useRegex != m_search_regex)
+    {
+        // Enter came before the last letters were searched
+        m_search_scope = m_typed_search.scope;
+        startSearch(term, useRegex);
+        return;
+    }
+
+#ifdef WITH_LUA
     dispatchLuaEvent(DispatchType::OnSearchStarted);
 #endif
+    if (m_search_busy)
+        return; // the handlers go on as after any search
+
+    if (m_search_hit_flat_refs.empty())
+    {
+        if (m_model->textLayer() == Model::TextLayer::Unknown)
+        {
+            setSearchBusy(true);
+            m_search_waiting = true;
+            m_model->checkTextLayer();
+        }
+        else
+            showNoHits();
+        return;
+    }
+
+    if (m_search_index >= 0
+        && m_search_index < static_cast<int>(m_search_hit_flat_refs.size()))
+    {
+        const HitRef ref = m_search_hit_flat_refs[m_search_index];
+        caretFollowSearchHit(ref.page,
+                             m_search_hits[ref.page][ref.indexInPage].quad);
+    }
+#ifdef WITH_LUA
+    dispatchLuaEvent(DispatchType::OnSearchFinished);
+#endif
+}
+
+void
+DocumentView::cancelTypedSearch() noexcept
+{
+    if (!m_typed_search.active)
+        return;
+
+    m_typed_search.active = false;
+    m_search_from_typed   = false;
+    m_model->searchCancel();
+    setSearchBusy(false);
+    clearSearchHits();
+    m_search_term.clear();
+    m_current_search_hit_item->setPath(QPainterPath());
+    returnToTypedSearchStart();
+
+    if (m_typed_search.old_term.isEmpty())
+    {
+        emit searchClearRequested();
+        return;
+    }
+
+    setSearchTerm(m_typed_search.old_term, m_typed_search.old_regex);
+    m_search_from     = m_typed_search.old_from;
+    m_search_to       = m_typed_search.old_to;
+    m_search_one_page = m_typed_search.old_one_page;
+    m_search_old_hit  = m_typed_search.old_hit;
+    m_search_quiet    = true;
+    setSearchBusy(true);
+    dispatchSearch();
+}
+
+void
+DocumentView::leaveTypedSearch() noexcept
+{
+    if (!m_typed_search.active)
+        return;
+
+    m_typed_search.active = false;
+    m_search_from_typed   = false;
+    if (!m_search_busy || m_search_quiet)
+        return;
+
+    // The results to come must not move the view any more
+    m_search_quiet   = true;
+    m_search_old_hit = {-1, 0};
+    if (m_search_index >= 0
+        && m_search_index < static_cast<int>(m_search_hit_flat_refs.size()))
+        m_search_old_hit = m_search_hit_flat_refs[m_search_index];
+}
+
+void
+DocumentView::returnToTypedSearchStart() noexcept
+{
+    const TypedSearch &t    = m_typed_search;
+    m_scroll_to_hit_pending = false;
+
+    if (t.zoom != m_current_zoom || t.layout != m_layout_mode)
+    {
+        if (t.location.pageno >= 0)
+            GotoLocation(t.location);
+        return;
+    }
+
+    // The scroll position is exact, unlike a location
+    if (m_pageno != t.pageno)
+        GotoPage(t.pageno);
+    m_hscroll->setValue(t.scroll.x());
+    m_vscroll->setValue(t.scroll.y());
+}
+
+// -1 if all the hits so far are before it. In the single page layout, this is
+// the first one on the page or after it.
+int
+DocumentView::firstHitAfterTypedSearchStart() const noexcept
+{
+    const bool single     = m_layout_mode == LayoutMode::SINGLE;
+    const bool horizontal = m_layout_mode == LayoutMode::HORIZONTAL;
+    const QPointF start   = m_typed_search.topLeft;
+
+    for (int i = 0; i < static_cast<int>(m_search_hit_flat_refs.size()); ++i)
+    {
+        const HitRef &ref = m_search_hit_flat_refs[i];
+        if (single)
+        {
+            if (ref.page >= m_typed_search.pageno)
+                return i;
+            continue;
+        }
+        const auto it = m_search_hits.constFind(ref.page);
+        if (it == m_search_hits.constEnd())
+            continue;
+        const QPointF p = hitSceneCenter(ref.page, (*it)[ref.indexInPage]);
+        if (horizontal ? p.x() > start.x() : p.y() > start.y())
+            return i;
+    }
+    return -1;
 }
 
 void
@@ -982,6 +1229,9 @@ DocumentView::SearchInPage(const int pageno, const QString &term) noexcept
 #endif
     if (!m_model->supports_text_search())
         return;
+
+    m_typed_search.active = false;
+    m_search_from_typed   = false;
 
     // If it is not known yet, handleSearchResults() finds out when needed
     if (m_model->textLayer() == Model::TextLayer::No)
@@ -1126,7 +1376,8 @@ DocumentView::GotoHit(int index) noexcept
     else
         renderPages();
 
-    caretFollowSearchHit(ref.page, hit.quad);
+    if (!m_typed_search.active) // it stays until Enter
+        caretFollowSearchHit(ref.page, hit.quad);
 }
 
 bool
