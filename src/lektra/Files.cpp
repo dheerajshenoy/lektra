@@ -440,7 +440,7 @@ Lektra::openFileSplitHelper(const QString &filename, const CallbackFn &callback,
     const int tabIndex = m_tab_widget->currentIndex();
 
     // Nothing to split: no tab is open, or the current one shows no document
-    // (startup page, messages, a tab that is not loaded yet)
+    // (messages, a tab that is not loaded yet)
     DocumentContainer *container
         = validTabIndex(tabIndex) ? m_tab_widget->container(tabIndex) : nullptr;
     if (!container)

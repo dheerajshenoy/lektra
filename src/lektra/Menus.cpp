@@ -510,11 +510,6 @@ Lektra::initMenubar() noexcept
     // --- Navigation Menu ---
     m_navMenu = m_menuBar->addMenu(tr("&Navigation"));
 
-    QAction *actionStartPage = m_navMenu->addAction(
-        tr("StartPage\t%1")
-            .arg(m_config.keybinds["show_startup_widget"].join(", ")),
-        this, &Lektra::showStartupWidget);
-
     m_actionGotoPage = m_navMenu->addAction(
         tr("Goto Page\t%1").arg(m_config.keybinds["page_goto"].join(", ")),
         this, [this]() { Lektra::Goto_page(); });
@@ -766,7 +761,6 @@ Lektra::initMenubar() noexcept
     // Navigation — Freedesktop `go-*` icons render as directional arrows
     // in every mainstream theme; SP_Media* keep a play-transport metaphor
     // as fallback for non-themed environments.
-    actionStartPage->setIcon(th("go-home", QStyle::SP_DirHomeIcon));
     m_actionGotoPage->setIcon(th("go-jump", QStyle::SP_ArrowRight));
     m_actionFirstPage->setIcon(th("go-first", QStyle::SP_MediaSkipBackward));
     m_actionPrevPage->setIcon(th("go-previous", QStyle::SP_MediaSeekBackward));
@@ -947,7 +941,7 @@ Lektra::updateUiEnabledState() noexcept
     else
     {
         m_statusbar->setModeVisible(true);
-        m_statusbar->setProgressVisible(true);
+        m_statusbar->setProgressVisible(hasFile);
         if (hasFile)
         {
             updateSelectionModeActions();

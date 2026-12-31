@@ -5,6 +5,7 @@
 ### Breaking Changes
 
 - Lua: `view:open(file)` now opens the file in that view, in place of its document (asking about unsaved changes first), as documented; before, it opened a new tab. Use `lektra.cmd.execute("file_open_tab", { file })` for a new tab
+- The startup page is gone, with its `show_startup_widget` command and the `window.startup_tab` option; remove that line from your `config.toml`. It only listed the recent files, which are in `files_recent` (`Alt+Shift+O`) and File > Recent Files. Closing the last tab now leaves an empty window
 
 ### New Features
 
@@ -51,10 +52,10 @@
 - Reloading a document with unsaved changes no longer leaves it marked as modified: the changes are gone
 - The tab shows the new file name after saving to a new file (`behavior.save_mode`)
 - Starting a search while another one is running no longer mixes in matches of the old one
-- Fix a crash when opening a file in a split while the startup page, the messages or a tab that is not loaded yet is shown; the file now opens in a new tab
+- Fix a crash when opening a file in a split while the messages or a tab that is not loaded yet is shown; the file now opens in a new tab
 - Opening files in a running instance: `--page` now also works with several files, `--command` waits until the file has loaded, and the first of several files is shown, as when starting Lektra
 - An unknown command given with `--command` is now also reported in the message bar, and no longer ignored by a running instance
-- The startup page, the document properties, the "Save as" dialog and parts of the pickers can now be translated
+- The document properties, the "Save as" dialog and parts of the pickers can now be translated
 - Reloading a document, finding out the type of a file that is opened, generating an outline and listing folders in the file picker no longer freeze the window, e.g. with large files or slow network folders. The old document stays usable until the reloaded one is ready
 - An edit made while a document is reloaded after saving it is kept. While a file changed by another program is reloaded, saving is refused so that it cannot overwrite the change
 - Opening a file while another one is still loading in the same view no longer ends up showing the other one

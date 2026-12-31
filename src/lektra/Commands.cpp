@@ -244,9 +244,6 @@ Lektra::Read_args_parser(const argparse::ArgumentParser &argparser) noexcept
         m_config.behavior.open_last_visited = false;
         openRequested(request);
     }
-
-    if (m_tab_widget->count() == 0 && m_config.window.startup_tab)
-        showStartupWidget();
 }
 
 void
@@ -1174,9 +1171,6 @@ Lektra::initCommands() noexcept
 #endif
 
     // Help / About
-    m_command_manager->reg("show_startup_widget", tr("Show startup screen"),
-                           [this](const QStringList &)
-    { showStartupWidget(); });
     m_command_manager->reg(
         "messages",
         tr("Show the messages tab: every message shown so far, including "

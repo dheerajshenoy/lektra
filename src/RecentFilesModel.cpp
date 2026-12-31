@@ -4,7 +4,7 @@
 #include <QMetaType>
 
 RecentFilesModel::RecentFilesModel(QObject *parent)
-    : QAbstractTableModel(parent), m_home_path(QString(getenv("HOME")))
+    : QAbstractTableModel(parent)
 {
 }
 
@@ -39,7 +39,7 @@ RecentFilesModel::data(const QModelIndex &index, int role) const
         switch (index.column())
         {
             case ColumnType::FilePath:
-                return displayPath(entry.file_path);
+                return entry.file_path;
             case ColumnType::LastAccessed:
                 return QLocale().toString(entry.last_accessed,
                                           QLocale::ShortFormat);
@@ -187,28 +187,6 @@ void
 RecentFilesModel::markClean()
 {
     m_original_entries = m_entries;
-}
-
-void
-RecentFilesModel::setDisplayHomePath(bool enabled) noexcept
-{
-    m_use_tilde = enabled;
-}
-
-QString
-RecentFilesModel::displayPath(const QString &path) const
-{
-    if (!m_use_tilde || m_home_path.isEmpty())
-        return path;
-
-    if (path.startsWith(m_home_path))
-    {
-        QString display = path;
-        display.replace(m_home_path, "~/");
-        return display;
-    }
-
-    return path;
 }
 
 bool

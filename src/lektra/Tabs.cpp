@@ -5,7 +5,6 @@
 #include "Lektra.hpp"
 #include "PageLocation.hpp"
 #include "SearchBar.hpp"
-#include "StartupWidget.hpp"
 #include "TabBar.hpp"
 
 #include <QCursor>
@@ -119,16 +118,7 @@ Lektra::closeTabNow(int index) noexcept
         return;
 
     const QString tabRole = widget->property("tabRole").toString();
-    if (tabRole == "startup")
-    {
-        if (m_startup_widget)
-        {
-            m_startup_widget->deleteLater();
-            m_startup_widget = nullptr;
-        }
-    }
-
-    else if (tabRole == "messages")
+    if (tabRole == "messages")
     {
         // The log itself stays; reopening the tab shows it all again.
         if (m_messages_widget)
@@ -144,7 +134,7 @@ Lektra::closeTabNow(int index) noexcept
     {
         setCurrentDocumentView(nullptr);
         // setCurrentDocumentView returns early if m_doc was already null (the
-        // closed tab was a startup/messages tab), which would leave that
+        // closed tab was the messages tab), which would leave that
         // tab's title in the statusbar.
         updateStatusbar();
         if (m_config.behavior.close_on_last_tab)
@@ -422,7 +412,7 @@ Lektra::handleTabContextMenu(int index, const QPoint &globalPos) noexcept
         return;
     }
 
-    // Of the active split. Empty for the startup page and the like.
+    // Of the active split. Empty for the messages tab and the like.
     TabBar::TabData tab;
     handleTabDataRequested(index, &tab);
     const QString path = tab.filePath;
@@ -1136,13 +1126,8 @@ Lektra::Tab_close(int tabno) noexcept
 #endif
 
     // (Unless a script has just opened another one)
-    if (m_tab_widget->count() == 0)
-    {
-        if (m_config.behavior.close_on_last_tab)
-            close();
-        else
-            showStartupWidget();
-    }
+    if (m_tab_widget->count() == 0 && m_config.behavior.close_on_last_tab)
+        close();
 
     updateUiEnabledState();
 }

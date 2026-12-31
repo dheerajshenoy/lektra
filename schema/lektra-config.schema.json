@@ -454,11 +454,6 @@
     "window": {
       "type": "object",
       "properties": {
-        "startup_tab": {
-          "type": "boolean",
-          "default": false,
-          "description": "Show startup widget tab (since 0.3.0)"
-        },
         "fullscreen": {
           "type": "boolean",
           "default": false,
@@ -3351,7 +3346,7 @@
         "close_on_last_tab": {
           "type": "boolean",
           "default": false,
-          "description": "Quit LEKTRA when the last open tab is closed. When false (the default), an empty window remains — the startup widget may be shown if that path is taken. `confirm_on_quit` still applies. (since 0.7.8)"
+          "description": "Quit LEKTRA when the last open tab is closed. When false (the default), an empty window remains. `confirm_on_quit` still applies. (since 0.7.8)"
         },
         "high_contrast": {
           "type": "object",
@@ -4544,7 +4539,7 @@
               "close_on_last_tab": {
                 "type": "boolean",
                 "default": false,
-                "description": "Quit LEKTRA when the last open tab is closed. When false (the default), an empty window remains — the startup widget may be shown if that path is taken. `confirm_on_quit` still applies. (since 0.7.8)"
+                "description": "Quit LEKTRA when the last open tab is closed. When false (the default), an empty window remains. `confirm_on_quit` still applies. (since 0.7.8)"
               },
               "high_contrast": {
                 "type": "object",

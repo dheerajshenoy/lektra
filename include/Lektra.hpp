@@ -25,7 +25,6 @@
 #include "RecentFilesPicker.hpp"
 #include "RecentFilesStore.hpp"
 #include "SearchBar.hpp"
-#include "StartupWidget.hpp"
 #include "Statusbar.hpp"
 #include "TabBar.hpp"
 #include "TabWidget.hpp"
@@ -510,7 +509,7 @@ private:
 
     // Insert a newly opened tab at the position dictated by
     // m_config.tabs.open_position (End / Start / AfterCurrent) and return
-    // the actual inserted index. The Startup widget uses plain addTab
+    // the actual inserted index. The messages tab uses plain addTab
     // directly and does not go through this helper.
     int insertNewTab(QWidget *page, const QString &title) noexcept;
     // When >= 0, the next insertNewTab() puts its tab at exactly this index
@@ -614,9 +613,7 @@ private:
     void clearKBHintsOverlay() noexcept;
     void handleFSFileChanged(const QString &filePath) noexcept;
     void onFileReloadTimer() noexcept;
-    void showStartupWidget() noexcept;
     void showMessagesTab() noexcept;
-    void updateActionsAndStuffForSystemTabs() noexcept;
     void updatePageNavigationActions() noexcept;
     void updateHistoryNavigationActions() noexcept;
     void updateSelectionModeActions() noexcept;
@@ -793,7 +790,6 @@ private:
     } m_presentation;
     LaserTrail *m_laser_trail             = nullptr;
     ColorEyedrop *m_color_eyedrop         = nullptr;
-    StartupWidget *m_startup_widget       = nullptr;
     MessagesWidget *m_messages_widget     = nullptr;
     LinkHintMode m_link_hint_current_mode = LinkHintMode::None;
     QMap<QString, Model::LinkInfo> m_link_hint_map;

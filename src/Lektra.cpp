@@ -5,7 +5,6 @@
 #include "DocumentView.hpp"
 #include "GraphicsView.hpp"
 #include "SearchBar.hpp"
-#include "StartupWidget.hpp"
 #include "SynctexTarget.hpp"
 #include "TabBar.hpp"
 #include "toml.hpp"
@@ -603,33 +602,6 @@ Lektra::updateStatusbar() noexcept
     }
 }
 
-void
-Lektra::showStartupWidget() noexcept
-{
-    if (m_startup_widget)
-    {
-        int index = m_tab_widget->indexOf(m_startup_widget);
-        if (index != -1)
-            m_tab_widget->setCurrentIndex(index);
-        return;
-    }
-
-    m_startup_widget = new StartupWidget(&m_recent_files_store, m_tab_widget);
-    connect(m_startup_widget, &StartupWidget::openFileRequested, this,
-            [this](const QString &path)
-    {
-        OpenFileInNewTab(path, [this](void *)
-        {
-            int index = m_tab_widget->indexOf(m_startup_widget);
-            if (index != -1)
-                m_tab_widget->tabCloseRequested(index);
-        });
-    });
-    int index = m_tab_widget->addTab(m_startup_widget, tr("Startup"));
-    m_tab_widget->setCurrentIndex(index);
-    m_statusbar->setFilePath(tr("Start Page"));
-}
-
 // The messages tab: every message Lektra has shown or reported. There is
 // only ever one; showing it again switches to it.
 void
@@ -649,15 +621,6 @@ Lektra::showMessagesTab() noexcept
     const int index   = m_tab_widget->addTab(m_messages_widget, tr("Messages"));
     m_tab_widget->setCurrentIndex(index);
     m_statusbar->setFilePath(tr("Messages"));
-}
-
-// Update actions and stuff for system tabs
-void
-Lektra::updateActionsAndStuffForSystemTabs() noexcept
-{
-    m_statusbar->setPageInfoVisible(true);
-    updateUiEnabledState();
-    m_statusbar->setFilePath(tr("Start Page"));
 }
 
 void
@@ -815,7 +778,7 @@ void
 Lektra::updateWindowTitle() noexcept
 {
     QString name = m_doc ? m_doc->fileName() : QString();
-    if (name.isEmpty()) // start page, messages, or a file that failed to open
+    if (name.isEmpty()) // messages, or a file that failed to open
         name = m_tab_widget->tabText(m_tab_widget->currentIndex());
     if (name.isEmpty())
     {

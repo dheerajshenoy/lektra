@@ -453,12 +453,6 @@ struct Config
         // @added 0.3.0
         bool fullscreen = false;
 
-        // @desc Show startup widget tab
-        // @type bool
-        // @default true
-        // @added 0.3.0
-        bool startup_tab = false;
-
         // @desc Title format for the window title
         // @type str
         // @default "%1 - lektra"
@@ -1905,8 +1899,7 @@ struct Config
 
         // @desc {
         // Quit LEKTRA when the last open tab is closed. When false (the
-        // default), an empty window remains — the startup widget may be
-        // shown if that path is taken. `confirm_on_quit` still applies.
+        // default), an empty window remains. `confirm_on_quit` still applies.
         // }
         // @type bool
         // @default false

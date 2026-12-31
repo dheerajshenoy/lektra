@@ -42,14 +42,10 @@ public:
     bool isDirty() const noexcept;
     void revertAll();
     void markClean();
-    void setDisplayHomePath(bool enabled) noexcept;
 
 private:
-    QString displayPath(const QString &path) const;
     bool parseDateTime(const QVariant &value, QDateTime *out) const;
 
     std::vector<RecentFileEntry> m_entries;
     std::vector<RecentFileEntry> m_original_entries;
-    QString m_home_path;
-    bool m_use_tilde{false};
 };

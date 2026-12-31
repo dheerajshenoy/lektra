@@ -154,7 +154,6 @@ lektra.opt.portal = {}
 ---@class OptWindow
 ---@field bg? Color Window background color (`Color`).
 ---@field fullscreen? boolean Start in fullscreen mode.
----@field startup_tab? boolean Open a new tab on startup.
 ---@field title_format? string Printf-style format string for the window title.
 ---@field initial_size? integer[] Two-element array `{width, height}` for the initial window size.
 lektra.opt.window = {}

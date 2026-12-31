@@ -402,7 +402,6 @@ build()
     r.text("split", F(portal.split));
 
     r.section("window", Global);
-    r.boolean("startup_tab", F(window.startup_tab));
     r.boolean("fullscreen", F(window.fullscreen));
     r.color("bg", F(window.bg)).onChange([](Lektra *lk) { lk->applyWindowBackground(); });
     r.custom("initial_size");
