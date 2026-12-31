@@ -282,6 +282,7 @@ public:
     void LastPage() noexcept;
     void NextPage() noexcept;
     void OpenContainingFolder() noexcept;
+    void openFolderOf(const QString &file) noexcept;
     void Bibtex() noexcept;
     // Opens a file in the view `on_doc_id` in place of its document (asking
     // about unsaved changes), or in a new tab if there is no such view.
@@ -387,8 +388,9 @@ public:
     void TextSquigglyCurrentSelection() noexcept;
     void TextStrikeOutCurrentSelection() noexcept;
     void TabsCloseLeft() noexcept;
-    void TabsCloseRight() noexcept;
-    void TabsCloseOthers() noexcept;
+    // Of the tab at `index` (default: the current one)
+    void TabsCloseRight(int index = -1) noexcept;
+    void TabsCloseOthers(int index = -1) noexcept;
     void Reshow_jump_marker() noexcept;
     void Show_recent_files_picker() noexcept;
     void Show_file_picker() noexcept;
@@ -629,6 +631,11 @@ private:
     bool handleLinkHintEvent(QEvent *event) noexcept;
     bool handleCaretFindEvent(QEvent *event) noexcept;
     void handleTabContextMenu(int index, const QPoint &globalPos) noexcept;
+    // Reloads all splits of the tab. Asks about unsaved changes first.
+    void reloadTab(int index) noexcept;
+    // Opens the file of the tab again, in a new tab next to it that looks the
+    // same.
+    void duplicateTab(int index) noexcept;
     void showMultiTabMenu(const QList<int> &indices,
                           const QPoint &globalPos) noexcept;
     QStringList tabFilePaths(const QList<int> &indices) noexcept;

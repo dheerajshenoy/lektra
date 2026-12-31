@@ -84,7 +84,6 @@
 - [ ] Remember window size, position and dock layout
 - [ ] Switch to the tab that already shows a file instead of opening it again (option). `findOpenView` already exists.
 - [ ] Reopen closed tabs in order, with page and zoom. `reopen_last_closed_file` now takes the newest recent file, which may still be open.
-- [ ] More in the tab context menu: copy path, open folder, reload, duplicate, close others, close to the right
 - [ ] Mark tabs with unsaved changes
 - [ ] Sessions: save them regularly so they survive a crash, store the active tab, load tabs lazily, and set the session name when loading into the current window
 - [ ] Moving tabs to a new window or merging them as splits should keep page, zoom and rotation

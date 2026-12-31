@@ -39,10 +39,12 @@
 - "Save As" suggests the path of the current file and goes on with the new one: later saves go there, and the original stays as it was last saved
 - `file_save_as` takes a path, e.g. `file_save_as ~/copy.pdf`; it asks before replacing another file
 - Lua: add `view:save_as(path)`
+- More in the right click menu of a tab: copy its path, open its folder, reload it, duplicate it, and close the other tabs or those to the right
 
 ### Bug Fixes
 
 - "Save As" into the file that is open no longer risks damaging it, and one that fails leaves an existing file as it was
+- Reloading a document with unsaved changes no longer leaves it marked as modified: the changes are gone
 - The tab shows the new file name after saving to a new file (`behavior.save_mode`)
 - Starting a search while another one is running no longer mixes in matches of the old one
 - Fix a crash when opening a file in a split while the startup page, the messages or a tab that is not loaded yet is shown; the file now opens in a new tab

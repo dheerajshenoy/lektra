@@ -412,6 +412,9 @@ Lektra::handleTabDetachedToNewWindow(int index,
 void
 Lektra::handleTabContextMenu(int index, const QPoint &globalPos) noexcept
 {
+    if (!validTabIndex(index)) // beside the tabs
+        return;
+
     const QList<int> selected = m_tab_widget->tabBar()->selectedTabs();
     if (selected.size() > 1 && selected.contains(index))
     {
@@ -419,9 +422,29 @@ Lektra::handleTabContextMenu(int index, const QPoint &globalPos) noexcept
         return;
     }
 
+    // Of the active split. Empty for the startup page and the like.
+    TabBar::TabData tab;
+    handleTabDataRequested(index, &tab);
+    const QString path = tab.filePath;
+    const bool hasFile = !path.isEmpty();
+
+    DocumentContainer *container = m_tab_widget->container(index);
+
     QMenu menu;
-    if (DocumentContainer *container = m_tab_widget->container(index);
-        container && container->getViewCount() > 1)
+    menu.addAction(tr("Copy Path"), this, [this, path]()
+    { m_clipboard->setText(path); })->setEnabled(hasFile);
+    menu.addAction(tr("Open Containing Folder"), this, [this, path]()
+    { openFolderOf(path); })->setEnabled(hasFile);
+    menu.addSeparator();
+
+    // A tab that is not loaded yet reads its file when it is shown
+    menu.addAction(tr("Reload"), this, [this, index]() { reloadTab(index); })
+        ->setEnabled(hasFile && container);
+    menu.addAction(tr("Duplicate Tab"), this, [this, index]()
+    { duplicateTab(index); })->setEnabled(hasFile);
+    menu.addSeparator();
+
+    if (container && container->getViewCount() > 1)
     {
         menu.addAction(tr("Move Splits to Separate Tabs"), this,
                        [this, index]() { splitTabsIntoTabs({index}); });
@@ -435,11 +458,70 @@ Lektra::handleTabContextMenu(int index, const QPoint &globalPos) noexcept
         if (!data.filePath.isEmpty())
             handleTabDetachedToNewWindow(index, data);
     });
+    menu.addSeparator();
 
+    const int count = m_tab_widget->count();
     menu.addAction(tr("Close Tab"), this,
                    [this, index]() { m_tab_widget->tabCloseRequested(index); });
+    menu.addAction(tr("Close Other Tabs"), this, [this, index]()
+    { TabsCloseOthers(index); })->setEnabled(count > 1);
+    menu.addAction(tr("Close Tabs to the Right"), this, [this, index]()
+    { TabsCloseRight(index); })->setEnabled(index < count - 1);
 
     menu.exec(globalPos);
+}
+
+void
+Lektra::reloadTab(int index) noexcept
+{
+    DocumentContainer *container = m_tab_widget->container(index);
+    if (!container)
+        return;
+
+    // The dialog runs an event loop, in which a view may go away
+    QList<QPointer<DocumentView>> views;
+    for (DocumentView *view : container->getAllViews())
+        views.append(view);
+
+    if (!confirmClose(container->getAllViews(), false))
+        return;
+
+    for (const QPointer<DocumentView> &view : std::as_const(views))
+        if (view)
+            view->reloadFile();
+}
+
+void
+Lektra::duplicateTab(int index) noexcept
+{
+    TabBar::TabData tab;
+    handleTabDataRequested(index, &tab);
+    if (tab.filePath.isEmpty())
+        return;
+
+    const DocumentContainer *container = m_tab_widget->container(index);
+    const bool noHistory
+        = container && container->view() && container->view()->noHistory();
+
+    m_tab_insert_index = index + 1;
+    DocumentView *view = OpenFileInNewTab(tab.filePath, {}, noHistory);
+    m_tab_insert_index = -1;
+
+    // One that is not loaded yet looks like any file that is opened
+    if (!view || !container)
+        return;
+
+    connect(view, &DocumentView::openFileFinished, view, [view, tab]()
+    {
+        // After the jump to the saved page, see OpenFileInNewTab()
+        QTimer::singleShot(0, view, [view, tab]()
+        {
+            view->setRotation(tab.rotation);
+            view->setInvertColor(tab.invertColor);
+            view->setZoom(tab.zoom);
+            view->GotoPage(tab.currentPage - 1);
+        });
+    }, Qt::SingleShotConnection);
 }
 
 void
@@ -1109,36 +1191,34 @@ Lektra::TabsCloseLeft() noexcept
 }
 
 void
-Lektra::TabsCloseRight() noexcept
+Lektra::TabsCloseRight(int index) noexcept
 {
-    const int currentIndex = m_tab_widget->currentIndex();
-    const int ntabs        = m_tab_widget->count();
+    if (index < 0)
+        index = m_tab_widget->currentIndex();
+    const int ntabs = m_tab_widget->count();
 
-    if (currentIndex < 0 || currentIndex >= ntabs - 1)
+    if (index < 0 || index >= ntabs - 1)
         return;
 
     QList<int> indices;
-    for (int i = ntabs - 1; i > currentIndex; --i)
+    for (int i = ntabs - 1; i > index; --i)
         indices << i;
     closeTabs(indices);
 }
 
 void
-Lektra::TabsCloseOthers() noexcept
+Lektra::TabsCloseOthers(int index) noexcept
 {
+    if (index < 0)
+        index = m_tab_widget->currentIndex();
+    if (!validTabIndex(index))
+        return;
+
     const int ntabs = m_tab_widget->count();
-
-    if (ntabs == 0)
-        return;
-
-    const int currentIndex = m_tab_widget->currentIndex();
-
-    if (currentIndex < 0)
-        return;
 
     QList<int> indices;
     for (int i = ntabs - 1; i >= 0; --i)
-        if (i != currentIndex)
+        if (i != index)
             indices << i;
     closeTabs(indices);
 }

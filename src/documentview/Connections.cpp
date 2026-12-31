@@ -1617,6 +1617,15 @@ DocumentView::handleReloadFinished(bool reloaded) noexcept
     if (m_reload_own)
         m_own_save_reloaded = true;
 
+    // Unsaved edits are not in what was read, so there is nothing left to save
+    // or undo. (After a save without new edits, the undo steps still match.)
+    if (m_is_modified)
+    {
+        m_model->undoStack()->clear();
+        m_model->undoStack()->setClean();
+        setModified(false);
+    }
+
     m_search_waiting = false;
     m_caret_waiting  = false;
     m_caret_waiting_motion = nullptr;

@@ -851,9 +851,16 @@ Lektra::reloadDocument() noexcept
 void
 Lektra::OpenContainingFolder() noexcept
 {
-    if (m_doc && !m_doc->filePath().isEmpty())
-        QDesktopServices::openUrl(QUrl::fromLocalFile(
-            QFileInfo(m_doc->filePath()).absolutePath()));
+    if (m_doc)
+        openFolderOf(m_doc->filePath());
+}
+
+void
+Lektra::openFolderOf(const QString &file) noexcept
+{
+    if (!file.isEmpty())
+        QDesktopServices::openUrl(
+            QUrl::fromLocalFile(QFileInfo(file).absolutePath()));
 }
 
 void
