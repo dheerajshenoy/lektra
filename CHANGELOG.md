@@ -17,6 +17,7 @@
 - Add a Window menu (splits and tabs) and many more actions to the menubar: search, copy, rotate/flip, zoom reset, reload, bookmarks, presentation mode and more
 - Add `behavior.max_image_size_mb` to limit the size of images that get loaded (default 4096 MB, 0 for no limit)
 - `rendering.dpr` now defaults to the screen's own pixel ratio (`0`), so pages are sharp on HiDPI screens without setting it by hand
+- `behavior.page_history` now defaults to 25 positions (was 5), so you can go back further after following references
 - `behavior.mupdf_store_size` now defaults to 256 MB (was 64 MB) so image-heavy pages re-render faster
 - The link hover preview (`links.hover_preview.enabled`) is now on by default
 - DOIs (such as `10.1000/xyz` or `doi:10.1000/xyz`) are now detected as links to doi.org when `links.detect_urls` is on; URL detection is now on by default (`links.detect_urls = false` turns it off)

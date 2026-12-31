@@ -3219,8 +3219,8 @@
         },
         "page_history": {
           "type": "integer",
-          "default": 5,
-          "description": "Page history location limit to keep track (since 0.3.0)"
+          "default": 25,
+          "description": "Number of positions kept in each view for going back and forward (location_prev, location_next). A jump can take two: where it started and where it went (since 0.3.0)"
         },
         "invert_mode": {
           "type": "boolean",
@@ -4407,8 +4407,8 @@
               },
               "page_history": {
                 "type": "integer",
-                "default": 5,
-                "description": "Page history location limit to keep track (since 0.3.0)"
+                "default": 25,
+                "description": "Number of positions kept in each view for going back and forward (location_prev, location_next). A jump can take two: where it started and where it went (since 0.3.0)"
               },
               "invert_mode": {
                 "type": "boolean",

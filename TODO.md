@@ -77,7 +77,6 @@
 - [ ] Smooth scrolling (optional), and kinetic scrolling on touchscreens
 - [ ] Copy selected text to the primary selection on X11 and Wayland (middle-click paste)
 - [ ] Accept percentages in the zoom dialog, over the full 1% to 10000% range (now factors 0.1 to 10)
-- [ ] Raise the default `behavior.page_history_limit`: 5 jumps is little when following references
 - [ ] Keep the screen on in presentation mode
 - [ ] Export highlights and comments as Markdown or plain text, with page numbers, to a path given as argument (now JSON only)
 

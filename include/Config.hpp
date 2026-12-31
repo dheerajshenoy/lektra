@@ -1976,11 +1976,15 @@ struct Config
         // @added 0.3.0
         int num_recent_files = 10;
 
-        // @desc Page history location limit to keep track
+        // @desc {
+        // Number of positions kept in each view for going back and forward
+        // (location_prev, location_next). A jump can take two: where it
+        // started and where it went
+        // }
         // @type int
-        // @default 5
+        // @default 25
         // @added 0.3.0
-        int page_history_limit = 5;
+        int page_history_limit = 25;
 
         // @desc Initial interaction mode
         // @type str

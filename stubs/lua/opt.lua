@@ -601,7 +601,7 @@ lektra.opt.rendering = {
 ---@field mupdf_store_size? integer Maximum size of MuPDF's internal decoded-image / glyph store, in MB.
 ---@field num_recent_files? integer Maximum number of recent files to list (negative for no limit). 0 also forgets the last visited pages.
 ---@field open_last_visited? boolean Reopen the last visited document on startup.
----@field page_history_limit? integer Maximum number of entries in the page-navigation history (parsed from TOML key `page_history`).
+---@field page_history_limit? integer Number of positions kept in each view for going back and forward (default 25); a jump can take two. The TOML key is `page_history`.
 ---@field preload_pages? integer Number of pages to pre-render ahead of the current page.
 ---@field recent_files? boolean Track recently opened files.
 ---@field remember_last_visited? boolean Remember and restore the last visited page.

@@ -210,6 +210,13 @@ default `links.url_regex` also detects DOIs, with or without a `doi:` prefix,
 and links them to `https://doi.org/`. Set `links.url_regex` to change what is
 detected.
 
+## LOCATION HISTORY
+
+The `behavior.page_history` option sets how many positions each view keeps for
+going back and forward with `location_prev` and `location_next` (default `25`).
+A jump, such as following a link, can take two: where it started and where it
+went.
+
 ## MESSAGE BAR
 
 Short notices, such as a search without matches or a page number that is out of
