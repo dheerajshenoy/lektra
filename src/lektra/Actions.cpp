@@ -565,11 +565,6 @@ Lektra::printDocument(
         report(false, tr("There is no document to print."));
         return;
     }
-    if (view->fileType() == Model::FileType::DJVU)
-    {
-        report(false, tr("Printing DjVu documents is not supported yet."));
-        return;
-    }
     if (!view->model()->canPrint())
     {
         report(false, tr("This document does not allow printing."));

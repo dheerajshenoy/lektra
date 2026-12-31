@@ -747,21 +747,33 @@ public:
     // drawn into a rectangle of that size; its dots per meter give its real
     // resolution. Image files are returned at most at `dpi` (never enlarged;
     // the current frame of an animated one) and the transparency is flattened
-    // on white. Null for DjVu, or when the image would be too big (about
-    // 512 MB). Loads the page if needed and uses its own MuPDF context, so it
-    // may run off the GUI thread.
+    // on white. DjVu pages are also returned at most at `dpi`, or at the
+    // resolution of the scan if that is lower. Null when the image would be too
+    // big (about 512 MB). Loads the page if needed and uses its own MuPDF
+    // context, so it may run off the GUI thread.
+    // `paperPts` is the printable area the page will be fitted to, turned to
+    // match it. If given, SVG and DjVu pages are drawn so that they have `dpi`
+    // there instead of at their own size.
     [[nodiscard]] QImage
     renderPageForPrint(int pageno, float dpi, bool grayscale = false,
-                       const std::shared_ptr<RenderCancel> &cancel
-                       = nullptr) noexcept;
+                       const std::shared_ptr<RenderCancel> &cancel = nullptr,
+                       const QSizeF &paperPts = {}) noexcept;
     // renderPageForPrint on the render pool. The model waits for it when it
     // closes, so the caller need not keep the document alive; a cancelled or
     // refused render gives a null image.
     [[nodiscard]] QFuture<QImage>
     renderPageForPrintAsync(int pageno, float dpi, bool grayscale,
-                            std::shared_ptr<RenderCancel> cancel) noexcept;
+                            std::shared_ptr<RenderCancel> cancel,
+                            const QSizeF &paperPts = {}) noexcept;
     // False if the document forbids printing (a PDF's permissions).
     [[nodiscard]] bool canPrint() const noexcept;
+    // Whether renderPageForPrint() may make an image this large.
+    [[nodiscard]] static bool printSizeAllowed(qint64 width, qint64 height,
+                                               int components) noexcept;
+    // How much larger a page gets when it is fitted to the paper, which is
+    // turned to match it; 1 if either size is empty.
+    [[nodiscard]] static double printScale(const QSizeF &pagePts,
+                                           const QSizeF &paperPts) noexcept;
 
     // Without `signatures` the digital signatures of a PDF are left out.
     Properties properties(bool signatures = true) noexcept;
@@ -1345,9 +1357,11 @@ private:
     // cannot be decoded.
     DjvuPage djvuPage(int pageno) noexcept;
     // Draws `region` of the page when it is `full` pixels large (after the
-    // rotation), in the configured colours.
+    // rotation), in the colours of the file.
     QImage drawDjvuPage(const DjvuPage &page, int rotation, QSize full,
                         const QRect &region) noexcept;
+    // Gives a drawn page the configured colours and high contrast.
+    void applyDjvuColors(QImage &image) const noexcept;
     void clearDjvuPages() noexcept;
     // In points; empty if it cannot be read. Call with m_doc_mutex held.
     PageDimension djvuPageSize(int pageno) const noexcept;
@@ -1363,6 +1377,10 @@ private:
     QImage
     renderDjvuPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
                         const std::shared_ptr<RenderCancel> &cancel) noexcept;
+    QImage renderDjvuPageForPrint(
+        int pageno, float dpi, bool grayscale,
+        const std::shared_ptr<RenderCancel> &cancel,
+        const QSizeF &paperPts) noexcept;
     [[nodiscard]] int addRectAnnotation(const int pageno, const fz_rect &rect,
                                         const QString &content = {}) noexcept;
     // A mark for the area to redact; nothing is removed until applyRedactions

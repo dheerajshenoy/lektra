@@ -415,7 +415,7 @@ function View:export_highlights(path) end
 
 ---Prints the document. Each page is fitted to the paper, and the paper is turned to match the page.
 ---Returns `true` once printing has started; the result comes later, to `callback`.
----Not supported for DjVu, and refused for a PDF that does not allow printing.
+---Refused for a PDF that does not allow printing.
 ---```lua
 ---view:print({ file = "/tmp/out.pdf", pages = "1-3" }, function(ok, err)
 ---    if not ok then print("could not print:", err) end

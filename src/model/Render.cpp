@@ -1776,12 +1776,24 @@ Model::linkTarget(int pageno, QPointF pt) noexcept
 static constexpr int MAX_PRINT_EDGE     = 32768;
 static constexpr qint64 MAX_PRINT_BYTES = 512LL * 1024 * 1024;
 
-static bool
-printSizeAllowed(qint64 width, qint64 height, int components) noexcept
+bool
+Model::printSizeAllowed(qint64 width, qint64 height, int components) noexcept
 {
     return width > 0 && height > 0 && width <= MAX_PRINT_EDGE
            && height <= MAX_PRINT_EDGE
            && width * height * components <= MAX_PRINT_BYTES;
+}
+
+double
+Model::printScale(const QSizeF &pagePts, const QSizeF &paperPts) noexcept
+{
+    if (pagePts.isEmpty() || paperPts.isEmpty())
+        return 1.0;
+    const auto [pageShort, pageLong]
+        = std::minmax({pagePts.width(), pagePts.height()});
+    const auto [paperShort, paperLong]
+        = std::minmax({paperPts.width(), paperPts.height()});
+    return std::min(paperLong / pageLong, paperShort / pageShort);
 }
 
 // An image file as it is printed: flattened on white, in RGB or gray, and
@@ -1801,7 +1813,7 @@ printImage(const QImage &source, const QSizeF &pagePts, float dpi,
         img = img.scaled(QSize(wantW, wantH), Qt::IgnoreAspectRatio,
                          Qt::SmoothTransformation);
 
-    if (!printSizeAllowed(img.width(), img.height(), grayscale ? 1 : 3))
+    if (!Model::printSizeAllowed(img.width(), img.height(), grayscale ? 1 : 3))
         return {};
 
     QImage out;
@@ -1828,11 +1840,15 @@ printImage(const QImage &source, const QSizeF &pagePts, float dpi,
 
 QImage
 Model::renderPageForPrint(int pageno, float dpi, bool grayscale,
-                          const std::shared_ptr<RenderCancel> &cancel) noexcept
+                          const std::shared_ptr<RenderCancel> &cancel,
+                          const QSizeF &paperPts) noexcept
 {
-    if (dpi <= 0.0f || pageno < 0 || pageno >= m_page_count
-        || m_filetype == FileType::DJVU)
+    if (dpi <= 0.0f || pageno < 0 || pageno >= m_page_count)
         return {};
+
+    if (m_filetype == FileType::DJVU)
+        return renderDjvuPageForPrint(pageno, dpi, grayscale, cancel,
+                                      paperPts);
 
     if (m_is_image)
     {
@@ -1842,6 +1858,7 @@ Model::renderPageForPrint(int pageno, float dpi, bool grayscale,
         // An SVG is drawn anew, as sharp as the printer wants it
         if (m_svg)
         {
+            dpi *= static_cast<float>(printScale(QSizeF(w, h), paperPts));
             const QSize size(qMax(1, qRound(w * dpi / 72.0)),
                              qMax(1, qRound(h * dpi / 72.0)));
             if (printSizeAllowed(size.width(), size.height(), 4))
@@ -1958,16 +1975,18 @@ Model::renderPageForPrint(int pageno, float dpi, bool grayscale,
 
 QFuture<QImage>
 Model::renderPageForPrintAsync(int pageno, float dpi, bool grayscale,
-                               std::shared_ptr<RenderCancel> cancel) noexcept
+                               std::shared_ptr<RenderCancel> cancel,
+                               const QSizeF &paperPts) noexcept
 {
-    return QtConcurrent::run(&m_render_pool,
-                             [this, pageno, dpi, grayscale, cancel]() -> QImage
+    return QtConcurrent::run(
+        &m_render_pool,
+        [this, pageno, dpi, grayscale, cancel, paperPts]() -> QImage
     {
         // Runs in m_render_pool, so closing the document waits for it.
         if (m_render_cancelled.load(std::memory_order_acquire)
             || (cancel && cancel->cancelled()))
             return {};
-        return renderPageForPrint(pageno, dpi, grayscale, cancel);
+        return renderPageForPrint(pageno, dpi, grayscale, cancel, paperPts);
     });
 }
 

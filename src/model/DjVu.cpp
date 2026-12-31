@@ -634,6 +634,14 @@ Model::drawDjvuPage(const DjvuPage &page, int rotation, QSize full,
     djvu.fmt_release(fmt);
     if (!ok)
         return {};
+    return image;
+}
+
+void
+Model::applyDjvuColors(QImage &image) const noexcept
+{
+    if (image.isNull())
+        return;
 
     // Apply the same page.bg / page.fg tint the MuPDF path applies via
     // fz_tint_pixmap so DjVu pages honour the config colours too. Drop
@@ -651,7 +659,6 @@ Model::drawDjvuPage(const DjvuPage &page, int rotation, QSize full,
                                 m_config.behavior.high_contrast.black_point,
                                 m_config.behavior.high_contrast.white_point);
     }
-    return image;
 }
 
 // Draws the page for a render job. Takes the scale and rotation from the job:
@@ -711,6 +718,7 @@ Model::renderDjvuPage(const RenderJob &job,
             image = drawDjvuPage(
                 page, rotation, full,
                 unflippedRegion(region, full, job.flip_h, job.flip_v));
+            applyDjvuColors(image);
             result.partial   = true;
             result.full_size = full;
             result.region    = region;
@@ -718,6 +726,7 @@ Model::renderDjvuPage(const RenderJob &job,
         else
         {
             image = drawDjvuPage(page, rotation, full, QRect({0, 0}, full));
+            applyDjvuColors(image);
             if (!image.isNull())
             {
                 // The image stands in for the display list of other documents.
@@ -797,6 +806,7 @@ Model::renderDjvuPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
         }
         image = drawDjvuPage(page, rotation, full,
                              unflippedRegion(region, full, flip_h, flip_v));
+        applyDjvuColors(image);
     }
     if (image.isNull())
         return {};
@@ -806,5 +816,49 @@ Model::renderDjvuPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
     image = flippedImage(image, flip_h, flip_v);
     image.setDotsPerMeterX(static_cast<int>((targetDPI * 1000.0f) / 25.4f));
     image.setDotsPerMeterY(static_cast<int>((targetDPI * 1000.0f) / 25.4f));
+    return image;
+}
+
+// renderPageForPrint() for DjVu
+QImage
+Model::renderDjvuPageForPrint(
+    int pageno, float dpi, bool grayscale,
+    const std::shared_ptr<RenderCancel> &cancel,
+    const QSizeF &paperPts) noexcept
+{
+    QImage image;
+    {
+        std::lock_guard<std::mutex> lock(m_doc_mutex);
+        // Given up on while it waited for another page
+        if (m_render_cancelled.load(std::memory_order_acquire)
+            || (cancel && cancel->cancelled()))
+            return {};
+
+        const DjvuPage page = djvuPage(pageno);
+        if (!page.page)
+            return {};
+
+        // Many scans are smaller than the paper, and have more detail than
+        // `dpi` at their own size.
+        const QSizeF pagePts(page.width * 72.0 / page.dpi,
+                             page.height * 72.0 / page.dpi);
+        dpi *= static_cast<float>(printScale(pagePts, paperPts));
+
+        // More than the resolution of the scan adds nothing, and a file that
+        // gives a much too low one would ask for an enormous image.
+        dpi = std::min(dpi, static_cast<float>(page.dpi));
+        const QSize full
+            = djvuSizeAt(page.width, page.height, page.dpi, dpi, 0);
+        if (!printSizeAllowed(full.width(), full.height(), 4))
+            return {};
+        image = drawDjvuPage(page, 0, full, QRect({0, 0}, full));
+    }
+    if (image.isNull())
+        return {};
+
+    if (grayscale)
+        image = image.convertToFormat(QImage::Format_Grayscale8);
+    image.setDotsPerMeterX(static_cast<int>(dpi * 1000.0f / 25.4f));
+    image.setDotsPerMeterY(static_cast<int>(dpi * 1000.0f / 25.4f));
     return image;
 }

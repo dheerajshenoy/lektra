@@ -232,7 +232,7 @@
 - Lua: `OnLinkClicked` gives the followed link as `event.link`.
 - Lua: `view:preview(target)`, `view:open_portal(target)` and `view:close_portal()`.
 - New options `behavior.text_cache_size` and `behavior.stext_page_cache_size` set how many pages of text are kept in memory for search and text selection.
-- Printing: the new `print` command (`Ctrl+P`, File ▸ Print…) prints the document, or a range of its pages, to a printer or a PDF file. Lua: `view:print(opts, callback)`. Not available for DjVu yet.
+- Printing: the new `print` command (`Ctrl+P`, File ▸ Print…) prints the document, or a range of its pages, to a printer or a PDF file. Lua: `view:print(opts, callback)`.
 - config.toml and Lua now accept the same options. New in config.toml: `prompt` for every picker, `outline.generate_heading_ratio`, `outline.generate_max_levels` and `behavior.open_last_visited`. New in Lua: `width`, `height`, `border`, `alternating_row_color` and `shadow` of `outline`, `highlight_search` and `command_palette`.
 - Unknown keys in config.toml are now reported, as are enum values that are not one of the choices (they used to fall back to the default silently).
 - Lua: writing an option a value of the wrong type, or an option that does not exist, now shows a warning and leaves the option unchanged (it used to be turned into `false` or `0`). Enum options such as `layout.mode` also accept their name, e.g. `"book"`.

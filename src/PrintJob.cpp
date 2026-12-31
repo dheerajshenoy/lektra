@@ -75,22 +75,6 @@ PrintJob::requestRender(int index)
         return;
     }
 
-    // The resolution is that of the page at its own size, but paintPage() fits
-    // it to the paper. An SVG is often much smaller than that, and can be drawn
-    // for the size it gets there.
-    auto dpi = m_options.dpi;
-    if (model->svgSource())
-    {
-        const QSizeF page  = model->pageSizePts(m_options.pages[index]);
-        const QSizeF paper = m_printer->pageLayout().paintRectPoints().size();
-        const double pageLong   = qMax(page.width(), page.height());
-        const double pageShort  = qMin(page.width(), page.height());
-        const double paperLong  = qMax(paper.width(), paper.height());
-        const double paperShort = qMin(paper.width(), paper.height());
-        if (pageShort > 0 && paperShort > 0)
-            dpi *= qMin(paperLong / pageLong, paperShort / pageShort);
-    }
-
     auto *watcher = new QFutureWatcher<QImage>(this);
     connect(watcher, &QFutureWatcher<QImage>::finished, this,
             [this, watcher, index]
@@ -100,7 +84,8 @@ PrintJob::requestRender(int index)
         onRendered(index, image);
     });
     watcher->setFuture(model->renderPageForPrintAsync(
-        m_options.pages[index], dpi, m_options.grayscale, m_cancel));
+        m_options.pages[index], m_options.dpi, m_options.grayscale, m_cancel,
+        m_printer->pageLayout().paintRectPoints().size()));
 }
 
 void

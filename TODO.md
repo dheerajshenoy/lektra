@@ -93,7 +93,6 @@
 
 - [ ] "Open in new window" should offer all supported formats and open every chosen file
 - [ ] Startup page: open the selected file with Enter, and treat the search text as plain text rather than a regular expression
-- [ ] Print DjVu documents
 
 ### Privacy
 
