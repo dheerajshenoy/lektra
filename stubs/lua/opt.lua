@@ -149,6 +149,7 @@ lektra.opt.thumbnail_panel = {}
 ---@field dim_inactive? boolean Dim inactive portals.
 ---@field respect_parent? boolean Portal respects the parent view's zoom/fit.
 ---@field enabled? boolean Whether portals are enabled.
+---@field split? "vertical"|"horizontal"|"smart" Where the portal opens: beside the document, below it, or whichever suits the shape of the view.
 lektra.opt.portal = {}
 
 ---@class OptWindow

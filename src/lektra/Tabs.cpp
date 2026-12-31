@@ -1237,13 +1237,13 @@ Lektra::splitHelper(DocumentView::Id id, Qt::Orientation orientation) noexcept
 DocumentView *
 Lektra::VSplit(DocumentView::Id id) noexcept
 {
-    return splitHelper(id, Qt::Vertical);
+    return splitHelper(id, Qt::Horizontal);
 }
 
 DocumentView *
 Lektra::HSplit(DocumentView::Id id) noexcept
 {
-    return splitHelper(id, Qt::Horizontal);
+    return splitHelper(id, Qt::Vertical);
 }
 
 // Closes all splits except the current one in the current tab. If there is

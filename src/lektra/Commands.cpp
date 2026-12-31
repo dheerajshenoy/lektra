@@ -677,9 +677,9 @@ Lektra::initCommands() noexcept
 
     // Splits
     m_command_manager->reg("split_horizontal", tr("Split view horizontally"),
-                           [this](const QStringList &) { VSplit(); });
-    m_command_manager->reg("split_vertical", tr("Split view vertically"),
                            [this](const QStringList &) { HSplit(); });
+    m_command_manager->reg("split_vertical", tr("Split view vertically"),
+                           [this](const QStringList &) { VSplit(); });
     m_command_manager->reg("split_close", tr("Close current split"),
                            [this](const QStringList &) { Close_split(); });
     m_command_manager->reg("split_focus_right", tr("Focus split to the right"),

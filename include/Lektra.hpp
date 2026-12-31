@@ -145,6 +145,10 @@ public:
             m_pending_messages.append({message, duration, level});
     }
 
+    // As everywhere in Lektra (and in Vim), a vertical split (VSplit) puts the
+    // views side by side, with a vertical divider between them, and a
+    // horizontal one (HSplit) one above the other. The orientation of a
+    // QSplitter is the other way around: Qt::Horizontal is side by side.
     DocumentView *VSplit(DocumentView::Id id = -1) noexcept;
     DocumentView *HSplit(DocumentView::Id id = -1) noexcept;
     void applyWindowBackground() noexcept;

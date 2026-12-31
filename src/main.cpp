@@ -267,7 +267,7 @@ init_args(argparse::ArgumentParser &program)
         .implicit_value(true);
 
     program.add_argument("--hsplit")
-        .help("Open file(s) in horizontal split")
+        .help("Open file(s) in horizontal split (one above the other)")
         .flag();
 
     program.add_argument("--layout")
@@ -319,7 +319,7 @@ init_args(argparse::ArgumentParser &program)
         .metavar("SOCKET_PATH");
 
     program.add_argument("--vsplit")
-        .help("Open file(s) in vertical split")
+        .help("Open file(s) in vertical split (side by side)")
         .flag();
 
     program.add_argument("-n", "--new-window")

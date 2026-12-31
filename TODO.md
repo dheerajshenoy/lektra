@@ -117,5 +117,4 @@
 ### Code design
 
 - [ ] Ship debug information separately. Release builds use `-g`, and most of the 220 MB binary is debug sections; the crash reports need the symbols kept somewhere.
-- [ ] Rename the split functions so they match the commands: `split_horizontal` calls `VSplit` and `split_vertical` calls `HSplit`
 - [ ] Read CBR and CB7 pages on demand instead of keeping the whole archive in memory

@@ -488,13 +488,13 @@ Lektra::openFileSplitHelper(const QString &filename, const CallbackFn &callback,
 DocumentView *
 Lektra::OpenFileVSplit(const QString &filename, const CallbackFn &callback)
 {
-    return openFileSplitHelper(filename, callback, Qt::Vertical);
+    return openFileSplitHelper(filename, callback, Qt::Horizontal);
 }
 
 DocumentView *
 Lektra::OpenFileHSplit(const QString &filename, const CallbackFn &callback)
 {
-    return openFileSplitHelper(filename, callback, Qt::Horizontal);
+    return openFileSplitHelper(filename, callback, Qt::Vertical);
 }
 
 void

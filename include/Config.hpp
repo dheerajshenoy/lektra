@@ -424,9 +424,9 @@ struct Config
         bool dim_inactive = false;
 
         // @desc {
-        // Split direction for the portal view ("vertical", "horizontal",
-        // or "smart" — picks vertical when the view is wider than tall,
-        // horizontal otherwise)
+        // Where the portal view opens: "vertical" (beside the document),
+        // "horizontal" (below it) or "smart" (beside it when the view is
+        // wider than tall, below it otherwise)
         // }
         // @type str
         // @default "vertical"

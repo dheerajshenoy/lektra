@@ -74,10 +74,11 @@ Command line options are described below:
 | `grid`       | Pages arranged in a grid           |
 
 `--vsplit`
-: Open the supplied file(s) in a **vertical** split view.
+: Open the supplied file(s) in a **vertical** split view, side by side.
 
 `--hsplit`
-: Open the supplied file(s) in a **horizontal** split view.
+: Open the supplied file(s) in a **horizontal** split view, one above the
+  other.
 
 `--sync-views`
 : Sync zoom and scroll of all views of the tab once the files are open.
