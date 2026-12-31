@@ -25,6 +25,8 @@ nav:
   - Lua scripting:
       - Guide: LUA-WIKI.md
       - Examples: examples.md
+  - AI assistant: ai_assistant.md
+  - Troubleshooting: troubleshooting.md
   - About: about.md
   - Support: donate.md
 

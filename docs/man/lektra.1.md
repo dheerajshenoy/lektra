@@ -102,7 +102,8 @@ Command line options are described below:
 : Show the *About Lektra* dialog and exit.
 
 `--tutorial`
-: Open with the built-in tutorial file loaded.
+: Open with the built-in starter guide loaded. `F1` (the `show_tutorial_file`
+  command) opens it in a running **lektra**.
 
 `-n`, `--new-window`
 : Open the file(s) in a separate window, even if single-instance mode is on.

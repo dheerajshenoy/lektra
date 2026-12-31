@@ -34,6 +34,7 @@
 - Notices such as "No matches found", "Page 99 is out of range" or "This document has no outline" are shown in the message bar instead of a dialog that has to be closed
 - Add `search.incremental` to search while typing in the search bar: `Enter` keeps the match that is shown, `Esc` goes back to where you were (off by default)
 - The file picker starts in the folder of the current document instead of the home folder, and hides files that Lektra does not support; `Ctrl+H` shows them, and so does `file_picker.show_unsupported = true` from the start
+- `F1` opens the tutorial, which is now a short starter guide: how to get around, the everyday features, first steps with the configuration, and all important keys on one page. If it is open already, `F1` and `show_tutorial_file` go to it
 - Messages are now shown in a small popup with a close button at the bottom left of the document, which no longer moves when one appears. `message_bar.position` puts it in another corner, and `message_bar.style = "bar"` brings back the line above the status bar
 - `Esc` closes the message in the message bar; the new `message_dismiss` command does the same and can be bound to another key
 - A new message no longer waits until all earlier ones have had their full time: they are cut short, and the oldest are dropped when several queue up. All of them can still be read in the Messages tab (`messages`), which now also lists messages it left out before

@@ -901,6 +901,7 @@ Lektra::initDefaultKeybinds() noexcept
         {"invert_color", "i"},
         {"menubar", "Ctrl+Shift+m"},
         {"command_palette", ":"},
+        {"show_tutorial_file", "F1"},
         {"run_last_command", "."},
         {"rotate_clock", ">"},
         {"rotate_anticlock", "<"},

@@ -885,6 +885,17 @@ Lektra::showTutorialFile() noexcept
     const QString doc_path = AppPaths::appTutorialPath();
     if (!doc_path.isEmpty() && QFileInfo::exists(doc_path))
     {
+        // Go to the tutorial if it is open already
+        DocumentView *open = findOpenView(doc_path);
+        if (!open)
+            open = findOpenView(QFileInfo(doc_path).canonicalFilePath());
+        if (DocumentContainer *container = open ? open->container() : nullptr)
+        {
+            m_tab_widget->setCurrentIndex(m_tab_widget->indexOf(container));
+            container->focusView(open);
+            setCurrentDocumentView(open);
+            return;
+        }
         OpenFileInNewTab(doc_path);
         return;
     }

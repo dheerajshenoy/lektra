@@ -54,7 +54,8 @@ handled by `librsvg` if it is installed.
 - [Example config.toml](example_config.md): a ready-made starting point
 - [Commands](reference/commands.md): everything the command palette can run
 - [Lua API](reference/lua_api.md) and the [scripting guide](LUA-WIKI.md)
+- [Troubleshooting](troubleshooting.md), and where Lektra keeps its files
 - [Examples](examples.md): an `init.lua` and some small plugins
 
-To get to know Lektra quickly, run `lektra --tutorial`, or read the
-[tutorial as a PDF](tutorial/tutorial.pdf).
+To get to know Lektra quickly, press `F1` in it for a short starter guide, or
+read the [guide as a PDF](tutorial/tutorial.pdf).

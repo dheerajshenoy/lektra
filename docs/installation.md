@@ -175,5 +175,4 @@ terminal.
 
 On Linux/macOS you can read the manual page using `man lektra`.
 
-LEKTRA ships with a tutorial document that can be opened using `lektra --tutorial` from the command line, or use the
-`show_tutorial_file` command from the command palette once inside LEKTRA.
+LEKTRA comes with a short starter guide. Press `F1` to open it, or run `lektra --tutorial` from the command line.
