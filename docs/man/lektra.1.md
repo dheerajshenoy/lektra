@@ -235,11 +235,15 @@ went.
 ## MESSAGE BAR
 
 Short notices, such as a search without matches or a page number that is out of
-range, are shown for a few seconds in a bar above the status bar. `Esc` closes
-the message, and so does the `message_dismiss` command, which can be bound to
-another key. When several messages arrive at once, each is shown for a shorter
+range, are shown for a few seconds in a small popup over the document. Its close
+button or `Esc` closes the message, and so does the `message_dismiss` command,
+which can be bound to another key. When several messages arrive at once, each is shown for a shorter
 time and the oldest waiting ones are dropped; the `messages` command lists all
 of them.
+
+The `message_bar.style` option is `floating` (default) for the popup, or `bar`
+for a line above the status bar. `message_bar.position` is the corner of the
+popup: `top_left`, `top_right`, `bottom_left` (default) or `bottom_right`.
 
 ## LLM REQUEST TIMEOUT
 

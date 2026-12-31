@@ -234,7 +234,7 @@ Lektra::initGui() noexcept
 #endif
     m_search_bar = new SearchBar(m_config.search, this);
     m_search_bar->setVisible(false);
-    m_message_bar = new MessageBar(this);
+    m_message_bar = new MessageBar(centralWidget());
     for (const auto &[message, duration, level] :
          std::as_const(m_pending_messages))
         m_message_bar->showMessage(message, duration, level);
@@ -255,9 +255,9 @@ Lektra::initGui() noexcept
     m_tab_widget->tabBar()->setElideMode(m_config.tabs.elide_mode);
 
     m_layout->addWidget(m_search_bar);
-    m_layout->addWidget(m_message_bar);
     m_layout->addWidget(m_notice_bar);
     m_layout->addWidget(m_statusbar);
+    applyMessageBarStyle();
 
     m_tab_widget->setTabBarAutoHide(m_config.tabs.auto_hide);
     m_statusbar->setVisible(m_config.statusbar.show);
@@ -1227,6 +1227,24 @@ Lektra::applyTabSleep() noexcept
             for (DocumentView *view : container->getAllViews())
                 if (view)
                     view->startSleepTimer();
+}
+
+void
+Lektra::applyMessageBarStyle() noexcept
+{
+    if (!m_message_bar)
+        return; // initGui() does it
+
+    const bool floating
+        = m_config.message_bar.style == Config::MessageBar::Style::Floating;
+    const bool inLayout = m_layout->indexOf(m_message_bar) >= 0;
+    if (floating && inLayout)
+        m_layout->removeWidget(m_message_bar);
+    else if (!floating && !inLayout)
+        m_layout->insertWidget(m_layout->indexOf(m_notice_bar), m_message_bar);
+
+    m_message_bar->setStyle(floating ? m_tab_widget->contentArea() : nullptr,
+                            m_config.message_bar.position);
 }
 
 void

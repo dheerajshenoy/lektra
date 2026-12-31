@@ -1,22 +1,30 @@
 #pragma once
 
+#include "Config.hpp"
 #include "MessageLog.hpp"
 
 #include <QElapsedTimer>
 #include <QFrame>
+#include <QPointer>
 #include <QQueue>
 #include <QTimer>
 
 class ElidableLabel;
+class QHBoxLayout;
+class QLabel;
+class QPushButton;
 
-// One line above the statusbar that shows a message for a few seconds. It
-// never takes focus. A new message does not wait for the full time of the
+// Shows a message for a few seconds, in a popup that floats over the document
+// or in one line above the statusbar. It never takes focus. A new message does not wait for the full time of the
 // ones before it: they are cut short, and the oldest are dropped when several
 // queue up.
 class MessageBar : public QFrame
 {
 public:
     MessageBar(QWidget *parent = nullptr);
+    // Floats in a corner of `area`, which has to be inside the parent of this
+    // widget. Without an area it is a line, for the parent's layout to place.
+    void setStyle(QWidget *area, Config::MessageBar::Position position) noexcept;
     // The bar is tinted according to `level`.
     void showMessage(const QString &msg, float sec = 2.0f,
                      MessageLog::Level level = MessageLog::Level::Info) noexcept;
@@ -40,8 +48,16 @@ public:
         }
     };
 
+protected:
+    // Follows the size of the area
+    bool eventFilter(QObject *object, QEvent *event) override;
+
 private:
     void showNext() noexcept;
+    // Shows m_current, or nothing, in the style that is set.
+    void display() noexcept;
+    // Sizes the popup for its message and puts it in its corner.
+    void place() noexcept;
     void applyLevel(MessageLog::Level level) noexcept;
 
     bool m_showing = false;
@@ -49,5 +65,11 @@ private:
     QQueue<MessageItem> m_queue;
     QTimer m_timer;        // ends the message on screen
     QElapsedTimer m_shown; // since the message on screen appeared
-    ElidableLabel *m_label = nullptr;
+    QHBoxLayout *m_layout  = nullptr;
+    ElidableLabel *m_label = nullptr; // the text in the line
+    QLabel *m_popup_label  = nullptr; // the text in the popup, on several lines
+    QPushButton *m_close   = nullptr; // only in the popup
+    QPointer<QWidget> m_area;         // null for the line
+    Config::MessageBar::Position m_position
+        = Config::MessageBar::Position::BottomLeft;
 };

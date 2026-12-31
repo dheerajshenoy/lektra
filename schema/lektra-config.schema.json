@@ -1891,6 +1891,31 @@
       "additionalProperties": false,
       "description": "Statusbar options struct (since 0.5.5)"
     },
+    "message_bar": {
+      "type": "object",
+      "properties": {
+        "style": {
+          "type": "string",
+          "enum": [
+            "floating",
+            "bar"
+          ],
+          "description": "How messages are shown: `floating` is a small popup with a close button over the document, `bar` is a line above the status bar (since 0.9.0)"
+        },
+        "position": {
+          "type": "string",
+          "enum": [
+            "top_left",
+            "top_right",
+            "bottom_left",
+            "bottom_right"
+          ],
+          "description": "Corner of the document area the floating popup is placed in (since 0.9.0)"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Message bar options struct (since 0.9.0)"
+    },
     "zoom": {
       "type": "object",
       "properties": {

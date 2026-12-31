@@ -242,6 +242,11 @@ lektra.opt.statusbar = {
     },
 }
 
+---@class OptMessageBar
+---@field position? "top_left"|"top_right"|"bottom_left"|"bottom_right" Corner of the document area the floating popup is placed in.
+---@field style? "floating"|"bar" How messages are shown: a small popup with a close button over the document, or a line above the status bar.
+lektra.opt.message_bar = {}
+
 ---@class OptZoom
 ---@field anchor_to_mouse? boolean Zoom anchored to the mouse cursor position.
 ---@field factor? number Zoom step multiplier applied per scroll tick.

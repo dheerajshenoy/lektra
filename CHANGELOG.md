@@ -34,6 +34,7 @@
 - Notices such as "No matches found", "Page 99 is out of range" or "This document has no outline" are shown in the message bar instead of a dialog that has to be closed
 - Add `search.incremental` to search while typing in the search bar: `Enter` keeps the match that is shown, `Esc` goes back to where you were (off by default)
 - The file picker starts in the folder of the current document instead of the home folder, and hides files that Lektra does not support; `Ctrl+H` shows them, and so does `file_picker.show_unsupported = true` from the start
+- Messages are now shown in a small popup with a close button at the bottom left of the document, which no longer moves when one appears. `message_bar.position` puts it in another corner, and `message_bar.style = "bar"` brings back the line above the status bar
 - `Esc` closes the message in the message bar; the new `message_dismiss` command does the same and can be bound to another key
 - A new message no longer waits until all earlier ones have had their full time: they are cut short, and the oldest are dropped when several queue up. All of them can still be read in the Messages tab (`messages`), which now also lists messages it left out before
 - "Save As" suggests the path of the current file and goes on with the new one: later saves go there, and the original stays as it was last saved
@@ -78,6 +79,7 @@
 - The page you were on is now remembered for the last 1000 files, not only for the `behavior.num_recent_files` that are listed (0 still forgets both)
 - Encrypting a document asks for the password twice, and decrypting says when the password is wrong
 - `behavior.auto_reload` no longer gives up, with a message box, when a file takes longer to write or is gone for a while (e.g. a LaTeX build): it is reloaded once it is there again
+- The message bar no longer has a stripe at its left edge, and its text no longer sticks to the edge
 - Fix printing an image file always failing, and reloading one still showing the old picture
 - Fix the memory of a page drawing not being freed when the drawing was cancelled, and smaller leaks after a part of a document could not be read
 - Fix misleading `UNHANDLED EXCEPTION!` messages in the log

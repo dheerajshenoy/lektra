@@ -50,6 +50,12 @@ public:
         return m_stacked_widget->widget(index);
     }
 
+    // Where the tabs show their content: everything but the tab bar
+    QWidget *contentArea() const noexcept
+    {
+        return m_stacked_widget;
+    }
+
     QWidget *currentWidget() const noexcept
     {
         return m_stacked_widget->currentWidget();

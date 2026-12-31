@@ -149,6 +149,8 @@ public:
     DocumentView *VSplit(DocumentView::Id id = -1) noexcept;
     DocumentView *HSplit(DocumentView::Id id = -1) noexcept;
     void applyWindowBackground() noexcept;
+    // Shows messages as `message_bar` in the config says.
+    void applyMessageBarStyle() noexcept;
     void applyMessageLogSize() noexcept
     {
         MessageLog::instance().setLimit(m_config.behavior.message_log_size);

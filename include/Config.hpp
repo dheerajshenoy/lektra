@@ -680,6 +680,43 @@ struct Config
     } statusbar;
     // @endsection
 
+    // @section message_bar
+    // @section_desc Message bar options struct
+    // @section_type struct
+    // @section_added 0.9.0
+    struct MessageBar
+    {
+        // @desc {
+        // How messages are shown: `floating` is a small popup with a close
+        // button over the document, `bar` is a line above the status bar
+        // }
+        // @type str
+        // @choice floating, bar
+        // @default floating
+        // @added 0.9.0
+        enum class Style
+        {
+            Floating = 0,
+            Bar
+        };
+        Style style = Style::Floating;
+
+        // @desc Corner of the document area the floating popup is placed in
+        // @type str
+        // @choice top_left, top_right, bottom_left, bottom_right
+        // @default bottom_left
+        // @added 0.9.0
+        enum class Position
+        {
+            TopLeft = 0,
+            TopRight,
+            BottomLeft,
+            BottomRight
+        };
+        Position position = Position::BottomLeft;
+    } message_bar;
+    // @endsection
+
     // @section zoom
     // @section_desc Zoom options struct
     // @section_type struct

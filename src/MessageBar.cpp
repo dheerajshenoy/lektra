@@ -3,8 +3,12 @@
 #include "ElidableLabel.hpp"
 
 #include <QColor>
+#include <QEvent>
 #include <QHBoxLayout>
+#include <QPushButton>
+#include <QTextLayout>
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -12,25 +16,90 @@ namespace
 constexpr int kMaxWaiting   = 2;
 // How long a message stays when another one is waiting
 constexpr int kMinVisibleMs = 1000;
+// The popup: space around it, and the most its text may take
+constexpr int kPopupMargin    = 12;
+constexpr int kPopupBorder    = 1;
+constexpr int kPopupTextWidth = 440;
+constexpr int kPopupMaxLines  = 5;
 
 int
 toMs(float sec) noexcept
 {
     return static_cast<int>(std::clamp(sec, 0.0f, 86400.0f) * 1000);
 }
+
+// Breaks the text into lines of at most `width`, also inside long words such
+// as file names. The last line ends in "…" if there is more.
+QString
+wrapped(QString text, const QFont &font, int width)
+{
+    text = text.trimmed();
+    text.replace(QLatin1String("\r\n"), QLatin1String("\n"));
+    text.replace(QLatin1Char('\n'), QChar::LineSeparator);
+
+    QTextLayout layout(text, font);
+    QTextOption option;
+    option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    layout.setTextOption(option);
+
+    QStringList lines;
+    layout.beginLayout();
+    for (QTextLine line = layout.createLine(); line.isValid();
+         line           = layout.createLine())
+    {
+        line.setLineWidth(width);
+        const int start = line.textStart();
+        if (lines.size() == kPopupMaxLines - 1
+            && start + line.textLength() < text.size())
+        {
+            QString rest = text.mid(start);
+            rest.replace(QChar::LineSeparator, QLatin1Char(' '));
+            lines << QFontMetrics(font).elidedText(rest, Qt::ElideRight, width);
+            break;
+        }
+        QString part = text.mid(start, line.textLength());
+        part.remove(QChar::LineSeparator);
+        lines << part.trimmed();
+    }
+    layout.endLayout();
+    return lines.join(QLatin1Char('\n'));
+}
+
+// `amount` of `color` on `base`
+QColor
+mixed(const QColor &base, const QColor &color, double amount)
+{
+    const auto mix = [amount](int from, int to)
+    { return static_cast<int>(std::lround(from + (to - from) * amount)); };
+    return QColor(mix(base.red(), color.red()),
+                  mix(base.green(), color.green()),
+                  mix(base.blue(), color.blue()));
+}
 } // namespace
 
 MessageBar::MessageBar(QWidget *parent)
-    : QFrame(parent), m_label(new ElidableLabel(this))
+    : QFrame(parent), m_layout(new QHBoxLayout(this)),
+      m_label(new ElidableLabel(this)), m_popup_label(new QLabel(this)),
+      m_close(new QPushButton(QStringLiteral("×"), this))
 {
     setObjectName("messageBar");
     // Messages quote file names and patterns, which are not markup
     m_label->setTextFormat(Qt::PlainText);
-    QHBoxLayout *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(m_label);
-    setLayout(layout);
-    setFixedHeight(0);
+    m_popup_label->setTextFormat(Qt::PlainText);
+
+    m_close->setObjectName("messageClose");
+    m_close->setFlat(true);
+    m_close->setFocusPolicy(Qt::NoFocus);
+    m_close->setCursor(Qt::PointingHandCursor);
+    m_close->setToolTip(tr("Close"));
+    m_close->setAccessibleName(tr("Close"));
+    m_close->setFixedSize(22, 22);
+    connect(m_close, &QPushButton::clicked, this, [this]() { dismiss(); });
+
+    m_layout->addWidget(m_label);
+    m_layout->addWidget(m_popup_label);
+    m_layout->addWidget(m_close, 0, Qt::AlignTop);
+    setStyle(nullptr, m_position);
 
     m_timer.setSingleShot(true);
     connect(&m_timer, &QTimer::timeout, this, [this]() { showNext(); });
@@ -84,27 +153,115 @@ MessageBar::showNext() noexcept
     if (m_queue.isEmpty())
     {
         m_showing = false;
-        setFixedHeight(0);
-        setStyleSheet({});
-        m_label->setFullText({});
-        m_label->setToolTip({});
+        m_current = {};
+        display();
         return;
     }
 
     m_showing = true;
     m_current = m_queue.dequeue();
-
-    applyLevel(m_current.level);
-    m_label->setFullText(m_current.message);
-    m_label->setToolTip(QStringLiteral("<span>%1</span>")
-                            .arg(m_current.message.toHtmlEscaped()));
-    setFixedHeight(30);
+    display();
 
     int ms = toMs(m_current.duration);
     if (!m_queue.isEmpty())
         ms = std::min(ms, kMinVisibleMs);
     m_shown.start();
     m_timer.start(ms);
+}
+
+void
+MessageBar::setStyle(QWidget *area,
+                     Config::MessageBar::Position position) noexcept
+{
+    if (m_area)
+        m_area->removeEventFilter(this);
+    m_area     = area;
+    m_position = position;
+    if (m_area)
+        m_area->installEventFilter(this);
+
+    const bool floating = m_area != nullptr;
+    m_label->setVisible(!floating);
+    m_popup_label->setVisible(floating);
+    m_close->setVisible(floating);
+    m_layout->setSpacing(8);
+    if (floating)
+        m_layout->setContentsMargins(12, 6, 6, 6);
+    else
+        m_layout->setContentsMargins(8, 0, 8, 0);
+    display();
+}
+
+void
+MessageBar::display() noexcept
+{
+    if (m_showing)
+    {
+        applyLevel(m_current.level);
+        setToolTip(QStringLiteral("<span>%1</span>")
+                       .arg(m_current.message.toHtmlEscaped()));
+    }
+    else
+    {
+        setStyleSheet({});
+        setToolTip({});
+    }
+
+    if (m_area)
+    {
+        place();
+        setVisible(m_showing);
+        return;
+    }
+
+    m_label->setFullText(m_current.message);
+    setMinimumWidth(0);
+    setMaximumWidth(QWIDGETSIZE_MAX);
+    // Without a message it is there, but has no height
+    setFixedHeight(m_showing ? 30 : 0);
+    show();
+}
+
+void
+MessageBar::place() noexcept
+{
+    if (!m_area || !m_showing)
+        return;
+
+    const QRect area(m_area->mapTo(parentWidget(), QPoint(0, 0)),
+                     m_area->size());
+    const QMargins inside = m_layout->contentsMargins();
+    const int around      = inside.left() + inside.right() + m_layout->spacing()
+                       + m_close->width() + 2 * kPopupBorder;
+    const int width = std::clamp(area.width() - 2 * kPopupMargin - around, 40,
+                                 kPopupTextWidth);
+    m_popup_label->ensurePolished();
+    m_popup_label->setText(
+        wrapped(m_current.message, m_popup_label->font(), width));
+    m_layout->invalidate();
+    // The border takes its space from the layout
+    setFixedSize(m_layout->sizeHint()
+                 + QSize(2 * kPopupBorder, 2 * kPopupBorder));
+
+    using Position  = Config::MessageBar::Position;
+    const bool left = m_position == Position::TopLeft
+                      || m_position == Position::BottomLeft;
+    const bool top = m_position == Position::TopLeft
+                     || m_position == Position::TopRight;
+    move(left ? area.x() + kPopupMargin
+              : area.x() + area.width() - this->width() - kPopupMargin,
+         top ? area.y() + kPopupMargin
+             : area.y() + area.height() - height() - kPopupMargin);
+    raise();
+}
+
+bool
+MessageBar::eventFilter(QObject *object, QEvent *event)
+{
+    if (object == m_area
+        && (event->type() == QEvent::Resize || event->type() == QEvent::Move))
+        place();
+    return QFrame::eventFilter(object, event);
 }
 
 void
@@ -123,9 +280,19 @@ MessageBar::applyLevel(MessageLog::Level level) noexcept
             color = palette().color(QPalette::Highlight);
             break;
     }
+    if (m_area)
+    {
+        // Solid, to be readable over a page
+        const QColor window = palette().color(QPalette::Window);
+        setStyleSheet(QString("QFrame#messageBar { background: %1; "
+                              "border: %3px solid %2; border-radius: 6px; }")
+                          .arg(mixed(window, color, 45 / 255.0).name(),
+                               mixed(window, color, 0.45).name())
+                          .arg(kPopupBorder));
+        return;
+    }
     setStyleSheet(
-        QString("QFrame#messageBar { background: rgba(%1, %2, %3, 45); "
-                "border-left: 3px solid rgb(%1, %2, %3); }")
+        QString("QFrame#messageBar { background: rgba(%1, %2, %3, 45); }")
             .arg(color.red())
             .arg(color.green())
             .arg(color.blue()));

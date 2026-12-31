@@ -206,6 +206,18 @@ constexpr Choice kMinimapPosition[] = {
     {"bottom_right", (int)Config::Minimap::Position::BottomRight},
 };
 
+constexpr Choice kMessageStyle[] = {
+    {"floating", (int)Config::MessageBar::Style::Floating},
+    {"bar", (int)Config::MessageBar::Style::Bar},
+};
+
+constexpr Choice kMessagePosition[] = {
+    {"top_left", (int)Config::MessageBar::Position::TopLeft},
+    {"top_right", (int)Config::MessageBar::Position::TopRight},
+    {"bottom_left", (int)Config::MessageBar::Position::BottomLeft},
+    {"bottom_right", (int)Config::MessageBar::Position::BottomRight},
+};
+
 constexpr Choice kPickerStyle[] = {
     {"floating", (int)Config::Picker::Style::Floating},
     {"emacs", (int)Config::Picker::Style::Emacs},
@@ -416,6 +428,10 @@ build()
     r.boolean("components.filename.show", F(statusbar.component.filename.show));
     r.boolean("components.filename.full_path", F(statusbar.component.filename.full_path));
     r.boolean("components.progress.show", F(statusbar.component.progress.show));
+
+    r.section("message_bar", Global);
+    r.choice("style", F(message_bar.style), kMessageStyle).onChange([](Lektra *lk) { lk->applyMessageBarStyle(); });
+    r.choice("position", F(message_bar.position), kMessagePosition).onChange([](Lektra *lk) { lk->applyMessageBarStyle(); });
 
     r.section("zoom", View);
     r.number("level", F(zoom.level));

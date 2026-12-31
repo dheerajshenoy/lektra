@@ -320,6 +320,14 @@ font_size = 12
 
 
 # -----------------------------------------------------------------------------
+# [message_bar] — Short notices, such as "No matches found"
+# -----------------------------------------------------------------------------
+[message_bar]
+style           = "floating"    # "floating" (a popup over the document) | "bar" (a line above the status bar)
+position        = "bottom_left" # of the popup: "top_left" | "top_right" | "bottom_left" | "bottom_right"
+
+
+# -----------------------------------------------------------------------------
 # [selection]
 # -----------------------------------------------------------------------------
 [selection]
