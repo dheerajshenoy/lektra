@@ -16,5 +16,9 @@ public:
         const std::vector<std::pair<QString, QString>> &properties) noexcept;
 
 private:
+    static QString displayName(const QString &name) noexcept;
+    static QString displayValue(const QString &name,
+                                const QString &value) noexcept;
+
     QFormLayout *m_formLayout;
 };

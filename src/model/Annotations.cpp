@@ -8,51 +8,17 @@
 
 #include <QBuffer>
 #include <QFile>
-#include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLibrary>
-#include <QMovie>
-#include <QPainter>
-#include <QSvgRenderer>
 #include <QtConcurrent/QtConcurrent>
 #include <algorithm>
-#include <array>
 #include <cctype>
 #include <cmath>
-#include <limits>
 #include <map>
-#include <qbytearrayview.h>
 #include <qregularexpression.h>
-#include <qstyle.h>
-#include <qtextformat.h>
 #include <unordered_map>
 #include <unordered_set>
-#ifdef HAVE_FONTCONFIG
-
-    #include <fontconfig/fontconfig.h>
-#endif
-#ifdef HAVE_FONTCONFIG
-#else // !HAVE_FONTCONFIG
-
-    #include <QDirIterator>
-#endif
-#ifdef HAVE_FONTCONFIG
-#else // !HAVE_FONTCONFIG
-    #include <QFile>
-#endif
-#ifdef HAVE_FONTCONFIG
-#else // !HAVE_FONTCONFIG
-    #include <QStandardPaths>
-#endif
-#ifdef HAVE_LIBARCHIVE
-
-    #include <archive.h>
-#endif
-#ifdef HAVE_LIBARCHIVE
-    #include <archive_entry.h>
-#endif
 
 // Returns true if point p is inside the (possibly rotated) quad q.
 // Uses a 2-D cross-product test on the four edges.

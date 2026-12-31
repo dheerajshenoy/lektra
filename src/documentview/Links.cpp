@@ -1,161 +1,86 @@
-#include "DocumentView.hpp"
-
-#include <QMovie>
-
 #include "Annotations/HighlightAnnotation.hpp"
 #include "Annotations/ImageAnnotation.hpp"
 #include "Annotations/PopupAnnotation.hpp"
 #include "Annotations/RectAnnotation.hpp"
 #include "Annotations/ShapeAnnotation.hpp"
 #include "BrowseLinkItem.hpp"
-
 #include "Commands/AnnotColorCommand.hpp"
-#include "Commands/AnnotGeometryCommand.hpp"
 #include "Commands/AnnotCommentCommand.hpp"
+#include "Commands/AnnotGeometryCommand.hpp"
 #include "Commands/DeleteAnnotationsCommand.hpp"
 #include "Commands/ImageAnnotationCommand.hpp"
 #include "Commands/RectAnnotationCommand.hpp"
 #include "Commands/RedactAnnotationCommand.hpp"
 #include "Commands/ShapeAnnotationCommand.hpp"
 #include "Commands/TextAnnotationCommand.hpp"
-
 #include "Config.hpp"
 #include "DispatchType.hpp"
-#include "DocumentContainer.hpp"
+#include "DocumentView.hpp"
 #include "GraphicsImageItem.hpp"
 #include "GraphicsView.hpp"
 #include "InputDialog.hpp"
-#include "Lektra.hpp"
 #include "LinkHint.hpp"
-#include "PropertiesWidget.hpp"
-#include "WaitingSpinnerWidget.hpp"
 #include "utils.hpp"
 
 #include <QBuffer>
 #include <QClipboard>
-#include <QDesktopServices>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontMetricsF>
 #include <QFutureWatcher>
 #include <QImageReader>
-#include <QInputDialog>
-#include <QLineEdit>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
-#include <QPointer>
-#include <QProcess>
-#include <QTextCursor>
+#include <QPixmap>
 #include <QTransform>
-#include <QUrl>
-#include <QVBoxLayout>
 #include <QtConcurrent/QtConcurrent>
 #include <algorithm>
 #include <cmath>
 #include <qdebug.h>
 #include <qguiapplication.h>
-#include <qicon.h>
 #include <qnamespace.h>
 #include <qpoint.h>
-#include <qpolygon.h>
-#include <qstyle.h>
+
+// The link at a place in the scene, or null
+BrowseLinkItem *
+DocumentView::linkAtScenePos(QPointF scenePos) const noexcept
+{
+    if (!m_model->supports_links())
+        return nullptr;
+
+    int pageIndex               = -1;
+    GraphicsImageItem *pageItem = nullptr;
+    if (!pageAtScenePos(scenePos, pageIndex, pageItem))
+        return nullptr;
+
+    for (BrowseLinkItem *link : m_page_links_hash.value(pageIndex))
+        if (link->contains(scenePos))
+            return link;
+    return nullptr;
+}
 
 void
 DocumentView::handleLinkPreviewRequested(QPointF scenePos) noexcept
 {
-    if (!m_model->supports_links())
-        return;
-
-    int pageIndex               = -1;
-    GraphicsImageItem *pageItem = nullptr;
-
-    if (!pageAtScenePos(scenePos, pageIndex, pageItem))
-        return;
-
-    const std::vector<BrowseLinkItem *> links_in_page
-        = m_page_links_hash[pageIndex];
-    if (links_in_page.empty())
-        return;
-
-    BrowseLinkItem *clicked_link = nullptr;
-    for (BrowseLinkItem *link : links_in_page)
-    {
-        if (link->contains(scenePos))
-        {
-            clicked_link = link;
-            break;
-        }
-    }
-
-    if (!clicked_link)
-        return;
-    emit linkPreviewRequested(this, clicked_link);
+    if (BrowseLinkItem *link = linkAtScenePos(scenePos))
+        emit linkPreviewRequested(this, link);
 }
 
 void
 DocumentView::handleLinkCtrlClickRequested(QPointF scenePos) noexcept
 {
-    if (!m_model->supports_links())
-        return;
-
-    int pageIndex               = -1;
-    GraphicsImageItem *pageItem = nullptr;
-
-    if (!pageAtScenePos(scenePos, pageIndex, pageItem))
-        return;
-
-    const std::vector<BrowseLinkItem *> links_in_page
-        = m_page_links_hash[pageIndex];
-    if (links_in_page.empty())
-        return;
-
-    BrowseLinkItem *clicked_link = nullptr;
-    for (BrowseLinkItem *link : links_in_page)
-    {
-        if (link->contains(scenePos))
-        {
-            clicked_link = link;
-            break;
-        }
-    }
-
-    if (!clicked_link)
-        return;
-    emit ctrlLinkClickRequested(this, clicked_link);
+    if (BrowseLinkItem *link = linkAtScenePos(scenePos))
+        emit ctrlLinkClickRequested(this, link);
 }
 
 void
 DocumentView::handleLinkMiddleClickRequested(QPointF scenePos) noexcept
 {
-    if (!m_model->supports_links())
-        return;
-
-    int pageIndex               = -1;
-    GraphicsImageItem *pageItem = nullptr;
-
-    if (!pageAtScenePos(scenePos, pageIndex, pageItem))
-        return;
-
-    const std::vector<BrowseLinkItem *> links_in_page
-        = m_page_links_hash[pageIndex];
-    if (links_in_page.empty())
-        return;
-
-    BrowseLinkItem *clicked_link = nullptr;
-    for (BrowseLinkItem *link : links_in_page)
-    {
-        if (link->contains(scenePos))
-        {
-            clicked_link = link;
-            break;
-        }
-    }
-
-    if (!clicked_link || !clicked_link->isInternal())
-        return;
-    emit linkOpenInNewTabRequested(this, clicked_link);
+    BrowseLinkItem *link = linkAtScenePos(scenePos);
+    if (link && link->isInternal())
+        emit linkOpenInNewTabRequested(this, link);
 }
 
 // Builds `count` equal-length hints from `charset` (digits when it has fewer

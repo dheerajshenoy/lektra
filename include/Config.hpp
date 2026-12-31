@@ -1982,9 +1982,6 @@ struct Config
         // @added 0.3.0
         int page_history_limit = 5;
 
-        // Don't document this as it's for internal use
-        int _startpage_override{-1};
-
         // @desc Initial interaction mode
         // @type str
         // @choice {

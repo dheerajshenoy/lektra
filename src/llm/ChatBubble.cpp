@@ -141,6 +141,7 @@ ChatBubble::ChatBubble(Role role, const QString &markdownText, QWidget *parent)
     m_copy_button = new QToolButton(this);
     m_copy_button->setObjectName("chatCopyButton");
     m_copy_button->setToolTip(tr("Copy this message"));
+    m_copy_button->setAccessibleName(tr("Copy this message"));
     m_copy_button->setCursor(Qt::PointingHandCursor);
     m_copy_button->setFocusPolicy(Qt::NoFocus);
     m_copy_button->setAutoRaise(true);

@@ -31,6 +31,12 @@ SearchBar::SearchBar(QWidget *parent) : QWidget(parent)
     m_prevButton->setToolTip(tr("Goto Previous Hit"));
     m_closeButton->setToolTip(tr("Close Search Bar"));
 
+    // Read out by screen readers, as the buttons have no text
+    m_regexButton->setAccessibleName(tr("Regular Expression"));
+    m_nextButton->setAccessibleName(tr("Goto Next Hit"));
+    m_prevButton->setAccessibleName(tr("Goto Previous Hit"));
+    m_closeButton->setAccessibleName(tr("Close Search Bar"));
+
     m_nextButton->setIcon(style()->standardIcon(QStyle::SP_ArrowForward));
     m_prevButton->setIcon(style()->standardIcon(QStyle::SP_ArrowBack));
     m_closeButton->setIcon(style()->standardIcon(QStyle::SP_DialogCloseButton));

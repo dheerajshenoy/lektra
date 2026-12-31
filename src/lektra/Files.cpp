@@ -3,38 +3,20 @@
 #include "DispatchType.hpp"
 #include "DocumentContainer.hpp"
 #include "DocumentView.hpp"
-#include "DonateDialog.hpp"
-#include "EditLastPagesWidget.hpp"
 #include "GraphicsView.hpp"
 #include "Lektra.hpp"
-#include "PageLocation.hpp"
-#include "SaveSessionDialog.hpp"
-#include "SearchBar.hpp"
-#include "StartupWidget.hpp"
 #include "TabBar.hpp"
 #include "utils.hpp"
 
-#include <QColorDialog>
 #include <QDebug>
 #include <QDesktopServices>
 #include <QFile>
 #include <QFileDialog>
-#include <QFileIconProvider>
 #include <QGuiApplication>
-#include <QJsonArray>
-#include <QJsonObject>
-#include <QJsonParseError>
-#include <QLocalServer>
-#include <QLocalSocket>
+#include <QMessageBox>
 #include <QMimeData>
-#include <QObject>
 #include <QProcess>
-#include <QSplitter>
-#include <QStyleHints>
-#include <QWheelEvent>
-#include <QWindow>
 #include <algorithm>
-#include <variant>
 
 // "Do what I mean": reuse an empty or split pane, otherwise open a new tab.
 bool
@@ -455,24 +437,24 @@ Lektra::openFileSplitHelper(const QString &filename, const CallbackFn &callback,
 
     const int tabIndex = m_tab_widget->currentIndex();
 
-    if (!validTabIndex(tabIndex))
-    {
-        // No tabs open, open in new tab instead
-        return OpenFileInNewTab(filename, callback);
-    }
-
-    DocumentContainer *container = m_tab_widget->container(tabIndex);
-
+    // Nothing to split: no tab is open, or the current one shows no document
+    // (startup page, messages, a tab that is not loaded yet)
+    DocumentContainer *container
+        = validTabIndex(tabIndex) ? m_tab_widget->container(tabIndex) : nullptr;
     if (!container)
-        throw std::runtime_error("No container found for current tab");
+        return OpenFileInNewTab(filename, callback);
 
     DocumentView *currentView = container->view();
-
-    if (!currentView)
-        return nullptr;
-
     DocumentView *newView
-        = container->split(currentView, orientation, filename);
+        = currentView ? container->split(currentView, orientation, filename)
+                      : nullptr;
+    if (!newView)
+    {
+        showMessage(tr("Could not split the view to open %1")
+                        .arg(QFileInfo(filename).fileName()),
+                    6.0f, MessageLog::Level::Warning);
+        return nullptr;
+    }
 
     m_tab_widget->tabBar()->set_split_count(tabIndex,
                                             container->getViewCount());

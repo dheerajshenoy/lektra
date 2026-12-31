@@ -1,5 +1,4 @@
 #include "BrowseLinkItem.hpp"
-#include "Commands/TextHighlightAnnotationCommand.hpp"
 #include "Config.hpp"
 #include "ImageAnimation.hpp"
 #include "Model.hpp"
@@ -7,57 +6,18 @@
 #include "PixmapPost.hpp"
 #include "RenderTrace.hpp"
 #include "SvgSource.hpp"
-#include "utils.hpp"
 
-#include <QFile>
-#include <QImageReader>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QLibrary>
-#include <QMovie>
 #include <QPainter>
-#include <QSvgRenderer>
 #include <QtConcurrent/QtConcurrent>
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <cstring>
-#include <limits>
 #include <map>
 #include <new>
-#include <qbytearrayview.h>
-#include <qregularexpression.h>
-#include <qstyle.h>
-#include <qtextformat.h>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#ifdef HAVE_FONTCONFIG
-
-    #include <fontconfig/fontconfig.h>
-#endif
-#ifdef HAVE_FONTCONFIG
-#else // !HAVE_FONTCONFIG
-
-    #include <QDirIterator>
-#endif
-#ifdef HAVE_FONTCONFIG
-#else // !HAVE_FONTCONFIG
-    #include <QFile>
-#endif
-#ifdef HAVE_FONTCONFIG
-#else // !HAVE_FONTCONFIG
-    #include <QStandardPaths>
-#endif
-#ifdef HAVE_LIBARCHIVE
-
-    #include <archive.h>
-#endif
-#ifdef HAVE_LIBARCHIVE
-    #include <archive_entry.h>
-#endif
 
 // fz_tint_pixmap maps black to `fg` and white to `bg` over the whole page.
 // With black on white (the defaults) that changes nothing but still costs a

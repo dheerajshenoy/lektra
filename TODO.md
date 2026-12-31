@@ -20,7 +20,7 @@
 
 ### Bugs
 
-- [ ] `behavior.open_last_visited` does nothing: its only call is inside the branch for files given on the command line, after it is set to false.
+- [ ] `behavior.open_last_visited` does nothing: `openLastVisitedFile` is never called.
 - [ ] `ToggleNoneMode` turns on visual line mode.
 - [ ] Searching a narrowed page range misses pages that are not loaded (`filterHitsToNarrow` needs the page item; use the page size from the layout).
 - [ ] `search`, `search_regex`, `search_below` and `search_above` only use their first word. Commands from the CLI and IPC have no quoting, so an argument cannot contain a space or `;`.
@@ -124,13 +124,6 @@
 
 ### Code design
 
-- [ ] Rename the split functions so they match the commands: `split_horizontal` calls `VSplit` and `split_vertical` calls `HSplit`
-- [ ] `openFileSplitHelper` can throw while its callers are `noexcept`, which ends the program. Return an error instead.
-- [ ] Put repeated code in one place: creating the outline picker (3 times), finding the link under the cursor (3 times in `Links.cpp`), the "not a PDF" check in every annotation toggle, and parsing arguments for CLI and IPC
-- [ ] Remove includes left over from splitting up the large files; many are unused or repeated
-- [ ] Move the DjVu code out of `PageCache.cpp` into its own file
-- [ ] Remove dead code: the "doc" role in `closeTabNow`, `openInExplorerForIndex`
 - [ ] Ship debug information separately. Release builds use `-g`, and most of the 220 MB binary is debug sections; the crash reports need the symbols kept somewhere.
-- [ ] Translate the remaining fixed strings (startup page, document properties, "Save As" title)
-- [ ] Set accessible names on widgets that only show an icon
+- [ ] Rename the split functions so they match the commands: `split_horizontal` calls `VSplit` and `split_vertical` calls `HSplit`
 - [ ] Read CBR and CB7 pages on demand instead of keeping the whole archive in memory

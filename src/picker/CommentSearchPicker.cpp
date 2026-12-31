@@ -18,8 +18,8 @@ CommentSearchPicker::CommentSearchPicker(const Config::Picker &config,
     m_spinner->setColor(palette().color(QPalette::Text));
     m_spinner->hide();
 
-    m_refreshButton = new QPushButton("Refresh", this);
-    m_countLabel    = new QLabel("0 results", this);
+    m_refreshButton = new QPushButton(tr("Refresh"), this);
+    m_countLabel    = new QLabel(tr("%1 results").arg(0), this);
 
     // Inject a footer row into Picker's layout
     auto *footer = new QHBoxLayout();

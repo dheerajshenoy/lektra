@@ -29,9 +29,14 @@
 - List the open tabs and switch to one of them: `picker_tabs` (default `Shift+T`), or Window > Tabs > List Tabs
 - Hovering over a tab shows the path and size of its file, or of each file if it is split
 - Tabs in the background can free their memory after a while: set `tabs.sleep_after` (seconds, 0 for never, the default). The document stays open and the pages are drawn again when you come back
+- Screen readers now read out the buttons that only show an icon or a symbol: the search bar, closing a tab or notice, the colors, the mode in the status bar and the LLM panel
 
 ### Bug Fixes
 
+- Fix a crash when opening a file in a split while the startup page, the messages or a tab that is not loaded yet is shown; the file now opens in a new tab
+- Opening files in a running instance: `--page` now also works with several files, `--command` waits until the file has loaded, and the first of several files is shown, as when starting Lektra
+- An unknown command given with `--command` is now also reported in the message bar, and no longer ignored by a running instance
+- The startup page, the document properties, the "Save as" dialog and parts of the pickers can now be translated
 - Reloading a document, finding out the type of a file that is opened, generating an outline and listing folders in the file picker no longer freeze the window, e.g. with large files or slow network folders. The old document stays usable until the reloaded one is ready
 - An edit made while a document is reloaded after saving it is kept. While a file changed by another program is reloaded, saving is refused so that it cannot overwrite the change
 - Opening a file while another one is still loading in the same view no longer ends up showing the other one

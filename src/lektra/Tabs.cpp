@@ -1,40 +1,27 @@
-#include "AboutDialog.hpp"
-#include "AppPaths.hpp"
 #include "DispatchType.hpp"
 #include "DocumentContainer.hpp"
 #include "DocumentView.hpp"
-#include "DonateDialog.hpp"
-#include "EditLastPagesWidget.hpp"
 #include "GraphicsView.hpp"
 #include "Lektra.hpp"
 #include "PageLocation.hpp"
-#include "SaveSessionDialog.hpp"
 #include "SearchBar.hpp"
 #include "StartupWidget.hpp"
 #include "TabBar.hpp"
-#include "utils.hpp"
 
-#include <QColorDialog>
+#include <QCursor>
 #include <QDebug>
 #include <QDesktopServices>
-#include <QFile>
-#include <QFileDialog>
-#include <QFileIconProvider>
-#include <QGuiApplication>
+#include <QGridLayout>
+#include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QJsonParseError>
-#include <QLocalServer>
-#include <QLocalSocket>
-#include <QMimeData>
+#include <QMenu>
+#include <QMessageBox>
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
 #include <QSplitter>
-#include <QStyleHints>
-#include <QWheelEvent>
-#include <QWindow>
-#include <variant>
+#include <QUndoStack>
 
 // Asks what to do with the unsaved changes of views that are about to be
 // closed. Every path that closes a view goes through here first.
@@ -132,26 +119,7 @@ Lektra::closeTabNow(int index) noexcept
         return;
 
     const QString tabRole = widget->property("tabRole").toString();
-    if (tabRole == "doc")
-    {
-        DocumentView *doc = qobject_cast<DocumentView *>(widget);
-
-        if (doc)
-        {
-            // Set the outline to nullptr if the closed tab was the
-            // current one
-            if (m_doc == doc)
-                m_outline_picker->clearOutline();
-            doc->CloseFile();
-        }
-    }
-
-    else if (tabRole == "lazy")
-    {
-        const QString filePath = widget->property("filePath").toString();
-    }
-
-    else if (tabRole == "startup")
+    if (tabRole == "startup")
     {
         if (m_startup_widget)
         {
@@ -705,29 +673,6 @@ Lektra::syncTabSplits(DocumentContainer *container) noexcept
     if (index < 0)
         return;
     m_tab_widget->tabBar()->set_split_count(index, container->getViewCount());
-}
-
-// Opens the file of tab with index `index`
-// in file manager program
-void
-Lektra::openInExplorerForIndex(int index) noexcept
-{
-    // Tabs hold a DocumentContainer, not a DocumentView, so a direct
-    // qobject_cast of widget(index) is always null and this function used
-    // to silently do nothing. Go via rootContainer to reach the view.
-    if (!validTabIndex(index))
-        return;
-    DocumentContainer *container = m_tab_widget->container(index);
-    if (!container)
-        return;
-    DocumentView *doc = container->view();
-    if (!doc)
-        return;
-    const QString filePath = doc->filePath();
-    if (filePath.isEmpty() || !QFile::exists(filePath))
-        return;
-    QDesktopServices::openUrl(
-        QUrl::fromLocalFile(QFileInfo(filePath).absolutePath()));
 }
 
 void

@@ -1,55 +1,28 @@
-#include "DocumentView.hpp"
-
-#include <QMovie>
-
-#include "Annotations/HighlightAnnotation.hpp"
-#include "Annotations/PopupAnnotation.hpp"
-#include "Annotations/RectAnnotation.hpp"
-#include "BrowseLinkItem.hpp"
-
-#include "Commands/AnnotColorCommand.hpp"
-#include "Commands/AnnotCommentCommand.hpp"
 #include "Commands/DeleteAnnotationsCommand.hpp"
-#include "Commands/RectAnnotationCommand.hpp"
-#include "Commands/TextAnnotationCommand.hpp"
-
 #include "Config.hpp"
 #include "DispatchType.hpp"
-#include "DocumentContainer.hpp"
+#include "DocumentView.hpp"
 #include "GraphicsImageItem.hpp"
 #include "GraphicsView.hpp"
 #include "InputDialog.hpp"
-#include "Lektra.hpp"
-#include "LinkHint.hpp"
-#include "PropertiesWidget.hpp"
-#include "WaitingSpinnerWidget.hpp"
 #include "utils.hpp"
 
 #include <QClipboard>
+#include <QCursor>
 #include <QDesktopServices>
 #include <QFileDialog>
-#include <QFontMetricsF>
-#include <QFutureWatcher>
 #include <QInputDialog>
-#include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
-#include <QPainter>
-#include <QPointer>
-#include <QProcess>
-#include <QTextCursor>
+#include <QTemporaryFile>
 #include <QTransform>
 #include <QUrl>
-#include <QVBoxLayout>
-#include <QtConcurrent/QtConcurrent>
 #include <algorithm>
-#include <cmath>
 #include <qdebug.h>
 #include <qguiapplication.h>
-#include <qicon.h>
 #include <qnamespace.h>
 #include <qpoint.h>
 #include <qpolygon.h>
-#include <qstyle.h>
 
 static bool
 mapRegionToPageRects(QRectF area, GraphicsImageItem *pageItem,

@@ -486,6 +486,7 @@ qt_add_executable(${PROJECT_NAME}
     src/model/Lifecycle.cpp
     src/model/Export.cpp
     src/model/PageCache.cpp
+    src/model/DjVu.cpp
     src/model/Text.cpp
     src/model/Render.cpp
     src/model/Annotations.cpp

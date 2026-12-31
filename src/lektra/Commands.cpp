@@ -1,40 +1,16 @@
-#include "AboutDialog.hpp"
-#include "AppPaths.hpp"
 #include "DispatchType.hpp"
-#include "DocumentContainer.hpp"
 #include "DocumentView.hpp"
-#include "DonateDialog.hpp"
-#include "EditLastPagesWidget.hpp"
 #include "GraphicsView.hpp"
 #include "Lektra.hpp"
-#include "PageLocation.hpp"
 #include "SaveSessionDialog.hpp"
-#include "SearchBar.hpp"
-#include "StartupWidget.hpp"
 #include "SynctexTarget.hpp"
 #include "TabBar.hpp"
-#include "utils.hpp"
 
-#include <QColorDialog>
-#include <QDebug>
-#include <QDesktopServices>
-#include <QFile>
 #include <QFileDialog>
-#include <QFileIconProvider>
-#include <QGuiApplication>
-#include <QJsonArray>
+#include <QInputDialog>
 #include <QJsonObject>
-#include <QJsonParseError>
-#include <QLocalServer>
 #include <QLocalSocket>
-#include <QMimeData>
-#include <QObject>
-#include <QProcess>
-#include <QSplitter>
-#include <QStyleHints>
-#include <QWheelEvent>
-#include <QWindow>
-#include <variant>
+#include <QMessageBox>
 
 // A file name from the command line; main() makes the arguments UTF-8 on Windows
 static QString
@@ -45,6 +21,25 @@ fileArgument(const std::string &arg)
 #else
     return QString::fromLocal8Bit(arg.c_str());
 #endif
+}
+
+static OpenRequest
+openRequestFromArguments(const argparse::ArgumentParser &argparser)
+{
+    OpenRequest request;
+    if (argparser.is_used("files"))
+        for (const auto &file :
+             argparser.get<std::vector<std::string>>("files"))
+            request.files.push_back(fileArgument(file));
+    if (argparser.is_used("page"))
+        request.page = argparser.get<int>("--page");
+    request.vsplit    = argparser.is_used("vsplit");
+    request.hsplit    = argparser.is_used("hsplit");
+    request.syncViews = argparser.is_used("sync-views");
+    if (argparser.is_used("command"))
+        request.commands
+            = QString::fromStdString(argparser.get<std::string>("--command"));
+    return request;
 }
 
 // Reads the arguments passed with `Lektra` from the
@@ -113,6 +108,8 @@ Lektra::Read_args_parser(const argparse::ArgumentParser &argparser) noexcept
         }
     }
 
+    const OpenRequest request = openRequestFromArguments(argparser);
+
     // IPC probe — must happen before construct() so no window is created
     const QString ipcName
         = argparser.is_used("socket")
@@ -153,23 +150,12 @@ Lektra::Read_args_parser(const argparse::ArgumentParser &argparser) noexcept
         {
             QJsonObject msg;
 
-            if (argparser.is_used("files"))
+            if (!request.files.isEmpty())
             {
-                auto files = argparser.get<std::vector<std::string>>("files");
-                QJsonArray fileArr;
-                QStringList names;
-                for (const auto &f : files)
-                    fileArr.append(absolutePath(fileArgument(f)));
-                msg["files"]  = fileArr;
-                msg["page"]   = argparser.is_used("page")
-                                    ? argparser.get<int>("--page")
-                                    : -1;
-                msg["vsplit"] = argparser.is_used("vsplit");
-                msg["hsplit"] = argparser.is_used("hsplit");
-                msg["sync_views"] = argparser.is_used("sync-views");
-                if (argparser.is_used("command"))
-                    msg["command"] = QString::fromStdString(
-                        argparser.get<std::string>("--command"));
+                OpenRequest absolute = request;
+                for (QString &file : absolute.files)
+                    file = absolutePath(file);
+                msg = absolute.toJson();
             }
 
 #ifdef WITH_SYNCTEX
@@ -208,8 +194,7 @@ Lektra::Read_args_parser(const argparse::ArgumentParser &argparser) noexcept
     };
 
     if (!newWindow
-        && (hasSynctexForward
-            || (singleInstance && argparser.is_used("files"))))
+        && (hasSynctexForward || (singleInstance && !request.files.isEmpty())))
         handOffToRunningInstance();
 
     // This creates the UI and applies the initial user config file settings
@@ -224,7 +209,7 @@ Lektra::Read_args_parser(const argparse::ArgumentParser &argparser) noexcept
     const bool singleInstanceNow
         = singleInstance || m_config.behavior.single_instance;
     if (!newWindow && !singleInstance && singleInstanceNow
-        && argparser.is_used("files"))
+        && !request.files.isEmpty())
         handOffToRunningInstance();
 
     if (!socketInUse && (singleInstanceNow || argparser.is_used("socket")))
@@ -242,27 +227,11 @@ Lektra::Read_args_parser(const argparse::ArgumentParser &argparser) noexcept
         LoadSession(sessionName);
     }
 
-    if (argparser.is_used("page"))
-        m_config.behavior._startpage_override = argparser.get<int>("--page");
-
 #ifdef WITH_SYNCTEX
     if (hasSynctexForward)
         synctexForward(QString::fromStdString(
             argparser.get<std::string>("--synctex-forward")));
 #endif
-
-    bool hsplit = false;
-    bool vsplit = false;
-
-    if (argparser.is_used("vsplit"))
-    {
-        vsplit = true;
-    }
-
-    if (argparser.is_used("hsplit"))
-    {
-        hsplit = true;
-    }
 
     if (argparser.is_used("tutorial"))
     {
@@ -270,92 +239,87 @@ Lektra::Read_args_parser(const argparse::ArgumentParser &argparser) noexcept
         return;
     }
 
-    // Build the list of CLI commands to run after a file loads
-    auto runCliCommands = [&]()
+    if (!request.files.isEmpty())
     {
-        if (argparser.is_used("sync-views"))
-            SyncViews();
-
-        if (!argparser.is_used("command"))
-            return;
-
-        QTextStream err(stderr);
-        const std::string command_str = argparser.get<std::string>("--command");
-        const QStringList command_list = QString::fromStdString(command_str)
-                                             .split(';', Qt::SkipEmptyParts);
-        for (const QString &cmd : command_list)
-        {
-            QStringList parts = cmd.split(' ', Qt::SkipEmptyParts);
-            if (parts.isEmpty())
-                continue;
-
-            const QString &cmd_name = parts[0];
-            const QStringList args  = parts.mid(1);
-            auto c                  = m_command_manager->find(cmd_name);
-            if (!c.name.isEmpty())
-                c.action(args);
-            else
-                err << tr("Unknown command from command line:") << cmd_name
-                    << Qt::endl;
-        }
-    };
-
-    if (argparser.is_used("files"))
-    {
-        auto files = argparser.get<std::vector<std::string>>("files");
-        QStringList qtFiles;
-        qtFiles.reserve(static_cast<int>(files.size()));
-        for (const auto &file : files)
-            qtFiles.push_back(fileArgument(file));
         m_config.behavior.open_last_visited = false;
-        const int pageOverride = m_config.behavior._startpage_override;
-
-        if (!qtFiles.isEmpty())
-        {
-            if (hsplit)
-                OpenFilesInHSplit(qtFiles, runCliCommands);
-            else if (vsplit)
-                OpenFilesInVSplit(qtFiles, runCliCommands);
-            else
-            {
-                // Open the first file with a callback so runCliCommands
-                // fires only after that document has actually loaded;
-                // previously the multi-file branch ran runCliCommands
-                // synchronously before any file had parsed, so e.g.
-                // `lektra a.pdf b.pdf --command "goto 5"` executed against
-                // whatever tab was current before (usually nothing).
-                OpenFileInNewTab(qtFiles[0],
-                                 [pageOverride, this, runCliCommands](void *)
-                {
-                    if (pageOverride > 0)
-                        gotoPage(pageOverride);
-                    runCliCommands();
-                });
-                // Remaining files each get a tab of their own, only opened
-                // when first shown if tabs.lazy_load is on (a shell glob can
-                // easily be hundreds of files); setting the current index
-                // back to 0 keeps the user on the first file so
-                // runCliCommands (which acts on m_doc) targets it.
-                for (int i = 1; i < qtFiles.size(); ++i)
-                {
-                    if (m_config.tabs.lazy_load)
-                        insertLazyTab(qtFiles[i]);
-                    else
-                        OpenFileInNewTab(qtFiles[i]);
-                }
-                if (qtFiles.size() > 1)
-                    m_tab_widget->setCurrentIndex(0);
-            }
-        }
-        else if (m_config.behavior.open_last_visited)
-        {
-            openLastVisitedFile();
-        }
+        openRequested(request);
     }
 
     if (m_tab_widget->count() == 0 && m_config.window.startup_tab)
         showStartupWidget();
-    m_config.behavior._startpage_override = -1;
+}
+
+void
+Lektra::openRequested(const OpenRequest &request) noexcept
+{
+    if (request.files.isEmpty())
+        return;
+
+    if (request.hsplit || request.vsplit)
+    {
+        const auto onDone = [this, request]()
+        {
+            runRequestedCommands(request);
+        };
+        if (request.hsplit)
+            OpenFilesInHSplit(request.files, onDone);
+        else
+            OpenFilesInVSplit(request.files, onDone);
+        return;
+    }
+
+    // The page and the commands wait until the first file has loaded
+    CallbackFn onLoaded;
+    if (request.page > 0 || request.hasCommands())
+        onLoaded = [this, request](void *)
+        {
+            if (request.page > 0)
+                gotoPage(request.page);
+            runRequestedCommands(request);
+        };
+    OpenFileInNewTab(request.files.first(), onLoaded);
+    QWidget *firstTab = m_tab_widget->widget(m_tab_widget->currentIndex());
+
+    // The others are only opened when first shown if tabs.lazy_load is on (a
+    // shell glob can easily be hundreds of files)
+    for (qsizetype i = 1; i < request.files.size(); ++i)
+    {
+        if (m_config.tabs.lazy_load)
+            insertLazyTab(request.files.at(i));
+        else
+            OpenFileInNewTab(request.files.at(i));
+    }
+
+    // Stay on the first file: the page and the commands are for it
+    if (firstTab && request.files.size() > 1)
+        m_tab_widget->setCurrentIndex(m_tab_widget->indexOf(firstTab));
+}
+
+void
+Lektra::runRequestedCommands(const OpenRequest &request) noexcept
+{
+    if (request.syncViews)
+        SyncViews();
+
+    const QStringList commands
+        = request.commands.split(';', Qt::SkipEmptyParts);
+    for (const QString &command : commands)
+    {
+        const QStringList parts = command.split(' ', Qt::SkipEmptyParts);
+        if (parts.isEmpty())
+            continue;
+
+        const auto found = m_command_manager->find(parts.first());
+        if (!found.name.isEmpty())
+        {
+            found.action(parts.mid(1));
+            continue;
+        }
+
+        const QString message = tr("Unknown command: %1").arg(parts.first());
+        QTextStream(stderr) << "lektra: " << message << Qt::endl;
+        showMessage(message, 6.0f, MessageLog::Level::Warning);
+    }
 }
 
 void

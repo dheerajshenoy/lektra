@@ -16,7 +16,7 @@ StartupWidget::StartupWidget(RecentFilesStore *store, QWidget *parent)
 
     QLineEdit *line_edit = new QLineEdit(this);
     line_edit->setObjectName("startupSearch");
-    line_edit->setPlaceholderText("Search recent files...");
+    line_edit->setPlaceholderText(tr("Search recent files..."));
     line_edit->setClearButtonEnabled(true);
 
     m_table_view = new QTableView(this);
@@ -87,10 +87,10 @@ StartupWidget::StartupWidget(RecentFilesStore *store, QWidget *parent)
     QVBoxLayout *empty_layout = new QVBoxLayout(empty_state);
     empty_layout->setContentsMargins(16, 24, 16, 24);
     empty_layout->setSpacing(8);
-    QLabel *empty_title = new QLabel("No recent files yet", empty_state);
+    QLabel *empty_title = new QLabel(tr("No recent files yet"), empty_state);
     empty_title->setObjectName("emptyTitle");
     QLabel *empty_subtitle
-        = new QLabel("Open a PDF to see it listed here.", empty_state);
+        = new QLabel(tr("Open a PDF to see it listed here."), empty_state);
     empty_subtitle->setObjectName("emptySubtitle");
     empty_subtitle->setWordWrap(true);
     empty_layout->addStretch(1);

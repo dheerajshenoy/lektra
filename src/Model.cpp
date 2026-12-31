@@ -1,56 +1,16 @@
 #include "Model.hpp"
 
-#include "BrowseLinkItem.hpp"
-#include "Commands/TextHighlightAnnotationCommand.hpp"
 #include "Config.hpp"
 #include "DjVuLib.hpp"
 #include "utils.hpp"
 
 #include <QFile>
 #include <QImageReader>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QMovie>
-#include <QPainter>
-#include <QSvgRenderer>
-#include <QtConcurrent/QtConcurrent>
-#include <algorithm>
-#include <array>
-#include <cctype>
+#include <QMimeDatabase>
+#include <QMimeType>
+#include <QThread>
+#include <QUndoStack>
 #include <cstring>
-#include <limits>
-#include <map>
-#include <qbytearrayview.h>
-#include <qregularexpression.h>
-#include <qstyle.h>
-#include <qtextformat.h>
-#include <unordered_map>
-#include <unordered_set>
-#ifdef HAVE_FONTCONFIG
-
-    #include <fontconfig/fontconfig.h>
-#endif
-#ifdef HAVE_FONTCONFIG
-#else // !HAVE_FONTCONFIG
-
-    #include <QDirIterator>
-#endif
-#ifdef HAVE_FONTCONFIG
-#else // !HAVE_FONTCONFIG
-    #include <QFile>
-#endif
-#ifdef HAVE_FONTCONFIG
-#else // !HAVE_FONTCONFIG
-    #include <QStandardPaths>
-#endif
-#ifdef HAVE_LIBARCHIVE
-
-    #include <archive.h>
-#endif
-#ifdef HAVE_LIBARCHIVE
-    #include <archive_entry.h>
-#endif
 
 Model::Model(const Config &config, QObject *parent) noexcept
     : QObject(parent), m_config(config)

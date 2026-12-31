@@ -1,41 +1,21 @@
 #include "StdinFile.hpp"
-#include "AboutDialog.hpp"
-#include "AppPaths.hpp"
 #include "DispatchType.hpp"
 #include "DocumentContainer.hpp"
 #include "DocumentView.hpp"
-#include "DonateDialog.hpp"
 #include "EditLastPagesWidget.hpp"
 #include "GraphicsView.hpp"
 #include "Lektra.hpp"
 #include "PageLocation.hpp"
 #include "SaveSessionDialog.hpp"
-#include "SearchBar.hpp"
-#include "StartupWidget.hpp"
 #include "TabBar.hpp"
-#include "utils.hpp"
 
-#include <QColorDialog>
 #include <QDebug>
-#include <QDesktopServices>
 #include <QFile>
 #include <QFileDialog>
-#include <QFileIconProvider>
-#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonParseError>
-#include <QLocalServer>
-#include <QLocalSocket>
-#include <QMimeData>
-#include <QObject>
-#include <QProcess>
 #include <QSaveFile>
-#include <QSplitter>
-#include <QStyleHints>
-#include <QWheelEvent>
-#include <QWindow>
-#include <variant>
 
 // Opens a widget that allows to edit the recent files
 // entries

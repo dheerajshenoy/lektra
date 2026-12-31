@@ -24,6 +24,7 @@ ColorDialog::ColorDialog(const std::vector<QColor> &colors,
         auto *btn       = new QPushButton();
         btn->setFixedSize(30, 30);
         btn->setCheckable(true);
+        btn->setAccessibleName(tr("Color %1").arg(c.name()));
 
         btn->setStyleSheet(
             QString(

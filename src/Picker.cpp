@@ -86,7 +86,7 @@ Picker::Picker(const Config::Picker &config, QWidget *parent) noexcept
     m_searchBox->setClearButtonEnabled(true);
 
     m_promptLabel = new QLabel(m_frame);
-    m_promptLabel->setText("Prompt:");
+    m_promptLabel->setText(tr("Prompt:"));
     m_promptLabel->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Preferred);
 
     hboxLayout->addWidget(m_promptLabel);

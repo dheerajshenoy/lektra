@@ -83,6 +83,7 @@ TabBar::refreshCloseButtons() noexcept
 
             auto *button = new QToolButton(this);
             button->setText(QStringLiteral("✕"));
+            button->setAccessibleName(tr("Close Tab"));
             button->setAutoRaise(true);
             button->setCursor(Qt::ArrowCursor);
             // The button only ever lives on whichever tab is current, so

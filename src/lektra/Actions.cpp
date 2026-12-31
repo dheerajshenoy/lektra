@@ -1,10 +1,6 @@
-#include "AboutDialog.hpp"
-#include "AppPaths.hpp"
 #include "DispatchType.hpp"
 #include "DocumentContainer.hpp"
 #include "DocumentView.hpp"
-#include "DonateDialog.hpp"
-#include "EditLastPagesWidget.hpp"
 #include "ExportJob.hpp"
 #include "ExportPagesDialog.hpp"
 #include "GraphicsView.hpp"
@@ -13,33 +9,14 @@
 #include "PageRange.hpp"
 #include "SaveSessionDialog.hpp"
 #include "SearchBar.hpp"
-#include "StartupWidget.hpp"
-#include "TabBar.hpp"
 #include "utils.hpp"
 
-#include <QColorDialog>
-#include <QDebug>
-#include <QDesktopServices>
-#include <QFile>
 #include <QFileDialog>
-#include <QFileIconProvider>
-#include <QClipboard>
 #include <QGuiApplication>
-#include <QJsonArray>
-#include <QJsonObject>
-#include <QJsonParseError>
-#include <QLocalServer>
-#include <QLocalSocket>
-#include <QMimeData>
-#include <QObject>
+#include <QInputDialog>
+#include <QMessageBox>
 #include <QPrintDialog>
 #include <QPrinterInfo>
-#include <QProcess>
-#include <QSplitter>
-#include <QStyleHints>
-#include <QWheelEvent>
-#include <QWindow>
-#include <variant>
 
 void
 Lektra::ZoomOut() noexcept
@@ -422,6 +399,36 @@ Lektra::ToggleAutoResize() noexcept
         m_doc->ToggleAutoResize();
 }
 
+// The outline picker, created on first use
+OutlinePicker *
+Lektra::outlinePicker() noexcept
+{
+    if (!m_outline_picker)
+    {
+        m_outline_picker = new OutlinePicker(m_config.outline, this);
+        m_outline_picker->setKeybindings(m_picker_keybinds);
+        connect(m_outline_picker, &OutlinePicker::jumpToLocationRequested, this,
+                [this](int page, const QPointF &pos) // page returned is 1-based
+        {
+            m_doc->GotoLocationWithHistory(
+                {page, (float)pos.x(), (float)pos.y()});
+        });
+    }
+    return m_outline_picker;
+}
+
+// Shows the outline picker at the current page, if it has an outline
+void
+Lektra::launchOutlinePicker() noexcept
+{
+    OutlinePicker *picker = outlinePicker();
+    if (!picker->hasOutline())
+        return;
+    picker->setCurrentPage(m_doc->pageNo() + 1);
+    picker->launch();
+    picker->selectCurrentPage();
+}
+
 void
 Lektra::ShowOutline() noexcept
 {
@@ -443,28 +450,10 @@ Lektra::ShowOutline() noexcept
         return;
     }
 
-    if (!m_outline_picker)
-    {
-        m_outline_picker = new OutlinePicker(m_config.outline, this);
-        m_outline_picker->setKeybindings(m_picker_keybinds);
-        connect(m_outline_picker, &OutlinePicker::jumpToLocationRequested, this,
-                [this](int page, const QPointF &pos) // page returned is 1-based
-        {
-            m_doc->GotoLocationWithHistory(
-                {page, (float)pos.x(), (float)pos.y()});
-        });
-    }
-
     // Prepared when the document was opened; built here only if that has not
     // happened yet.
-    m_outline_picker->setEntries(m_doc->model()->outlineEntries());
-
-    if (m_outline_picker->hasOutline())
-    {
-        m_outline_picker->setCurrentPage(m_doc->pageNo() + 1);
-        m_outline_picker->launch();
-        m_outline_picker->selectCurrentPage();
-    }
+    outlinePicker()->setEntries(m_doc->model()->outlineEntries());
+    launchOutlinePicker();
 }
 
 void
@@ -517,25 +506,8 @@ Lektra::showGeneratedOutline(fz_outline *outline, float ratio) noexcept
         return;
     }
 
-    if (!m_outline_picker)
-    {
-        m_outline_picker = new OutlinePicker(m_config.outline, this);
-        m_outline_picker->setKeybindings(m_picker_keybinds);
-        connect(m_outline_picker, &OutlinePicker::jumpToLocationRequested,
-                this, [this](int page, const QPointF &pos) {
-            m_doc->GotoLocationWithHistory(
-                {page, (float)pos.x(), (float)pos.y()});
-        });
-    }
-
-    m_outline_picker->setOutline(outline, m_doc->model());
-
-    if (m_outline_picker->hasOutline())
-    {
-        m_outline_picker->setCurrentPage(m_doc->pageNo() + 1);
-        m_outline_picker->launch();
-        m_outline_picker->selectCurrentPage();
-    }
+    outlinePicker()->setOutline(outline, m_doc->model());
+    launchOutlinePicker();
 }
 
 void
@@ -729,25 +701,8 @@ Lektra::LoadOutline() noexcept
         return;
     }
 
-    if (!m_outline_picker)
-    {
-        m_outline_picker = new OutlinePicker(m_config.outline, this);
-        m_outline_picker->setKeybindings(m_picker_keybinds);
-        connect(m_outline_picker, &OutlinePicker::jumpToLocationRequested,
-                this, [this](int page, const QPointF &pos) {
-            m_doc->GotoLocationWithHistory(
-                {page, (float)pos.x(), (float)pos.y()});
-        });
-    }
-
-    m_outline_picker->setOutline(outline, m_doc->model());
-
-    if (m_outline_picker->hasOutline())
-    {
-        m_outline_picker->setCurrentPage(m_doc->pageNo() + 1);
-        m_outline_picker->launch();
-        m_outline_picker->selectCurrentPage();
-    }
+    outlinePicker()->setOutline(outline, m_doc->model());
+    launchOutlinePicker();
 }
 
 void
@@ -885,56 +840,47 @@ Lektra::ToggleTextWeight() noexcept
     }
 }
 
+// Whether the current document is a PDF; if it is another kind of file, says
+// so.
+bool
+Lektra::requirePdf(const QString &title, const QString &message) noexcept
+{
+    if (!m_doc)
+        return false;
+    if (m_doc->fileType() == Model::FileType::PDF)
+        return true;
+    QMessageBox::information(
+        this, title,
+        message.isEmpty() ? tr("Not a PDF file to annotate") : message);
+    return false;
+}
+
 void
 Lektra::ToggleTextSquiggly() noexcept
 {
-    if (m_doc)
-    {
-        if (m_doc->fileType() == Model::FileType::PDF)
-            m_doc->ToggleTextSquiggly();
-        else
-            QMessageBox::information(this, tr("Toggle Text Squiggly"),
-                                     tr("Not a PDF file to annotate"));
-    }
+    if (requirePdf(tr("Toggle Text Squiggly")))
+        m_doc->ToggleTextSquiggly();
 }
 
 void
 Lektra::ToggleTextStrikeOut() noexcept
 {
-    if (m_doc)
-    {
-        if (m_doc->fileType() == Model::FileType::PDF)
-            m_doc->ToggleTextStrikeOut();
-        else
-            QMessageBox::information(this, tr("Toggle Text Strikeout"),
-                                     tr("Not a PDF file to annotate"));
-    }
+    if (requirePdf(tr("Toggle Text Strikeout")))
+        m_doc->ToggleTextStrikeOut();
 }
 
 void
 Lektra::ToggleTextUnderline() noexcept
 {
-    if (m_doc)
-    {
-        if (m_doc->fileType() == Model::FileType::PDF)
-            m_doc->ToggleTextUnderline();
-        else
-            QMessageBox::information(this, tr("Toggle Text Underline"),
-                                     tr("Not a PDF file to annotate"));
-    }
+    if (requirePdf(tr("Toggle Text Underline")))
+        m_doc->ToggleTextUnderline();
 }
 
 void
 Lektra::ToggleTextHighlight() noexcept
 {
-    if (m_doc)
-    {
-        if (m_doc->fileType() == Model::FileType::PDF)
-            m_doc->ToggleTextHighlight();
-        else
-            QMessageBox::information(this, tr("Toggle Text Highlight"),
-                                     tr("Not a PDF file to annotate"));
-    }
+    if (requirePdf(tr("Toggle Text Highlight")))
+        m_doc->ToggleTextHighlight();
 }
 
 void
@@ -947,119 +893,65 @@ Lektra::ToggleTextSelection() noexcept
 void
 Lektra::ToggleAnnotRect() noexcept
 {
-    if (m_doc)
-    {
-        if (m_doc->fileType() == Model::FileType::PDF)
-            m_doc->ToggleAnnotRect();
-        else
-            QMessageBox::information(this, tr("Toggle Annot Rect"),
-                                     tr("Not a PDF file to annotate"));
-    }
+    if (requirePdf(tr("Toggle Annot Rect")))
+        m_doc->ToggleAnnotRect();
 }
 
 void
 Lektra::ToggleAnnotRedact() noexcept
 {
-    if (m_doc)
-    {
-        if (m_doc->fileType() == Model::FileType::PDF)
-            m_doc->ToggleAnnotRedact();
-        else
-            QMessageBox::information(this, tr("Redact"),
-                                     tr("Not a PDF file to redact"));
-    }
+    if (requirePdf(tr("Redact"), tr("Not a PDF file to redact")))
+        m_doc->ToggleAnnotRedact();
 }
 
 void
 Lektra::ApplyRedactions() noexcept
 {
-    if (m_doc)
-    {
-        if (m_doc->fileType() == Model::FileType::PDF)
-            m_doc->ApplyRedactions();
-        else
-            QMessageBox::information(this, tr("Redact"),
-                                     tr("Not a PDF file to redact"));
-    }
+    if (requirePdf(tr("Redact"), tr("Not a PDF file to redact")))
+        m_doc->ApplyRedactions();
 }
 
 void
 Lektra::ToggleAnnotEllipse() noexcept
 {
-    if (m_doc)
-    {
-        if (m_doc->fileType() == Model::FileType::PDF)
-            m_doc->ToggleAnnotEllipse();
-        else
-            QMessageBox::information(this, tr("Toggle Annot Ellipse"),
-                                     tr("Not a PDF file to annotate"));
-    }
+    if (requirePdf(tr("Toggle Annot Ellipse")))
+        m_doc->ToggleAnnotEllipse();
 }
 
 void
 Lektra::ToggleAnnotPolygon() noexcept
 {
-    if (m_doc)
-    {
-        if (m_doc->fileType() == Model::FileType::PDF)
-            m_doc->ToggleAnnotPolygon();
-        else
-            QMessageBox::information(this, tr("Toggle Annot Polygon"),
-                                     tr("Not a PDF file to annotate"));
-    }
+    if (requirePdf(tr("Toggle Annot Polygon")))
+        m_doc->ToggleAnnotPolygon();
 }
 
 void
 Lektra::ToggleAnnotNote() noexcept
 {
-    if (m_doc)
-    {
-        if (m_doc->fileType() == Model::FileType::PDF)
-            m_doc->ToggleAnnotNote();
-        else
-            QMessageBox::information(this, tr("Toggle Annot Note"),
-                                     tr("Not a PDF file to annotate"));
-    }
+    if (requirePdf(tr("Toggle Annot Note")))
+        m_doc->ToggleAnnotNote();
 }
 
 // Place an image on the page (the file is asked for if not given)
 void
 Lektra::AddImageAnnotation(const QStringList &args) noexcept
 {
-    if (!m_doc)
-        return;
-
-    if (m_doc->fileType() == Model::FileType::PDF)
+    if (requirePdf(tr("Add Image")))
         m_doc->AddImageAnnotation(args.value(0));
-    else
-        QMessageBox::information(this, tr("Add Image"),
-                                 tr("Not a PDF file to annotate"));
 }
 
 void
 Lektra::ToggleAnnotSelect() noexcept
 {
-    if (m_doc)
-    {
-        if (m_doc->fileType() == Model::FileType::PDF)
-            m_doc->ToggleAnnotSelect();
-        else
-            QMessageBox::information(this, tr("Toggle Annot Select"),
-                                     tr("Not a PDF file to annotate"));
-    }
+    if (requirePdf(tr("Toggle Annot Select")))
+        m_doc->ToggleAnnotSelect();
 }
 
 void
 Lektra::ToggleAnnotPopup() noexcept
 {
-    if (!m_doc)
-        return;
-
-    if (m_doc->fileType() == Model::FileType::PDF)
+    if (requirePdf(tr("Toggle Annot Popup")))
         m_doc->ToggleAnnotPopup();
-    else
-        QMessageBox::information(this, tr("Toggle Annot Popup"),
-                                 tr("Not a PDF file to annotate"));
 }
 
 void

@@ -41,6 +41,7 @@ NoticeBar::NoticeBar(QWidget *parent) : QFrame(parent)
     close->setFocusPolicy(Qt::NoFocus);
     close->setCursor(Qt::PointingHandCursor);
     close->setToolTip(tr("Close"));
+    close->setAccessibleName(tr("Close"));
     close->setFixedSize(22, 22);
     connect(close, &QPushButton::clicked, this, [this] { finish(true); });
     row->addWidget(close);

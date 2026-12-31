@@ -1,5 +1,10 @@
 #include "utils.hpp"
 
+#include <QCursor>
+#include <QPainter>
+#include <QPixmap>
+#include <QRadialGradient>
+
 void
 clean_pdf_text(std::string &s)
 {

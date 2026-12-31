@@ -372,6 +372,7 @@ LLMView::initUI()
     m_send_button->setObjectName("llmSendButton");
     m_send_button->setCursor(Qt::PointingHandCursor);
     m_send_button->setToolTip(tr("Send (Shift+Enter)"));
+    m_send_button->setAccessibleName(tr("Send"));
     m_send_button->setFixedSize(kSendButtonSize, kSendButtonSize);
     m_send_button->setIconSize(QSize(18, 18));
     m_send_button->setFocusPolicy(Qt::NoFocus);
@@ -383,6 +384,7 @@ LLMView::initUI()
     m_attach_button->setText(QStringLiteral("+"));
     m_attach_button->setToolTip(
         tr("Attach an image (you can also paste or drop one)"));
+    m_attach_button->setAccessibleName(tr("Attach an image"));
     m_attach_button->setCursor(Qt::PointingHandCursor);
     m_attach_button->setFixedSize(kSendButtonSize, kSendButtonSize);
     m_attach_button->setPopupMode(QToolButton::InstantPopup);
@@ -499,6 +501,8 @@ LLMView::updateSendEnabled() noexcept
     m_send_button->setIcon(m_awaiting_response ? m_stop_icon : m_send_icon);
     m_send_button->setToolTip(m_awaiting_response ? tr("Stop (Esc)")
                                                   : tr("Send (Shift+Enter)"));
+    m_send_button->setAccessibleName(m_awaiting_response ? tr("Stop")
+                                                         : tr("Send"));
     m_send_button->setEnabled(
         m_awaiting_response || !m_input_edit->toPlainText().trimmed().isEmpty()
         || !m_attachments.isEmpty());
@@ -1500,6 +1504,7 @@ LLMView::rebuildAttachmentBar()
         remove->setObjectName("llmAttachmentRemove");
         remove->setText(QStringLiteral("\u00D7"));
         remove->setToolTip(tr("Remove"));
+        remove->setAccessibleName(tr("Remove the attached image"));
         remove->setAutoRaise(true);
         remove->setCursor(Qt::PointingHandCursor);
         connect(remove, &QToolButton::clicked, this, [this, i]

@@ -2,7 +2,6 @@
 #include "Lektra.hpp"
 #include "MessageBar.hpp"
 
-#include <QClipboard>
 #include <QGuiApplication>
 #include <QProcess>
 #include <QRegularExpression>

@@ -37,7 +37,7 @@ protected:
 
     void onFilterChanged(int visibleCount) override
     {
-        m_countLabel->setText(QString("%1 results").arg(visibleCount));
+        m_countLabel->setText(tr("%1 results").arg(visibleCount));
     }
 
 private:

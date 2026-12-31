@@ -29,6 +29,10 @@
         <source>Created by</source>
         <translation>Creado por</translation>
     </message>
+    <message>
+        <source>Close</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ColorDialog</name>
@@ -54,6 +58,10 @@
         <location filename="../src/ColorDialog.cpp" line="88"/>
         <source>Cancel</source>
         <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Color %1</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -2380,6 +2388,14 @@ accounting for the plural separation</translatorcomment>
         <source>Save File</source>
         <translation>Guardar archivo</translation>
     </message>
+    <message>
+        <source>Unknown command: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not split the view to open %1</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>OutlinePicker</name>
@@ -2560,6 +2576,209 @@ accounting for the plural separation</translatorcomment>
         <location filename="../src/Statusbar.cpp" line="226"/>
         <source>Current mode: &lt;b&gt;%1&lt;/b&gt;.&lt;br&gt;Click to change.</source>
         <translation>Modo actual: &lt;b&gt;%1&lt;/b&gt;.&lt;br&gt;Haz clic para cambiar.</translation>
+    </message>
+    <message>
+        <source>Color of the current mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mode: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>CommentSearchPicker</name>
+    <message>
+        <source>Refresh</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 results</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>GrepPicker</name>
+    <message>
+        <source>%1 lines</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>HighlightSearchPicker</name>
+    <message>
+        <source>Refresh</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 results</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>LLMView</name>
+    <message>
+        <source>Send</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Attach an image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove the attached image</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Picker</name>
+    <message>
+        <source>Prompt:</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>PropertiesWidget</name>
+    <message>
+        <source>Path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Animated</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Encrypted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Page Count</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PDF Version</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Subject</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Keywords</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Images</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Image Count</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Digital Signatures</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Signature %1 Status</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Signature %1 Signer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Signature %1 Date</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Signature %1 Reason</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Signature %1 Location</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Signed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unsigned</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Document Properties</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>RecentFilesPicker</name>
+    <message>
+        <source>Recent Files</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>StartupWidget</name>
+    <message>
+        <source>Search recent files...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No recent files yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open a PDF to see it listed here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>TabBar</name>
+    <message>
+        <source>Close Tab</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 </TS>

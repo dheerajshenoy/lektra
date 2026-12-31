@@ -9,7 +9,7 @@ RecentFilesPicker::RecentFilesPicker(const Config::Picker &config,
     setColumns(
         {{.header = "Name", .stretch = 2}, {.header = "Path", .stretch = 0}});
     setStructureMode(StructureMode::Flat);
-    setPrompt("Recent Files");
+    setPrompt(tr("Recent Files"));
 }
 
 QList<Picker::Item>

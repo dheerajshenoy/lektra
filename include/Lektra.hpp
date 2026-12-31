@@ -1,24 +1,24 @@
 #pragma once
 
+#include "AttachmentPicker.hpp"
+#include "BookmarkManager.hpp"
+#include "BookmarkPicker.hpp"
+#include "ColorEyedrop.hpp"
+#include "CommandManager.hpp"
 #include "CommandPicker.hpp"
 #include "CommentSearchPicker.hpp"
 #include "Config.hpp"
 #include "DocumentView.hpp"
+#include "FilePicker.hpp"
 #include "GrepPicker.hpp"
 #include "HighlightSearchPicker.hpp"
-#include "ColorEyedrop.hpp"
 #include "LaserTrail.hpp"
 #include "MarkManager.hpp"
 #include "MessageBar.hpp"
 #include "MessageLog.hpp"
 #include "MessagesWidget.hpp"
 #include "NoticeBar.hpp"
-#include "TabBar.hpp"
-#include "BookmarkManager.hpp"
-#include "AttachmentPicker.hpp"
-#include "BookmarkPicker.hpp"
-#include "CommandManager.hpp"
-#include "FilePicker.hpp"
+#include "OpenRequest.hpp"
 #include "OutlinePicker.hpp"
 #include "PageExport.hpp"
 #include "PrintJob.hpp"
@@ -27,13 +27,12 @@
 #include "SearchBar.hpp"
 #include "StartupWidget.hpp"
 #include "Statusbar.hpp"
+#include "TabBar.hpp"
 #include "TabWidget.hpp"
 #include "TabsPicker.hpp"
 #include "argparse.hpp"
 
-#include <QTimer>
 #include <QActionGroup>
-#include <functional>
 #include <QApplication>
 #include <QClipboard>
 #include <QDir>
@@ -51,6 +50,8 @@
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QTabWidget>
+#include <QTimer>
+#include <functional>
 
 #ifdef WITH_LUA
     #include "DispatchType.hpp"
@@ -259,6 +260,9 @@ public:
     void GenerateOutline() noexcept;
     // For the current document; `outline` is null if no headings were found
     void showGeneratedOutline(fz_outline *outline, float ratio) noexcept;
+    OutlinePicker *outlinePicker() noexcept;
+    void launchOutlinePicker() noexcept;
+    bool requirePdf(const QString &title, const QString &message = {}) noexcept;
     void ExportOutline() noexcept;
     // Print the current document, asking for the printer and the pages.
     void Print() noexcept;
@@ -480,6 +484,9 @@ private:
     void synctexForward(const QString &arg) noexcept;
 #endif
     void startIPCServer(const QString &name);
+    // Opens the files; the commands run once they have loaded
+    void openRequested(const OpenRequest &request) noexcept;
+    void runRequestedCommands(const OpenRequest &request) noexcept;
 
     void restoreSplitNode(DocumentContainer *container,
                           DocumentView *targetView, const QJsonObject &node,
@@ -596,7 +603,6 @@ private:
 
     void handleFileNameChanged(const QString &name) noexcept;
     void handleCurrentTabChanged(int index) noexcept;
-    void openInExplorerForIndex(int index) noexcept;
     void updateStatusbar() noexcept;
     QStringList getSessionFiles() noexcept;
     void insertFileToDB(const QString &fname, int pageno) noexcept;

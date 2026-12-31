@@ -115,7 +115,6 @@ protected:
 signals:
     void tabAdded(int index);
     void tabRemoved(int index);
-    void openInExplorerRequested(int index);
     void filePropertiesRequested(int index);
     void tabDataRequested(int index, TabBar::TabData *outData);
     void tabFilesRequested(int index, QStringList *outFiles);

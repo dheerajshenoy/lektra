@@ -16,7 +16,7 @@
 
 AboutDialog::AboutDialog(QWidget *parent)
     : QDialog(parent), infoLabel(new QLabel),
-      closeButton(new QPushButton("Close"))
+      closeButton(new QPushButton(tr("Close")))
 {
 
     setWindowTitle(tr("About"));

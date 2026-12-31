@@ -1,6 +1,7 @@
 #include "Model.hpp"
 
 #include <QIODevice>
+#include <QtConcurrent/QtConcurrent>
 
 namespace
 {

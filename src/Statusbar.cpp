@@ -18,6 +18,7 @@ Statusbar::Statusbar(const Config::Statusbar &config, QWidget *parent)
 void
 Statusbar::initConnections() noexcept
 {
+    m_mode_color_label->setAccessibleName(tr("Color of the current mode"));
     connect(m_mode_color_label, &CircleLabel::clicked,
             [&]() { emit modeColorChangeRequested(m_current_mode); });
 }
@@ -411,6 +412,7 @@ Statusbar::setMode(GraphicsView::Mode mode) noexcept
 
     m_mode_label->setIcon(cfg.icon ? QIcon::fromTheme(theme_icon) : QIcon());
     m_mode_label->setText(cfg.text ? tr(text) : "");
+    m_mode_label->setAccessibleName(tr("Mode: %1").arg(tr(text)));
     m_mode_label->setToolTip(
         QString(tr("Current mode: <b>%1</b>.<br>Click to change."))
             .arg(tr(text)));

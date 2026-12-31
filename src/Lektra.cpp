@@ -1,42 +1,30 @@
 #include "Lektra.hpp"
 
-#include "AboutDialog.hpp"
-#include "AppPaths.hpp"
 #include "DispatchType.hpp"
 #include "DocumentContainer.hpp"
 #include "DocumentView.hpp"
-#include "DonateDialog.hpp"
-#include "EditLastPagesWidget.hpp"
 #include "GraphicsView.hpp"
-#include "PageLocation.hpp"
-#include "SaveSessionDialog.hpp"
 #include "SearchBar.hpp"
 #include "StartupWidget.hpp"
 #include "SynctexTarget.hpp"
 #include "TabBar.hpp"
 #include "toml.hpp"
-#include "utils.hpp"
 
-#include <array>
-#include <QColorDialog>
 #include <QDebug>
-#include <QDesktopServices>
 #include <QFile>
-#include <QFileDialog>
-#include <QFileIconProvider>
 #include <QGuiApplication>
+#include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QLocalServer>
 #include <QLocalSocket>
-#include <QMimeData>
+#include <QMenu>
+#include <QMessageBox>
 #include <QObject>
-#include <QProcess>
-#include <QSplitter>
-#include <QStyleHints>
-#include <QWheelEvent>
+#include <QScreen>
 #include <QWindow>
+#include <array>
 #include <memory>
 #include <variant>
 
@@ -891,60 +879,9 @@ Lektra::handleIPCMessage(const QByteArray &data)
         return;
     }
 
-    const QJsonObject msg  = doc.object();
-    const QJsonArray files = msg["files"].toArray();
-    const int page         = msg["page"].toInt(-1);
-    const bool vsplit      = msg["vsplit"].toBool();
-    const bool hsplit      = msg["hsplit"].toBool();
-    const QString cmd      = msg["command"].toString();
-    const bool syncViews   = msg["sync_views"].toBool();
-
-    QStringList filePaths;
-    for (const auto &v : files)
-        filePaths.push_back(v.toString());
-
-    // Commands (and --sync-views) run after the files are open; for splits
-    // that is once the last one has loaded.
-    const auto runCommands = [this, cmd, syncViews]()
-    {
-        if (syncViews)
-            SyncViews();
-        const QStringList cmdList = cmd.split(';', Qt::SkipEmptyParts);
-        for (const QString &c : cmdList)
-        {
-            QStringList parts = c.split(' ', Qt::SkipEmptyParts);
-            if (parts.isEmpty())
-                continue;
-            auto command = m_command_manager->find(parts[0]);
-            if (!command.name.isEmpty())
-                command.action(parts.mid(1));
-        }
-    };
-    bool commandsDeferred = false;
-
-    if (!filePaths.isEmpty())
-    {
-        if (vsplit)
-        {
-            OpenFilesInVSplit(filePaths, runCommands);
-            commandsDeferred = true;
-        }
-        else if (hsplit)
-        {
-            OpenFilesInHSplit(filePaths, runCommands);
-            commandsDeferred = true;
-        }
-        else if (filePaths.size() == 1)
-        {
-            OpenFileInNewTab(filePaths[0], [page, this](void *)
-            {
-                if (page > 0)
-                    gotoPage(page);
-            });
-        }
-        else
-            OpenFiles(filePaths);
-    }
+    const QJsonObject msg     = doc.object();
+    const OpenRequest request = OpenRequest::fromJson(msg);
+    openRequested(request);
 
 #ifdef WITH_SYNCTEX
     const QString synctexArg = msg["synctex_forward"].toString();
@@ -952,8 +889,9 @@ Lektra::handleIPCMessage(const QByteArray &data)
         synctexForward(synctexArg);
 #endif
 
-    if (!commandsDeferred && (syncViews || !cmd.isEmpty()))
-        runCommands();
+    // With files, the commands run once those have loaded
+    if (request.files.isEmpty() && request.hasCommands())
+        runRequestedCommands(request);
 
     this->raise();
     this->activateWindow();

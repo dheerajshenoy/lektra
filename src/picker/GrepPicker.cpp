@@ -16,7 +16,7 @@ GrepPicker::GrepPicker(const Config::Picker &config, QWidget *parent) noexcept
     m_spinner->setColor(palette().color(QPalette::Text));
     m_spinner->hide();
 
-    m_countLabel = new QLabel("0 lines", this);
+    m_countLabel = new QLabel(tr("%1 lines").arg(0), this);
 
     auto *footer = new QHBoxLayout();
     footer->addWidget(m_countLabel);
@@ -156,7 +156,7 @@ GrepPicker::collectItems()
 void
 GrepPicker::onFilterChanged(int visibleCount)
 {
-    m_countLabel->setText(QString("%1 lines").arg(visibleCount));
+    m_countLabel->setText(tr("%1 lines").arg(visibleCount));
 }
 
 void
