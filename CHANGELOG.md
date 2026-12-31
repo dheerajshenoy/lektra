@@ -44,6 +44,7 @@
 ### Bug Fixes
 
 - Adding a split no longer flickers: the document already shown fits its new size right away, and the jump marker no longer appears in the new split. The loading spinner only shows when a file takes a moment to open
+- Visual line mode: clicking a line in a page with several columns now selects that line, not the one at the same height in the first column
 - "Save As" into the file that is open no longer risks damaging it, and one that fails leaves an existing file as it was
 - Reloading a document with unsaved changes no longer leaves it marked as modified: the changes are gone
 - The tab shows the new file name after saving to a new file (`behavior.save_mode`)
