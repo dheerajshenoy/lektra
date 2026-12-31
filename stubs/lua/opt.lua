@@ -460,6 +460,10 @@ lektra.opt.picker = {
 ---@field page_numbers? boolean Show the page number next to each outline entry.
 lektra.opt.outline = {}
 
+---@class OptFilePicker
+---@field show_unsupported? boolean List files that Lektra does not support as well when the file picker opens (default false). Ctrl+H in the picker shows and hides them.
+lektra.opt.file_picker = {}
+
 ---@class OptHighlightSearch
 ---@field highlight_matches? OptPickerHighlightMatches Highlighting of the typed text in matching rows.
 ---@field width? number Picker widget width (as a fraction of the window or in pixels). Starts from `lektra.opt.picker`'s value.
@@ -696,6 +700,7 @@ lektra.opt.misc = {}
 ---@field behavior? OptBehavior
 ---@field preview? OptPreview
 ---@field updates? OptUpdates
+---@field file_picker? OptFilePicker
 ---@field donate? OptDonate
 ---@field misc? OptMisc
 ---@field llm_view? OptLLMView

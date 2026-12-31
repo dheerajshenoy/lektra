@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QPointF>
 #include <QRegularExpression>
+#include <QSet>
 #include <algorithm>
 #include <cstdint>
 #include <locale>
@@ -227,4 +228,19 @@ supportedFormats()
            "*.psd "
            "*.jp2 *.j2k *.jpx *.jpf *.j2c);;"
            "All Files (*.*)";
+}
+
+// The extensions in supportedFormats(), in lower case and without the dot
+static inline const QSet<QString> &
+supportedExtensions()
+{
+    static const QSet<QString> extensions = []
+    {
+        QSet<QString> set;
+        static const QRegularExpression pattern(QStringLiteral("\\*\\.(\\w+)"));
+        for (const auto &match : pattern.globalMatch(supportedFormats()))
+            set.insert(match.captured(1));
+        return set;
+    }();
+    return extensions;
 }

@@ -92,7 +92,6 @@
 
 ### Files
 
-- [ ] Start the file picker in the folder of the current document, and hide unsupported files by default
 - [ ] "Save As" should suggest the current path and go on with the new file. `file_save_as` should accept a path.
 - [ ] "Open in new window" should offer all supported formats and open every chosen file
 - [ ] Startup page: open the selected file with Enter, and treat the search text as plain text rather than a regular expression

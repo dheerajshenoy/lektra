@@ -542,6 +542,9 @@ build()
     pickerOptions(r, F(highlight_search));
     r.boolean("flat_menu", F(highlight_search.flat_menu));
 
+    r.section("file_picker", Global);
+    r.boolean("show_unsupported", F(file_picker.show_unsupported));
+
     r.section("command_palette", Global);
     pickerOptions(r, F(command_palette));
     r.boolean("description", F(command_palette.description));

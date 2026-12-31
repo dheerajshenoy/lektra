@@ -210,6 +210,14 @@ default `links.url_regex` also detects DOIs, with or without a `doi:` prefix,
 and links them to `https://doi.org/`. Set `links.url_regex` to change what is
 detected.
 
+## FILE PICKER
+
+The file picker (`file_picker`) starts in the folder of the current document, or
+in the home folder without one. It lists folders and the files whose extension
+Lektra supports. `Ctrl+H` in the picker shows and hides the other files. Set
+`file_picker.show_unsupported` to `true` (default `false`) to list them from the
+start.
+
 ## INCREMENTAL SEARCH
 
 With `search.incremental` enabled (default `false`), the document is searched

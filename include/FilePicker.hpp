@@ -3,6 +3,7 @@
 #include "Picker.hpp"
 
 #include <QFutureWatcher>
+#include <QLabel>
 #include <QTimer>
 
 class WaitingSpinnerWidget;
@@ -12,7 +13,15 @@ class FilePicker : public Picker
     Q_OBJECT
 public:
     explicit FilePicker(const Config::Picker &config,
+                        const Config::FilePicker &options,
                         QWidget *parent = nullptr) noexcept;
+
+    // The folder launch() starts in. Empty, or not there any more: the home
+    // folder.
+    void setStartFolder(const QString &dir) noexcept
+    {
+        m_startDir = dir;
+    }
 
     QList<Item> collectItems() override;
     void onItemAccepted(const Item &item) override;
@@ -51,9 +60,17 @@ private:
     void cancelRequest() noexcept;
     void onFolderRead() noexcept;
     void completeFromBestMatch() noexcept;
+    void toggleUnsupported() noexcept;
+    void updateHiddenLabel(int hidden) noexcept;
+
+    const Config::FilePicker &m_options;
+    QString m_startDir;
+    bool m_starting         = false; // the start folder is being read
+    bool m_show_unsupported = false;
+    QLabel *m_hidden_label  = nullptr;
 
     QString m_currentDir;
-    QList<Item> m_items; // of m_currentDir
+    QList<Item> m_items; // of m_currentDir, also those that are not listed
 
     Request m_request = Request::None; // the one going on
     QString m_requestedDir;

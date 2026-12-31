@@ -1608,6 +1608,24 @@ struct Config
     } highlight_search;
     // @endsection
 
+    // @section file_picker
+    // @section_desc File picker options struct
+    // @section_type struct
+    // @section_added 0.8.3
+    struct FilePicker
+    {
+        // @desc {
+        // List files that Lektra does not support as well when the file picker
+        // opens. Ctrl+H in the picker shows and hides them
+        // }
+        // @type bool
+        // @default false
+        // @added 0.8.3
+        bool show_unsupported = false;
+
+    } file_picker;
+    // @endsection
+
     // @section command_palette
     // @section_desc Command Palette options struct
     // @section_type struct

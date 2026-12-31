@@ -2957,6 +2957,18 @@
       "additionalProperties": false,
       "description": "Highlight Search options struct (since 0.5.3)"
     },
+    "file_picker": {
+      "type": "object",
+      "properties": {
+        "show_unsupported": {
+          "type": "boolean",
+          "default": false,
+          "description": "List files that Lektra does not support as well when the file picker opens. Ctrl+H in the picker shows and hides them (since 0.8.3)"
+        }
+      },
+      "additionalProperties": false,
+      "description": "File picker options struct (since 0.8.3)"
+    },
     "command_palette": {
       "type": "object",
       "properties": {

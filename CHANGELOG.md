@@ -33,6 +33,7 @@
 - Screen readers now read out the buttons that only show an icon or a symbol: the search bar, closing a tab or notice, the colors, the mode in the status bar and the LLM panel
 - Notices such as "No matches found", "Page 99 is out of range" or "This document has no outline" are shown in the message bar instead of a dialog that has to be closed
 - Add `search.incremental` to search while typing in the search bar: `Enter` keeps the match that is shown, `Esc` goes back to where you were (off by default)
+- The file picker starts in the folder of the current document instead of the home folder, and hides files that Lektra does not support; `Ctrl+H` shows them, and so does `file_picker.show_unsupported = true` from the start
 - `Esc` closes the message in the message bar; the new `message_dismiss` command does the same and can be bound to another key
 - A new message no longer waits until all earlier ones have had their full time: they are cut short, and the oldest are dropped when several queue up. All of them can still be read in the Messages tab (`messages`), which now also lists messages it left out before
 

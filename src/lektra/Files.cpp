@@ -5,6 +5,8 @@
 #include "DocumentView.hpp"
 #include "GraphicsView.hpp"
 #include "Lektra.hpp"
+#include "StdinFile.hpp"
+#include "StdinFile.hpp"
 #include "TabBar.hpp"
 #include "utils.hpp"
 
@@ -935,12 +937,18 @@ Lektra::Show_file_picker() noexcept
 {
     if (!m_file_picker)
     {
-        m_file_picker = new FilePicker(m_config.picker, this);
+        m_file_picker
+            = new FilePicker(m_config.picker, m_config.file_picker, this);
         m_file_picker->setKeybindings(m_picker_keybinds);
         connect(m_file_picker, &FilePicker::fileRequested, this,
                 [this](const QString &file)
         { OpenFileInNewTab(file, [this](void *) { m_doc->setFocus(); }); });
     }
+
+    const QString path = m_doc ? m_doc->filePath() : QString();
+    m_file_picker->setStartFolder(path.isEmpty() || StdinFile::isStdinFile(path)
+                                      ? QString()
+                                      : QFileInfo(path).absolutePath());
     m_file_picker->launch();
 }
 
