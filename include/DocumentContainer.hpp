@@ -126,6 +126,7 @@ private:
     void collectViews(QWidget *widget,
                       QList<DocumentView *> &views) const noexcept;
 
+    void refitViews() noexcept;
     void equalizeStretch(QSplitter *splitter) noexcept;
     DocumentView *createViewFromTemplate(DocumentView *templateView) noexcept;
 

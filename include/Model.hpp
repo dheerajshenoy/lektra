@@ -1672,6 +1672,9 @@ private:
     {
         QRectF bbox; // in page coordinates
         int pageno;
+        // Horizontal extent of the paragraph, which a short line does not fill
+        float blockLeft;
+        float blockRight;
     };
 
     [[nodiscard]] std::vector<VisualLineInfo>

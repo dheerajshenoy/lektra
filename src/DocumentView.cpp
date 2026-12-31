@@ -116,6 +116,12 @@ DocumentView::initGui() noexcept
     m_spinner->setInnerRadius(5.0);
     m_spinner->setColor(palette().color(QPalette::Text));
 
+    m_spinner_timer = new QTimer(this);
+    m_spinner_timer->setInterval(150);
+    m_spinner_timer->setSingleShot(true);
+    connect(m_spinner_timer, &QTimer::timeout, m_spinner,
+            &WaitingSpinnerWidget::start);
+
     m_spacing      = m_config.layout.spacing;
     m_grid_columns = std::clamp(m_config.layout.grid_columns, 1, 32);
 

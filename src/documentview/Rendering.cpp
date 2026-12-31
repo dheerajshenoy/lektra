@@ -940,8 +940,7 @@ DocumentView::startNextRenderJob() noexcept
                 if (view->m_awaiting_first_render)
                 {
                     view->m_awaiting_first_render = false;
-                    view->m_spinner->stop();
-                    view->m_spinner->hide();
+                    view->stopSpinner();
                 }
 
                 if (view->m_layout_mode == LayoutMode::SINGLE
@@ -994,7 +993,8 @@ DocumentView::startNextRenderJob() noexcept
                     view->m_scroll_page_update_timer->start();
 
                 if (view->m_pending_jump.pageno == pageno)
-                    view->GotoLocation(view->m_pending_jump);
+                    view->GotoLocation(view->m_pending_jump,
+                                       view->m_pending_jump_marker);
 
                 if (view->m_caret_render_pending
                     && view->m_caret_pageno == pageno)

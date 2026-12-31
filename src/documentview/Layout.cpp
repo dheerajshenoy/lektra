@@ -707,7 +707,8 @@ DocumentView::CenterOnLocation(const PageLocation &targetLocation) noexcept
 }
 
 void
-DocumentView::GotoLocation(const PageLocation &targetLocation) noexcept
+DocumentView::GotoLocation(const PageLocation &targetLocation,
+                           bool showMarker) noexcept
 {
     if (m_model->numPages() == 0)
         return;
@@ -731,7 +732,8 @@ DocumentView::GotoLocation(const PageLocation &targetLocation) noexcept
                  << sanitized.pageno
                  << "not yet rendered. Deferring jump until render.";
 #endif
-        m_pending_jump = sanitized;
+        m_pending_jump        = sanitized;
+        m_pending_jump_marker = showMarker;
         GotoPage(sanitized.pageno);
         return;
     }
@@ -750,7 +752,8 @@ DocumentView::GotoLocation(const PageLocation &targetLocation) noexcept
         return;
     if (m_placeholder_pages.contains(sanitized.pageno))
     {
-        m_pending_jump = sanitized;
+        m_pending_jump        = sanitized;
+        m_pending_jump_marker = showMarker;
         GotoPage(sanitized.pageno);
         return;
     }
@@ -768,7 +771,7 @@ DocumentView::GotoLocation(const PageLocation &targetLocation) noexcept
 
     m_gview->centerOn(scenePos);
 
-    if (m_jump_marker && m_config.jump_marker.enabled)
+    if (showMarker && m_jump_marker && m_config.jump_marker.enabled)
         m_jump_marker->showAt(scenePos.x(), scenePos.y());
 
     m_old_jump_marker_loc = sanitized;
@@ -1209,6 +1212,16 @@ DocumentView::resizeEvent(QResizeEvent *event)
     // resize, so it remains correctly aligned
 
     QWidget::resizeEvent(event);
+}
+
+void
+DocumentView::refitNow() noexcept
+{
+    // Only if the size has changed
+    if (!m_resize_timer || !m_resize_timer->isActive())
+        return;
+    m_resize_timer->stop();
+    handleDeferredResize();
 }
 
 void

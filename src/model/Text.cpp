@@ -1142,10 +1142,12 @@ Model::get_text_lines(int pageno) noexcept
                  line                = line->next)
             {
                 VisualLineInfo info;
-                info.bbox   = QRectF(line->bbox.x0, line->bbox.y0,
-                                     line->bbox.x1 - line->bbox.x0,
-                                     line->bbox.y1 - line->bbox.y0);
-                info.pageno = pageno;
+                info.bbox       = QRectF(line->bbox.x0, line->bbox.y0,
+                                         line->bbox.x1 - line->bbox.x0,
+                                         line->bbox.y1 - line->bbox.y0);
+                info.pageno     = pageno;
+                info.blockLeft  = block->bbox.x0;
+                info.blockRight = block->bbox.x1;
                 lines.push_back(info);
             }
         }
@@ -1172,27 +1174,45 @@ Model::visual_line_index_at_pos(
     if (lines.empty())
         return -1;
 
-    int closest   = -1;
-    float minDist = std::numeric_limits<float>::max();
+    auto outside = [](double v, double lo, double hi)
+    { return std::max({lo - v, v - hi, 0.0}); };
 
+    using Distance = std::pair<double, double>;
+    const Distance none(std::numeric_limits<double>::max(), 0.0);
+
+    // The column that was clicked: the paragraph above, below or at pos, or
+    // the nearest one sideways when pos is in a margin.
+    const VisualLineInfo *column = nullptr;
+    Distance best                = none;
+    for (const VisualLineInfo &line : lines)
+    {
+        const Distance distance(
+            outside(pos.x(), line.blockLeft, line.blockRight),
+            outside(pos.y(), line.bbox.top(), line.bbox.bottom()));
+        if (distance < best)
+        {
+            best   = distance;
+            column = &line;
+        }
+    }
+
+    // The line of that column at the height of pos. Lines can be side by side.
+    int closest = -1;
+    best        = none;
     for (size_t i = 0; i < lines.size(); ++i)
     {
-        const auto &line = lines[i];
+        const VisualLineInfo &line = lines[i];
+        if (column
+            && (line.blockLeft > column->blockRight
+                || line.blockRight < column->blockLeft))
+            continue;
 
-        // Exact vertical hit
-        if (pos.y() >= line.bbox.top() && pos.y() <= line.bbox.bottom())
+        const Distance distance(
+            outside(pos.y(), line.bbox.top(), line.bbox.bottom()),
+            outside(pos.x(), line.bbox.left(), line.bbox.right()));
+        if (distance < best)
         {
-            return i;
-        }
-
-        // Closest-by-vertical-distance fallback
-        float dy = (pos.y() < line.bbox.top())
-                       ? static_cast<float>(line.bbox.top() - pos.y())
-                       : static_cast<float>(pos.y() - line.bbox.bottom());
-
-        if (dy < minDist)
-        {
-            minDist = dy;
+            best    = distance;
             closest = static_cast<int>(i);
         }
     }
