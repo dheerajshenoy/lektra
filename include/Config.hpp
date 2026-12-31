@@ -134,7 +134,7 @@ struct Config
         // }
         // @type bool
         // @default false
-        // @added 0.8.3
+        // @added 0.9.0
         bool incremental = false;
 
     } search;
@@ -1333,7 +1333,7 @@ struct Config
         // }
         // @type int
         // @default 0
-        // @added 0.8.3
+        // @added 0.9.0
         int sleep_after = 0;
     } tabs;
     // @endsection
@@ -1611,7 +1611,7 @@ struct Config
     // @section file_picker
     // @section_desc File picker options struct
     // @section_type struct
-    // @section_added 0.8.3
+    // @section_added 0.9.0
     struct FilePicker
     {
         // @desc {
@@ -1620,7 +1620,7 @@ struct Config
         // }
         // @type bool
         // @default false
-        // @added 0.8.3
+        // @added 0.9.0
         bool show_unsupported = false;
 
     } file_picker;
@@ -1754,7 +1754,7 @@ struct Config
             // }
             // @type bool
             // @default false
-            // @added 0.8.3
+            // @added 0.9.0
             bool adaptive = false;
 
             // @desc {
@@ -1763,7 +1763,7 @@ struct Config
             // }
             // @type int
             // @default 200
-            // @added 0.8.3
+            // @added 0.9.0
             int adaptive_threshold_ms = 200;
         } antialiasing;
 
@@ -1812,7 +1812,7 @@ struct Config
         // }
         // @type int
         // @default 4096
-        // @added 0.8.3
+        // @added 0.9.0
         int max_image_size_mb = 4096; // 4 GB
 
         // @desc Confirm before quitting
@@ -2064,7 +2064,7 @@ struct Config
         // @section behavior.text_weight
         // @section_desc Synthetic bolding of page text
         // @section_type struct
-        // @section_added 0.8.3
+        // @section_added 0.9.0
         struct TextWeight
         {
             // @desc {
@@ -2074,7 +2074,7 @@ struct Config
             // }
             // @type bool
             // @default false
-            // @added 0.8.3
+            // @added 0.9.0
             bool enabled = false;
 
             // @desc {
@@ -2084,13 +2084,13 @@ struct Config
             // }
             // @type float
             // @default 0.3
-            // @added 0.8.3
+            // @added 0.9.0
             float strength = 0.3f;
 
             // @desc Only thicken text while colours are inverted.
             // @type bool
             // @default false
-            // @added 0.8.3
+            // @added 0.9.0
             bool only_inverted = false;
         } text_weight;
     } behavior;
@@ -2497,7 +2497,7 @@ struct Config
         // }
         // @type int
         // @default 300
-        // @added 0.8.3
+        // @added 0.9.0
         int timeout = 300;
 
     } llm_view;

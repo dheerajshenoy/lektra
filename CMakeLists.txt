@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(lektra VERSION 0.8.3 LANGUAGES C CXX)
+project(lektra VERSION 0.9.0 LANGUAGES C CXX)
 
 include(GNUInstallDirs)
 

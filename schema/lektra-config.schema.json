@@ -74,7 +74,7 @@
         "incremental": {
           "type": "boolean",
           "default": false,
-          "description": "Search while typing in the search bar. Enter keeps the match that is shown, Escape goes back to where you were (since 0.8.3)"
+          "description": "Search while typing in the search bar. Enter keeps the match that is shown, Escape goes back to where you were (since 0.9.0)"
         }
       },
       "additionalProperties": false,
@@ -2358,7 +2358,7 @@
         "sleep_after": {
           "type": "integer",
           "default": 0,
-          "description": "Free the memory of a tab that has not been shown for this many seconds: its page pictures and caches. The document stays open and the pages are drawn again when the tab is shown. 0 means never (since 0.8.3)"
+          "description": "Free the memory of a tab that has not been shown for this many seconds: its page pictures and caches. The document stays open and the pages are drawn again when the tab is shown. 0 means never (since 0.9.0)"
         },
         "elide_mode": {
           "type": "string",
@@ -2963,11 +2963,11 @@
         "show_unsupported": {
           "type": "boolean",
           "default": false,
-          "description": "List files that Lektra does not support as well when the file picker opens. Ctrl+H in the picker shows and hides them (since 0.8.3)"
+          "description": "List files that Lektra does not support as well when the file picker opens. Ctrl+H in the picker shows and hides them (since 0.9.0)"
         }
       },
       "additionalProperties": false,
-      "description": "File picker options struct (since 0.8.3)"
+      "description": "File picker options struct (since 0.9.0)"
     },
     "command_palette": {
       "type": "object",
@@ -3158,12 +3158,12 @@
             "adaptive": {
               "type": "boolean",
               "default": false,
-              "description": "Draw slow pages without antialiasing while you zoom or scroll, then sharpen them once the view settles. A page counts as slow when its last render took longer than `adaptive_threshold_ms`. Helps with very large or complex pages. (since 0.8.3)"
+              "description": "Draw slow pages without antialiasing while you zoom or scroll, then sharpen them once the view settles. A page counts as slow when its last render took longer than `adaptive_threshold_ms`. Helps with very large or complex pages. (since 0.9.0)"
             },
             "adaptive_threshold_ms": {
               "type": "integer",
               "default": 200,
-              "description": "Render time in milliseconds above which a page is drawn without antialiasing while the view is changing (see `adaptive`). (since 0.8.3)"
+              "description": "Render time in milliseconds above which a page is drawn without antialiasing while the view is changing (see `adaptive`). (since 0.9.0)"
             }
           },
           "additionalProperties": false,
@@ -3297,7 +3297,7 @@
         "max_image_size_mb": {
           "type": "integer",
           "default": 4096,
-          "description": "Maximum image size in megabytes to load. Images larger than this are not loaded, to avoid running out of memory. 0 means no limit. (since 0.8.3)"
+          "description": "Maximum image size in megabytes to load. Images larger than this are not loaded, to avoid running out of memory. 0 means no limit. (since 0.9.0)"
         },
         "auto_scroll": {
           "type": "boolean",
@@ -3356,21 +3356,21 @@
             "enabled": {
               "type": "boolean",
               "default": false,
-              "description": "Thicken page text slightly while rendering, which helps thin serif text stay readable when zoomed out or inverted. Toggle at runtime with :text_weight. (since 0.8.3)"
+              "description": "Thicken page text slightly while rendering, which helps thin serif text stay readable when zoomed out or inverted. Toggle at runtime with :text_weight. (since 0.9.0)"
             },
             "strength": {
               "type": "number",
               "default": 0.3,
-              "description": "Extra stroke width added to text, in screen pixels. It stays the same on screen at any zoom level. Around 0.2-0.6 is usually enough. (since 0.8.3)"
+              "description": "Extra stroke width added to text, in screen pixels. It stays the same on screen at any zoom level. Around 0.2-0.6 is usually enough. (since 0.9.0)"
             },
             "only_inverted": {
               "type": "boolean",
               "default": false,
-              "description": "Only thicken text while colours are inverted. (since 0.8.3)"
+              "description": "Only thicken text while colours are inverted. (since 0.9.0)"
             }
           },
           "additionalProperties": false,
-          "description": "Synthetic bolding of page text (since 0.8.3)"
+          "description": "Synthetic bolding of page text (since 0.9.0)"
         }
       },
       "additionalProperties": false,
@@ -3509,7 +3509,7 @@
         "timeout": {
           "type": "integer",
           "default": 300,
-          "description": "Stop waiting for the LLM server after this many seconds without any data from it. When replies are not streamed, nothing arrives until the whole reply is written, which can take minutes on a slow local model. 0 waits forever (since 0.8.3)"
+          "description": "Stop waiting for the LLM server after this many seconds without any data from it. When replies are not streamed, nothing arrives until the whole reply is written, which can take minutes on a slow local model. 0 waits forever (since 0.9.0)"
         },
         "extra_body": {
           "type": "object",
@@ -3732,7 +3732,7 @@
               "incremental": {
                 "type": "boolean",
                 "default": false,
-                "description": "Search while typing in the search bar. Enter keeps the match that is shown, Escape goes back to where you were (since 0.8.3)"
+                "description": "Search while typing in the search bar. Enter keeps the match that is shown, Escape goes back to where you were (since 0.9.0)"
               }
             },
             "additionalProperties": false,
@@ -4490,7 +4490,7 @@
               "max_image_size_mb": {
                 "type": "integer",
                 "default": 4096,
-                "description": "Maximum image size in megabytes to load. Images larger than this are not loaded, to avoid running out of memory. 0 means no limit. (since 0.8.3)"
+                "description": "Maximum image size in megabytes to load. Images larger than this are not loaded, to avoid running out of memory. 0 means no limit. (since 0.9.0)"
               },
               "auto_scroll": {
                 "type": "boolean",
@@ -4549,21 +4549,21 @@
                   "enabled": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Thicken page text slightly while rendering, which helps thin serif text stay readable when zoomed out or inverted. Toggle at runtime with :text_weight. (since 0.8.3)"
+                    "description": "Thicken page text slightly while rendering, which helps thin serif text stay readable when zoomed out or inverted. Toggle at runtime with :text_weight. (since 0.9.0)"
                   },
                   "strength": {
                     "type": "number",
                     "default": 0.3,
-                    "description": "Extra stroke width added to text, in screen pixels. It stays the same on screen at any zoom level. Around 0.2-0.6 is usually enough. (since 0.8.3)"
+                    "description": "Extra stroke width added to text, in screen pixels. It stays the same on screen at any zoom level. Around 0.2-0.6 is usually enough. (since 0.9.0)"
                   },
                   "only_inverted": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Only thicken text while colours are inverted. (since 0.8.3)"
+                    "description": "Only thicken text while colours are inverted. (since 0.9.0)"
                   }
                 },
                 "additionalProperties": false,
-                "description": "Synthetic bolding of page text (since 0.8.3)"
+                "description": "Synthetic bolding of page text (since 0.9.0)"
               }
             },
             "additionalProperties": false,
