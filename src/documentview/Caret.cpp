@@ -6,7 +6,6 @@
 #include "GraphicsView.hpp"
 #include "utils.hpp"
 
-#include <QMessageBox>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -143,9 +142,9 @@ DocumentView::set_visual_line_mode(bool state) noexcept
 {
     if (!m_model->supports_text_selection())
     {
-        QMessageBox::information(this, tr("Visual Line Mode"),
-                                 tr("Document does not support visual "
-                                    "line mode."));
+        showNotice(tr("Document does not support visual "
+                      "line mode."),
+                   4.0f);
         return;
     }
 
@@ -177,10 +176,9 @@ DocumentView::set_visual_line_mode(bool state) noexcept
 void
 DocumentView::showNoTextForCaret() noexcept
 {
-    QMessageBox::information(
-        this, tr("Caret Mode"),
-        tr("This document has no text layer, so caret mode isn't "
-           "available."));
+    showNotice(tr("This document has no text layer, so caret mode isn't "
+                  "available."),
+               4.0f);
 }
 
 // The answer to Model::checkTextLayer(), which a search without hits or caret
@@ -198,9 +196,9 @@ DocumentView::handleTextLayerChecked(bool found) noexcept
     {
         setSearchBusy(false);
         if (found)
-            QMessageBox::information(this, tr("Search"),
-                                     tr("No matches found for "
-                                        "the given term."));
+            showNotice(tr("No matches found for "
+                          "the given term."),
+                       4.0f);
         else
             showNoTextForSearch();
     }
@@ -213,8 +211,7 @@ DocumentView::ToggleCaretMode() noexcept
 {
     if (!m_model->supports_text_selection())
     {
-        QMessageBox::information(this, tr("Caret Mode"),
-                                 tr("Document does not support caret mode."));
+        showNotice(tr("Document does not support caret mode."), 4.0f);
         return;
     }
 

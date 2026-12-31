@@ -24,11 +24,9 @@ Lektra::editLastPages() noexcept
 {
     if (!m_config.behavior.remember_last_visited)
     {
-        QMessageBox::information(
-            this, tr("Edit Last Pages"),
-            tr("Couldn't find the recent files data. Maybe "
-               "`remember_last_visited` option is turned off in the config "
-               "file"));
+        showMessage(tr("No recent files data: behavior.remember_last_visited "
+                       "is turned off"),
+                    4.0f);
         return;
     }
 
@@ -150,8 +148,7 @@ Lektra::LoadSession(QString sessionName) noexcept
     QStringList existingSessions = getSessionFiles();
     if (existingSessions.empty())
     {
-        QMessageBox::information(this, tr("Load Session"),
-                                 tr("No sessions found"));
+        showMessage(tr("No sessions found"), 4.0f);
         return;
     }
 
@@ -247,8 +244,7 @@ Lektra::SaveSession() noexcept
 {
     if (!m_doc)
     {
-        QMessageBox::information(this, tr("Save Session"),
-                                 tr("No files in session to save the session"));
+        showMessage(tr("No files in session to save the session"), 4.0f);
         return;
     }
 
@@ -265,8 +261,8 @@ Lektra::SaveSession() noexcept
 
         if (sessionName.isEmpty())
         {
-            QMessageBox::information(this, tr("Save Session"),
-                                     tr("Session name cannot be empty"));
+            showMessage(tr("Session name cannot be empty"), 4.0f,
+                        MessageLog::Level::Warning);
             return;
         }
 
@@ -343,9 +339,9 @@ Lektra::SaveAsSession(const QString &sessionPath) noexcept
     Q_UNUSED(sessionPath);
     if (m_session_name.isEmpty())
     {
-        QMessageBox::information(this, tr("Save As Session"),
-                                 tr("Cannot save session as you are not "
-                                    "currently in a session"));
+        showMessage(tr("Cannot save session as you are not "
+                       "currently in a session"),
+                    4.0f);
         return;
     }
 
@@ -573,12 +569,10 @@ Lektra::BookmarkExport(const QString &file_path) noexcept
         return;
     }
 
-    if (m_message_bar)
-        m_message_bar->showMessage(
-            tr("Exported %1 bookmark(s) to %2")
-                .arg(m_bookmark_manager.bookmarks().size())
-                .arg(QFileInfo(path).fileName()),
-            3.0f);
+    showMessage(tr("Exported %1 bookmark(s) to %2")
+                    .arg(m_bookmark_manager.bookmarks().size())
+                    .arg(QFileInfo(path).fileName()),
+                3.0f);
 }
 
 void
@@ -669,10 +663,8 @@ Lektra::BookmarkImport(const QString &file_path) noexcept
         return;
     }
 
-    if (m_message_bar)
-        m_message_bar->showMessage(
-            tr("Imported %1 bookmark(s), skipped %2 duplicate(s)")
-                .arg(added)
-                .arg(skipped),
-            3.0f);
+    showMessage(tr("Imported %1 bookmark(s), skipped %2 duplicate(s)")
+                    .arg(added)
+                    .arg(skipped),
+                3.0f);
 }

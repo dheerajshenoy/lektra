@@ -262,7 +262,7 @@ public:
     void showGeneratedOutline(fz_outline *outline, float ratio) noexcept;
     OutlinePicker *outlinePicker() noexcept;
     void launchOutlinePicker() noexcept;
-    bool requirePdf(const QString &title, const QString &message = {}) noexcept;
+    bool requirePdf(const QString &message = {}) noexcept;
     void ExportOutline() noexcept;
     // Print the current document, asking for the printer and the pages.
     void Print() noexcept;
@@ -451,6 +451,7 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
     void closeEvent(QCloseEvent *e) override;
     bool eventFilter(QObject *object, QEvent *event) override;
+    bool dismissMessageWithEscape() noexcept;
     void dropEvent(QDropEvent *event) noexcept override;
     void dragEnterEvent(QDragEnterEvent *event) noexcept override;
 
@@ -748,6 +749,8 @@ private:
     bool m_link_hint_mode = false;
     // Caret mode f / F: waiting for the character to find
     bool m_caret_find_pending = false;
+    // Whether the last press of Escape closed a message
+    bool m_escape_dismissed_message = false;
     bool m_caret_find_forward = true;
     bool m_focus_mode     = false;
 

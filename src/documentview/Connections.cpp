@@ -692,14 +692,14 @@ DocumentView::handleSynctexJumpRequested(QPointF scenePos) noexcept
         }
         else
         {
-            QMessageBox::warning(this, tr("SyncTeX Error"),
-                                 tr("No matching source found!"));
+            showNotice(tr("SyncTeX: no matching source found"), 4.0f,
+                       MessageLog::Level::Warning);
         }
     }
     else
     {
-        QMessageBox::warning(this, tr("SyncTex"),
-                             tr("Not a valid synctex document"));
+        showNotice(tr("SyncTeX: this document has no valid SyncTeX data"), 4.0f,
+                   MessageLog::Level::Warning);
     }
 }
 #endif
@@ -773,14 +773,22 @@ DocumentView::synctexForwardSearch(const QString &texPath, int line,
 #endif
 
 void
+DocumentView::showNotice(const QString &message, float duration,
+                         MessageLog::Level level) noexcept
+{
+    if (auto *lektra = qobject_cast<Lektra *>(window()))
+        lektra->showMessage(message, duration, level);
+    else
+        MessageLog::instance().add(level, message);
+}
+
+void
 DocumentView::FileProperties() noexcept
 {
     const auto props = m_model->properties();
     if (props.empty())
     {
-        QMessageBox::information(
-            this, tr("No properties"),
-            tr("No metadata properties available for this file."));
+        showNotice(tr("No metadata properties available for this file."), 4.0f);
         return;
     }
     PropertiesWidget *propsWidget = new PropertiesWidget(this);
@@ -934,10 +942,10 @@ DocumentView::ApplyRedactions() noexcept
     const int marks = m_model->redactionCount();
     if (marks <= 0)
     {
-        QMessageBox::information(
-            this, tr("Apply redactions"),
+        showNotice(
             tr("There are no redaction marks. Mark areas with the redact "
-               "mode first."));
+               "mode first."),
+            4.0f);
         return;
     }
 

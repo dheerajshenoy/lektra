@@ -13,7 +13,6 @@
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QMenu>
-#include <QMessageBox>
 #include <QTemporaryFile>
 #include <QTransform>
 #include <QUrl>
@@ -75,7 +74,7 @@ DocumentView::handleSearchResults(
 #endif
 
     // Drop results from a superseded search — no stale spinner-hide, no
-    // stale "No matches" modal seconds after the user cancelled or moved on.
+    // stale "No matches" notice seconds after the user cancelled or moved on.
     if (m_search_dispatched_gen != m_search_gen)
         return;
 
@@ -109,9 +108,9 @@ DocumentView::handleSearchResults(
     {
         emit searchCountChanged(0);
         emit searchIndexChanged(-1);
-        QMessageBox::information(this, tr("Search"),
-                                 tr("No matches found for "
-                                    "the given term."));
+        showNotice(tr("No matches found for "
+                      "the given term."),
+                   4.0f);
         return;
     }
 
@@ -772,9 +771,8 @@ DocumentView::SearchCancel() noexcept
 void
 DocumentView::showNoTextForSearch() noexcept
 {
-    QMessageBox::information(
-        this, tr("Search"),
-        tr("This document has no text layer, so it can't be searched."));
+    showNotice(tr("This document has no text layer, so it can't be searched."),
+               4.0f);
 }
 
 SearchState
@@ -934,9 +932,9 @@ DocumentView::Search(const QString &term, bool useRegex) noexcept
             setSearchBusy(false);
             emit searchCountChanged(-1);
             emit searchIndexChanged(-1);
-            QMessageBox::information(this, tr("Search"),
-                                     tr("Invalid regular expression: %1")
-                                         .arg(re.errorString()));
+            showNotice(
+                tr("Invalid regular expression: %1").arg(re.errorString()),
+                4.0f, MessageLog::Level::Warning);
             return;
         }
     }

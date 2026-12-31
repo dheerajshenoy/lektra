@@ -164,9 +164,9 @@ Lektra::checkForUpdates(bool manual) noexcept
         if (reply->error() != QNetworkReply::NoError)
         {
             if (manual)
-                m_message_bar->showMessage(tr("Could not check for updates: %1")
-                                               .arg(reply->errorString()),
-                                           4.0f, MessageLog::Level::Warning);
+                showMessage(tr("Could not check for updates: %1")
+                                .arg(reply->errorString()),
+                            4.0f, MessageLog::Level::Warning);
             return;
         }
 
@@ -177,9 +177,8 @@ Lektra::checkForUpdates(bool manual) noexcept
         if (tag.isEmpty())
         {
             if (manual)
-                m_message_bar->showMessage(
-                    tr("Could not read the latest release"), 4.0f,
-                    MessageLog::Level::Warning);
+                showMessage(tr("Could not read the latest release"), 4.0f,
+                            MessageLog::Level::Warning);
             return;
         }
 
@@ -191,7 +190,7 @@ Lektra::checkForUpdates(bool manual) noexcept
         if (!notice::isNewerVersion(tag, current))
         {
             if (manual)
-                m_message_bar->showMessage(
+                showMessage(
                     tr("Lektra is up to date (version %1)").arg(current), 3.0f);
             return;
         }

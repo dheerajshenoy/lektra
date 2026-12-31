@@ -404,6 +404,22 @@ Lektra::closeEvent(QCloseEvent *e)
 #endif
 }
 
+// Closes the message on screen, unless Escape is for something on top of the
+// document. Returns whether a message was closed.
+bool
+Lektra::dismissMessageWithEscape() noexcept
+{
+    if (m_preview_view && m_preview_view->isVisible())
+        return false;
+
+    const auto pickers = findChildren<Picker *>();
+    for (const Picker *picker : pickers)
+        if (picker->isVisible())
+            return false;
+
+    return m_message_bar->dismiss();
+}
+
 // Event filter to capture key events for link hints mode and
 // other events
 bool
@@ -433,6 +449,21 @@ Lektra::eventFilter(QObject *object, QEvent *event)
         return handleCaretFindEvent(event);
     }
 
+    // A message is dismissed on key press: the release may belong to a press
+    // that closed a dialog, which would take a message that just appeared
+    // with it. Only keys that nothing else has used arrive at the window.
+    if (type == QEvent::KeyPress && object == this
+        && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape
+        && !static_cast<QKeyEvent *>(event)->isAutoRepeat())
+    {
+        m_escape_dismissed_message = dismissMessageWithEscape();
+        if (m_escape_dismissed_message)
+        {
+            event->accept();
+            return true;
+        }
+    }
+
     // Escape dismisses the topmost thing: presentation mode, then the link
     // preview, then the first visible picker, then caret visual mode.
     if (type == QEvent::KeyRelease
@@ -440,6 +471,13 @@ Lektra::eventFilter(QObject *object, QEvent *event)
     {
         if (m_presentation.active)
         {
+            // The first Escape only closed the message
+            if (m_escape_dismissed_message)
+            {
+                if (!static_cast<QKeyEvent *>(event)->isAutoRepeat())
+                    m_escape_dismissed_message = false;
+                return true;
+            }
             TogglePresentationMode();
             return true;
         }

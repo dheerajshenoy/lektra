@@ -532,7 +532,7 @@ Lektra::mergeTabsAsSplits(const QList<int> &indices, bool vertical) noexcept
 {
     if (indices.size() < 2)
     {
-        m_message_bar->showMessage(tr("Select at least two tabs to merge"));
+        showMessage(tr("Select at least two tabs to merge"));
         return;
     }
 
@@ -637,7 +637,7 @@ Lektra::moveTabsToNewWindow(const QList<int> &indices) noexcept
                                  QStringList{QStringLiteral("--new-window")}
                                      + paths))
     {
-        m_message_bar->showMessage(tr("Failed to open tabs in new window"));
+        showMessage(tr("Failed to open tabs in new window"));
         return;
     }
     closeTabsNow(indices);
@@ -950,7 +950,7 @@ Lektra::Tab_goto(int index) noexcept
     if (index >= 1 && index <= m_tab_widget->count())
         m_tab_widget->setCurrentIndex(index - 1);
     else
-        m_message_bar->showMessage(tr("Invalid Tab Number"));
+        showMessage(tr("Invalid Tab Number"));
 }
 
 // Lists the tabs of this window, to switch to one of them.
@@ -959,7 +959,7 @@ Lektra::Show_tabs_picker() noexcept
 {
     if (m_tab_widget->count() == 0)
     {
-        m_message_bar->showMessage(tr("No tabs are open"));
+        showMessage(tr("No tabs are open"));
         return;
     }
 

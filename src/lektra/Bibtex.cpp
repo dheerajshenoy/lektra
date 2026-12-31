@@ -107,7 +107,7 @@ Lektra::Bibtex() noexcept
 
     if (doi.isEmpty() && arxiv.isEmpty())
     {
-        m_message_bar->showMessage(
+        showMessage(
             tr("BibTeX: no DOI or arXiv number found on the first pages"));
         return;
     }
@@ -128,7 +128,7 @@ Lektra::Bibtex() noexcept
     {
         if (err != QProcess::FailedToStart)
             return;
-        m_message_bar->showMessage(tr("BibTeX: curl not found"));
+        showMessage(tr("BibTeX: curl not found"));
         process->deleteLater();
     });
     connect(process, &QProcess::finished, this,
@@ -138,10 +138,10 @@ Lektra::Bibtex() noexcept
 
         if (status != QProcess::NormalExit || exitCode != 0)
         {
-            m_message_bar->showMessage(
-                exitCode == 28   ? tr("BibTeX: timed out")
-                : exitCode == 6 || exitCode == 7 ? tr("BibTeX: no connection")
-                                                 : tr("BibTeX: request failed"));
+            showMessage(exitCode == 28 ? tr("BibTeX: timed out")
+                        : exitCode == 6 || exitCode == 7
+                            ? tr("BibTeX: no connection")
+                            : tr("BibTeX: request failed"));
             return;
         }
 
@@ -154,17 +154,16 @@ Lektra::Bibtex() noexcept
 
         if (httpCode != 200 || !entry.startsWith(QLatin1Char('@')))
         {
-            m_message_bar->showMessage(tr("BibTeX: not found"));
+            showMessage(tr("BibTeX: not found"));
             return;
         }
 
         QGuiApplication::clipboard()->setText(entry);
         const QString key = citationKey(entry);
-        m_message_bar->showMessage(key.isEmpty()
-                                       ? tr("BibTeX copied")
-                                       : tr("BibTeX copied: %1").arg(key));
+        showMessage(key.isEmpty() ? tr("BibTeX copied")
+                                  : tr("BibTeX copied: %1").arg(key));
     });
 
-    m_message_bar->showMessage(tr("BibTeX: fetching..."));
+    showMessage(tr("BibTeX: fetching..."));
     process->start("curl", args);
 }

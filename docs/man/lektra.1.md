@@ -210,6 +210,15 @@ default `links.url_regex` also detects DOIs, with or without a `doi:` prefix,
 and links them to `https://doi.org/`. Set `links.url_regex` to change what is
 detected.
 
+## MESSAGE BAR
+
+Short notices, such as a search without matches or a page number that is out of
+range, are shown for a few seconds in a bar above the status bar. `Esc` closes
+the message, and so does the `message_dismiss` command, which can be bound to
+another key. When several messages arrive at once, each is shown for a shorter
+time and the oldest waiting ones are dropped; the `messages` command lists all
+of them.
+
 ## LLM REQUEST TIMEOUT
 
 The `llm_view.timeout` option sets how many seconds the LLM panel waits for the

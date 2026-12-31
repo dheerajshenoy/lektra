@@ -1,7 +1,8 @@
 #include "SearchBar.hpp"
 
+#include "Lektra.hpp"
+
 #include <QHBoxLayout>
-#include <QMessageBox>
 #include <QRegularExpression>
 #include <QShortcut>
 #include <QStyle>
@@ -84,8 +85,9 @@ SearchBar::initConnections() noexcept
             emit searchIndexChangeRequested(index - 1);
         else
         {
-            QMessageBox::warning(this, tr("Invalid Index"),
-                                 tr("Please enter a valid search index."));
+            if (auto *lektra = qobject_cast<Lektra *>(window()))
+                lektra->showMessage(tr("Please enter a valid search index."),
+                                    4.0f, MessageLog::Level::Warning);
         }
     });
 

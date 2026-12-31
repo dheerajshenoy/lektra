@@ -73,7 +73,6 @@
 
 - [ ] Incremental search: show hits while typing, and return to the old position on Escape
 - [ ] Keep the search history between runs, without duplicates, and start from the newest entry each time
-- [ ] Show "No matches", "page out of range", "no outline" and similar notices in the message bar instead of modal boxes. Let a key dismiss a message, and drop old ones when several queue up.
 - [ ] Turn the page when scrolling past its edge in single page layout
 - [ ] Smooth scrolling (optional), and kinetic scrolling on touchscreens
 - [ ] Copy selected text to the primary selection on X11 and Wayland (middle-click paste)

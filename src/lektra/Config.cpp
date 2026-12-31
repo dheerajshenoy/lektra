@@ -1035,7 +1035,7 @@ Lektra::warnShortcutConflicts() noexcept
     }
 
     qWarning() << message;
-    m_message_bar->showMessage(message, 6.0f, MessageLog::Level::Warning);
+    showMessage(message, 6.0f, MessageLog::Level::Warning);
 }
 
 void
@@ -1056,7 +1056,8 @@ isPresentationAction(const QString &action,
     static const QSet<QString> allowed
         = {"page_next",  "page_prev",  "caret_left",
            "caret_right", "caret_up",  "caret_down",
-           "presentation_mode", "laser_pointer_cursor"};
+           "presentation_mode", "laser_pointer_cursor",
+           "message_dismiss"};
     return allowed.contains(action) || extra.contains(action);
 }
 

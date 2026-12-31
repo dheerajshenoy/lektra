@@ -545,7 +545,7 @@ Lektra::initCommands() noexcept
                            [this](const QStringList &)
     {
         if (!m_command_manager->runLast())
-            m_message_bar->showMessage(tr("No command to repeat"));
+            showMessage(tr("No command to repeat"));
     });
     m_command_manager->reg("command_palette", tr("Open command palette"),
                            [this](const QStringList &)
@@ -1109,10 +1109,9 @@ Lektra::initCommands() noexcept
             return;
 
         if (model->exportTextHighlights(path))
-            m_message_bar->showMessage(
-                tr("Highlights exported to %1").arg(path), 4.0f);
+            showMessage(tr("Highlights exported to %1").arg(path), 4.0f);
         else
-            m_message_bar->showMessage(tr("Export highlights failed"), 6.0f);
+            showMessage(tr("Export highlights failed"), 6.0f);
     });
 
     m_command_manager->reg("open_config", tr("Open configuration file"),
@@ -1181,6 +1180,9 @@ Lektra::initCommands() noexcept
         tr("Show the messages tab: every message shown so far, including "
            "config and Lua errors"),
         [this](const QStringList &) { showMessagesTab(); });
+    m_command_manager->reg(
+        "message_dismiss", tr("Close the message in the message bar"),
+        [this](const QStringList &) { m_message_bar->dismiss(); });
     m_command_manager->reg("show_tutorial_file", tr("Open tutorial document"),
                            [this](const QStringList &) { showTutorialFile(); });
     m_command_manager->reg("show_about", tr("Show about dialog"),
@@ -1198,6 +1200,6 @@ Lektra::initCommands() noexcept
 void
 Lektra::debug_command() noexcept
 {
-    m_message_bar->showMessage("TEST MESSAGE");
+    showMessage("TEST MESSAGE");
 }
 #endif

@@ -97,8 +97,7 @@ Lektra::Goto_page(const QStringList &args) noexcept
     {
         if (total == 0)
         {
-            QMessageBox::information(this, tr("Goto Page"),
-                                     tr("This document has no pages"));
+            showMessage(tr("This document has no pages"), 4.0f);
             return;
         }
 
@@ -117,8 +116,8 @@ Lektra::Goto_page(const QStringList &args) noexcept
 
     if (pageno <= 0 || pageno > total)
     {
-        QMessageBox::critical(this, tr("Goto Page"),
-                              tr("Page %1 is out of range").arg(pageno));
+        showMessage(tr("Page %1 is out of range").arg(pageno), 4.0f,
+                    MessageLog::Level::Warning);
         return;
     }
 
@@ -441,12 +440,9 @@ Lektra::ShowOutline() noexcept
 
     if (!outline)
     {
-        QMessageBox::information(
-            this, tr("Outline"),
-            tr("This document has no outline.\n\n"
-               "You can generate one from the document text via "
-               "the \"Generate Outline\" menu item or the "
-               "generate_outline command."));
+        showMessage(tr("This document has no outline. Create one with "
+                       "generate_outline"),
+                    4.0f);
         return;
     }
 
@@ -464,9 +460,9 @@ Lektra::GenerateOutline() noexcept
 
     if (!m_doc->model()->supports_outline())
     {
-        QMessageBox::information(
-            this, tr("Generate Outline"),
-            tr("Outline generation is not supported for this file type."));
+        showMessage(
+            tr("Outline generation is not supported for this file type."),
+            4.0f);
         return;
     }
 
@@ -497,12 +493,10 @@ Lektra::showGeneratedOutline(fz_outline *outline, float ratio) noexcept
 {
     if (!outline)
     {
-        QMessageBox::information(
-            this, tr("Generate Outline"),
-            tr("Could not detect any headings in this document.\n\n"
-               "Try lowering outline.generate_heading_ratio in your config "
-               "(current value: %1).")
-                .arg(ratio));
+        showMessage(tr("No headings found. Try a lower "
+                       "outline.generate_heading_ratio (now %1)")
+                        .arg(ratio),
+                    4.0f);
         return;
     }
 
@@ -522,10 +516,8 @@ Lektra::ExportOutline() noexcept
 
     if (!outline)
     {
-        QMessageBox::information(
-            this, tr("Export Outline"),
-            tr("No outline available to export.\n\n"
-               "Open the document outline or generate one first."));
+        showMessage(
+            tr("No outline to export. Create one with generate_outline"), 4.0f);
         return;
     }
 
@@ -754,7 +746,7 @@ Lektra::Grep(const QStringList &args) noexcept
 {
     if (!m_doc || !m_doc->model()->supports_text_search())
     {
-        m_message_bar->showMessage(tr("This document has no text to search"));
+        showMessage(tr("This document has no text to search"));
         return;
     }
 
@@ -843,43 +835,42 @@ Lektra::ToggleTextWeight() noexcept
 // Whether the current document is a PDF; if it is another kind of file, says
 // so.
 bool
-Lektra::requirePdf(const QString &title, const QString &message) noexcept
+Lektra::requirePdf(const QString &message) noexcept
 {
     if (!m_doc)
         return false;
     if (m_doc->fileType() == Model::FileType::PDF)
         return true;
-    QMessageBox::information(
-        this, title,
-        message.isEmpty() ? tr("Not a PDF file to annotate") : message);
+    showMessage(message.isEmpty() ? tr("Not a PDF file to annotate") : message,
+                4.0f);
     return false;
 }
 
 void
 Lektra::ToggleTextSquiggly() noexcept
 {
-    if (requirePdf(tr("Toggle Text Squiggly")))
+    if (requirePdf())
         m_doc->ToggleTextSquiggly();
 }
 
 void
 Lektra::ToggleTextStrikeOut() noexcept
 {
-    if (requirePdf(tr("Toggle Text Strikeout")))
+    if (requirePdf())
         m_doc->ToggleTextStrikeOut();
 }
 
 void
 Lektra::ToggleTextUnderline() noexcept
 {
-    if (requirePdf(tr("Toggle Text Underline")))
+    if (requirePdf())
         m_doc->ToggleTextUnderline();
 }
 
 void
 Lektra::ToggleTextHighlight() noexcept
 {
-    if (requirePdf(tr("Toggle Text Highlight")))
+    if (requirePdf())
         m_doc->ToggleTextHighlight();
 }
 
@@ -893,42 +884,42 @@ Lektra::ToggleTextSelection() noexcept
 void
 Lektra::ToggleAnnotRect() noexcept
 {
-    if (requirePdf(tr("Toggle Annot Rect")))
+    if (requirePdf())
         m_doc->ToggleAnnotRect();
 }
 
 void
 Lektra::ToggleAnnotRedact() noexcept
 {
-    if (requirePdf(tr("Redact"), tr("Not a PDF file to redact")))
+    if (requirePdf(tr("Not a PDF file to redact")))
         m_doc->ToggleAnnotRedact();
 }
 
 void
 Lektra::ApplyRedactions() noexcept
 {
-    if (requirePdf(tr("Redact"), tr("Not a PDF file to redact")))
+    if (requirePdf(tr("Not a PDF file to redact")))
         m_doc->ApplyRedactions();
 }
 
 void
 Lektra::ToggleAnnotEllipse() noexcept
 {
-    if (requirePdf(tr("Toggle Annot Ellipse")))
+    if (requirePdf())
         m_doc->ToggleAnnotEllipse();
 }
 
 void
 Lektra::ToggleAnnotPolygon() noexcept
 {
-    if (requirePdf(tr("Toggle Annot Polygon")))
+    if (requirePdf())
         m_doc->ToggleAnnotPolygon();
 }
 
 void
 Lektra::ToggleAnnotNote() noexcept
 {
-    if (requirePdf(tr("Toggle Annot Note")))
+    if (requirePdf())
         m_doc->ToggleAnnotNote();
 }
 
@@ -936,21 +927,21 @@ Lektra::ToggleAnnotNote() noexcept
 void
 Lektra::AddImageAnnotation(const QStringList &args) noexcept
 {
-    if (requirePdf(tr("Add Image")))
+    if (requirePdf())
         m_doc->AddImageAnnotation(args.value(0));
 }
 
 void
 Lektra::ToggleAnnotSelect() noexcept
 {
-    if (requirePdf(tr("Toggle Annot Select")))
+    if (requirePdf())
         m_doc->ToggleAnnotSelect();
 }
 
 void
 Lektra::ToggleAnnotPopup() noexcept
 {
-    if (requirePdf(tr("Toggle Annot Popup")))
+    if (requirePdf())
         m_doc->ToggleAnnotPopup();
 }
 
@@ -1006,8 +997,9 @@ Lektra::NarrowToSection(const QStringList &args) noexcept
 
     if (!outline)
     {
-        QMessageBox::information(this, tr("Narrow to Section"),
-                                 tr("This document has no outline."));
+        showMessage(tr("This document has no outline. Create one with "
+                       "generate_outline"),
+                    4.0f);
         return;
     }
 
@@ -1044,8 +1036,7 @@ Lektra::NarrowToSection(const QStringList &args) noexcept
 
     if (sections.isEmpty())
     {
-        QMessageBox::information(this, tr("Narrow to Section"),
-                                 tr("No navigable sections found in outline."));
+        showMessage(tr("No navigable sections found in outline."), 4.0f);
         return;
     }
 
@@ -1122,9 +1113,8 @@ Lektra::NarrowToSection(const QStringList &args) noexcept
         }
         if (chosen < 0)
         {
-            QMessageBox::information(
-                this, tr("Narrow to Section"),
-                tr("No section matching \"%1\" found.").arg(query));
+            showMessage(tr("No section matching \"%1\" found.").arg(query),
+                        4.0f);
             return;
         }
     }
@@ -1427,9 +1417,8 @@ Lektra::Search(const QStringList &args) noexcept
         }
         else
         {
-            QMessageBox::information(
-                this, tr("Search Not Supported"),
-                tr("The current document does not support text search."));
+            showMessage(
+                tr("The current document does not support text search."), 4.0f);
         }
     }
     else
@@ -1465,9 +1454,8 @@ Lektra::SearchDirectional(const QStringList &args,
 
     if (!m_doc->model()->supports_text_search())
     {
-        QMessageBox::information(
-            this, tr("Search Not Supported"),
-            tr("The current document does not support text search."));
+        showMessage(tr("The current document does not support text search."),
+                    4.0f);
         return;
     }
 
@@ -1528,8 +1516,8 @@ Lektra::SetGridColumns(const QStringList &args) noexcept
 
     if (!ok)
     {
-        m_message_bar->showMessage(tr("Grid columns: a number such as 4, or +1 "
-                                      "/ -1"));
+        showMessage(tr("Grid columns: a number such as 4, or +1 "
+                       "/ -1"));
         return;
     }
 
@@ -1739,28 +1727,26 @@ Lektra::ExportPages(const QStringList &args) noexcept
     {
         const QStringList &written = result.written;
         if (result.cancelled)
-            m_message_bar->showMessage(
-                written.isEmpty()
-                    ? tr("Export cancelled")
-                    : tr("Export cancelled; %n file(s) had been saved", nullptr,
-                         static_cast<int>(written.size())),
-                4.0f);
+            showMessage(written.isEmpty()
+                            ? tr("Export cancelled")
+                            : tr("Export cancelled; %n file(s) had been saved",
+                                 nullptr, static_cast<int>(written.size())),
+                        4.0f);
         else if (!result.ok)
             failed(result.error);
         else
-            m_message_bar->showMessage(
-                written.size() == 1
-                    ? (pages.size() == 1 ? tr("Saved page %1 as %2")
-                                               .arg(pages.front() + 1)
-                                               .arg(written.first())
-                                         : tr("Saved %1 pages as %2")
-                                               .arg(pages.size())
-                                               .arg(written.first()))
-                    : tr("Saved %1 files, from %2 to %3")
-                          .arg(written.size())
-                          .arg(QFileInfo(written.first()).fileName(),
-                               QFileInfo(written.last()).fileName()),
-                4.0f);
+            showMessage(written.size() == 1
+                            ? (pages.size() == 1 ? tr("Saved page %1 as %2")
+                                                       .arg(pages.front() + 1)
+                                                       .arg(written.first())
+                                                 : tr("Saved %1 pages as %2")
+                                                       .arg(pages.size())
+                                                       .arg(written.first()))
+                            : tr("Saved %1 files, from %2 to %3")
+                                  .arg(written.size())
+                                  .arg(QFileInfo(written.first()).fileName(),
+                                       QFileInfo(written.last()).fileName()),
+                        4.0f);
     });
 }
 
@@ -1803,8 +1789,8 @@ Lektra::SetMark(const QStringList &args) noexcept
 
         if (key.isEmpty())
         {
-            QMessageBox::critical(this, tr("Set Mark"),
-                                  tr("Mark key cannot be empty"));
+            showMessage(tr("Mark key cannot be empty"), 4.0f,
+                        MessageLog::Level::Warning);
             return;
         }
     }
@@ -1849,8 +1835,8 @@ Lektra::DeleteMark(const QStringList &args) noexcept
 
         if (key.isEmpty())
         {
-            QMessageBox::critical(this, tr("Delete Mark"),
-                                  tr("Mark key cannot be empty"));
+            showMessage(tr("Mark key cannot be empty"), 4.0f,
+                        MessageLog::Level::Warning);
             return;
         }
     }
@@ -1885,8 +1871,8 @@ Lektra::GotoMark(const QStringList &args) noexcept
 
         if (key.isEmpty())
         {
-            QMessageBox::critical(this, tr("Goto Mark"),
-                                  tr("Mark key cannot be empty"));
+            showMessage(tr("Mark key cannot be empty"), 4.0f,
+                        MessageLog::Level::Warning);
             return;
         }
     }
@@ -2039,7 +2025,7 @@ Lektra::ToggleColorEyedrop() noexcept
         {
             const QString hex = color.name().toUpper();
             QGuiApplication::clipboard()->setText(hex);
-            m_message_bar->showMessage(tr("Copied %1").arg(hex));
+            showMessage(tr("Copied %1").arg(hex));
         });
     }
     m_color_eyedrop->setActive(!m_color_eyedrop->isActive());
@@ -2222,7 +2208,7 @@ Lektra::CaretVisual() noexcept
 
     m_doc->caretToggleVisual();
     if (m_doc->caretVisual())
-        m_message_bar->showMessage(tr("-- VISUAL --"));
+        showMessage(tr("-- VISUAL --"));
 }
 
 void
@@ -2240,7 +2226,7 @@ Lektra::CaretFindChar() noexcept
 
     m_caret_find_pending = true;
     m_caret_find_forward = true;
-    m_message_bar->showMessage(tr("f: type a character"));
+    showMessage(tr("f: type a character"));
 }
 
 void
@@ -2251,7 +2237,7 @@ Lektra::CaretFindCharBack() noexcept
 
     m_caret_find_pending = true;
     m_caret_find_forward = false;
-    m_message_bar->showMessage(tr("F: type a character"));
+    showMessage(tr("F: type a character"));
 }
 
 void
@@ -2318,7 +2304,7 @@ Lektra::CaretVisualLine() noexcept
 
     m_doc->caretToggleVisualLine();
     if (m_doc->caretVisual())
-        m_message_bar->showMessage(tr("-- VISUAL LINE --"));
+        showMessage(tr("-- VISUAL LINE --"));
 }
 
 void
@@ -2337,7 +2323,7 @@ Lektra::SyncViews() noexcept
 
     if (m_doc->container()->getViewCount() < 2)
     {
-        m_message_bar->showMessage(tr("Nothing to sync: only one view"));
+        showMessage(tr("Nothing to sync: only one view"));
         return;
     }
     m_doc->container()->sync_views();
@@ -2378,7 +2364,7 @@ Lektra::SelectViews() noexcept
 
     if (m_doc->container()->getViewCount() < 2)
     {
-        m_message_bar->showMessage(tr("Nothing to sync: only one view"));
+        showMessage(tr("Nothing to sync: only one view"));
         return;
     }
 
@@ -2395,8 +2381,7 @@ Lektra::SplitsToWindows() noexcept
         return;
 
     if (splitTabsToWindows(targetTabs()) == 0)
-        m_message_bar->showMessage(
-            tr("Nothing to separate: the tab has only one split"));
+        showMessage(tr("Nothing to separate: the tab has only one split"));
 }
 
 void
@@ -2406,8 +2391,7 @@ Lektra::SplitsToTabs() noexcept
         return;
 
     if (splitTabsIntoTabs(targetTabs()) == 0)
-        m_message_bar->showMessage(
-            tr("Nothing to separate: the tab has only one split"));
+        showMessage(tr("Nothing to separate: the tab has only one split"));
 }
 
 void

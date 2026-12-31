@@ -553,7 +553,7 @@ Lektra::OpenFileInNewWindow(const QString &filePath,
     bool started = QProcess::startDetached(
         QCoreApplication::applicationFilePath(), args);
     if (!started)
-        m_message_bar->showMessage(tr("Failed to open file in new window"));
+        showMessage(tr("Failed to open file in new window"));
     return started;
 }
 
@@ -573,7 +573,7 @@ Lektra::startNewWindow(const QString &file, int page) noexcept
     const bool started = QProcess::startDetached(
         QCoreApplication::applicationFilePath(), args);
     if (!started)
-        m_message_bar->showMessage(tr("Failed to open a new window"));
+        showMessage(tr("Failed to open a new window"));
     return started;
 }
 
@@ -597,7 +597,7 @@ Lektra::Show_attachment_picker() noexcept
     std::vector<Model::EmbeddedFile> files = m_doc->model()->embeddedFiles();
     if (files.empty())
     {
-        m_message_bar->showMessage(tr("This document has no attachments"));
+        showMessage(tr("This document has no attachments"));
         return;
     }
 
@@ -643,8 +643,7 @@ Lektra::saveAttachment(const Model::EmbeddedFile &file) noexcept
     switch (result)
     {
         case Model::EmbeddedFileResult::Saved:
-            m_message_bar->showMessage(tr("Attachment saved to %1").arg(path),
-                                       4.0f);
+            showMessage(tr("Attachment saved to %1").arg(path), 4.0f);
             break;
         case Model::EmbeddedFileResult::Damaged:
             QMessageBox::warning(
@@ -720,8 +719,8 @@ Lektra::saveAllAttachments(
 
     if (failed.isEmpty() && damaged.isEmpty())
     {
-        m_message_bar->showMessage(
-            tr("%1 attachments saved to %2").arg(saved).arg(chosen), 4.0f);
+        showMessage(tr("%1 attachments saved to %2").arg(saved).arg(chosen),
+                    4.0f);
         return;
     }
 
@@ -912,8 +911,7 @@ Lektra::Show_recent_files_picker() noexcept
 
     if (recentFiles.isEmpty())
     {
-        QMessageBox::information(this, tr("Recent Files"),
-                                 tr("No recent files found."));
+        showMessage(tr("No recent files found."), 4.0f);
         return;
     }
 

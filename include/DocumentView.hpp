@@ -9,6 +9,7 @@
 #include "JumpMarker.hpp"
 #include "LinkHint.hpp"
 #include "LinkHoverPreview.hpp"
+#include "MessageLog.hpp"
 #include "Model.hpp"
 #include "PageExport.hpp"
 #include "PageLocation.hpp"
@@ -1143,6 +1144,9 @@ private:
     void handleTextPageFound(int first, int step, int page,
                              quint64 generation) noexcept;
     void handleTextLayerChecked(bool found) noexcept;
+    // Shows a message in the message bar of the window
+    void showNotice(const QString &message, float duration,
+                    MessageLog::Level level = MessageLog::Level::Info) noexcept;
     void showNoTextForCaret() noexcept;
     void showNoTextForSearch() noexcept;
     void caretWordNext() noexcept;

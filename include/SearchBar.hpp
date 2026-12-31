@@ -79,6 +79,8 @@ protected:
         {
             m_searchInput->clearFocus();
             this->hide();
+            event->accept(); // or it would also dismiss a message
+            return;
         }
         QWidget::keyPressEvent(event);
     }
