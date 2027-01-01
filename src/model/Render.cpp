@@ -950,6 +950,168 @@ Model::maxSharedImageBytes() const noexcept
                      : MAX_BYTES;
 }
 
+namespace
+{
+enum class BandStatus
+{
+    Ok,
+    Cancelled,
+    Error,
+};
+
+struct BandRenderParams
+{
+    fz_display_list *dlist   = nullptr;
+    fz_matrix transform      = fz_identity;
+    fz_colorspace *colorspace = nullptr;
+    fz_irect full_bbox       = fz_empty_irect;
+    fz_irect band_bbox       = fz_empty_irect;
+    unsigned char *band_ptr  = nullptr;
+    int stride               = 0;
+    fz_cookie *cookie        = nullptr;
+    bool text_weight         = false;
+    float text_strength      = 0.0f;
+    bool track_images        = false;
+    bool tint_active         = false;
+    int fg                   = 0;
+    int bg                   = 0;
+    bool invert_color        = false;
+    bool high_contrast_active = false;
+    const unsigned char *hc_lut = nullptr;
+    const std::shared_ptr<RenderCancel> *cancel = nullptr;
+};
+
+BandStatus
+renderBandToPixmap(fz_context *ctx, const BandRenderParams &p) noexcept
+{
+    fz_pixmap *pix         = nullptr;
+    fz_device *dev         = nullptr;
+    fz_device *tracker     = nullptr;
+    fz_pixmap *savedImages = nullptr;
+    BandStatus status      = BandStatus::Ok;
+
+    fz_var(pix);
+    fz_var(dev);
+    fz_var(tracker);
+    fz_var(savedImages);
+    fz_var(status);
+
+    fz_try(ctx)
+    {
+        const int bw = p.band_bbox.x1 - p.band_bbox.x0;
+        const int bh = p.band_bbox.y1 - p.band_bbox.y0;
+        pix = fz_new_pixmap_with_data(ctx, p.colorspace, bw, bh, nullptr, 0,
+                                      p.stride, p.band_ptr);
+        pix->x = p.band_bbox.x0;
+        pix->y = p.band_bbox.y0;
+        fz_clear_pixmap_with_value(ctx, pix, 255);
+
+        dev = fz_new_draw_device(ctx, fz_identity, pix);
+        if (p.text_weight)
+            text_weight::install(dev, p.text_strength);
+
+        // Pad the display-list scissor slightly so glyphs or strokes
+        // straddling a band boundary (e.g. text_weight strokes) are not
+        // culled before reaching the draw device, which still clips strictly
+        // to `pix`.
+        const int pad
+            = p.text_weight ? static_cast<int>(std::ceil(p.text_strength)) + 2
+                            : 2;
+        const fz_irect scissor_irect = {
+            p.band_bbox.x0,
+            std::max(p.full_bbox.y0, p.band_bbox.y0 - pad),
+            p.band_bbox.x1,
+            std::min(p.full_bbox.y1, p.band_bbox.y1 + pad),
+        };
+
+        if (p.track_images)
+        {
+            tracker = new_image_tracker_device(ctx, dev, p.transform);
+            fz_run_display_list(ctx, p.dlist, tracker, p.transform,
+                                fz_rect_from_irect(scissor_irect), p.cookie);
+        }
+        else
+        {
+            fz_run_display_list(ctx, p.dlist, dev, p.transform,
+                                fz_rect_from_irect(scissor_irect), p.cookie);
+        }
+
+        // An aborted replay returns normally with a half-drawn pixmap; do not
+        // post-process or hand that on.
+        if (p.cancel && *p.cancel && (*p.cancel)->cancelled())
+        {
+            fz_try(ctx) fz_close_device(ctx, tracker);
+            fz_catch(ctx) fz_ignore_error(ctx);
+            fz_try(ctx) fz_close_device(ctx, dev);
+            fz_catch(ctx) fz_ignore_error(ctx);
+            fz_throw(ctx, FZ_ERROR_ABORT, "render cancelled");
+        }
+
+        if (tracker)
+            savedImages = save_image_regions(
+                ctx, pix, reinterpret_cast<fz_image_tracker_device *>(tracker));
+
+        if (p.tint_active || p.invert_color || p.high_contrast_active)
+        {
+            unsigned char post[3][256];
+            if (pixmap_post::buildLuts(
+                    ctx, pix, p.tint_active, p.fg, p.bg, p.invert_color,
+                    p.high_contrast_active ? p.hc_lut : nullptr, post))
+            {
+                pixmap_post::apply(pix, post);
+            }
+            else
+            {
+                if (p.tint_active)
+                    fz_tint_pixmap(ctx, pix, p.fg, p.bg);
+                if (p.invert_color)
+                    fz_invert_pixmap(ctx, pix);
+                if (p.high_contrast_active)
+                {
+                    const size_t nbytes
+                        = static_cast<size_t>(fz_pixmap_stride(ctx, pix))
+                          * static_cast<size_t>(fz_pixmap_height(ctx, pix));
+                    applyHighContrastSamples(fz_pixmap_samples(ctx, pix),
+                                             nbytes, p.hc_lut);
+                }
+            }
+        }
+
+        if (savedImages)
+            restore_image_regions(
+                ctx, pix, savedImages,
+                reinterpret_cast<fz_image_tracker_device *>(tracker));
+    }
+    fz_always(ctx)
+    {
+        fz_close_device(ctx, tracker);
+        fz_drop_device(ctx, tracker);
+
+        fz_close_device(ctx, dev);
+        fz_drop_device(ctx, dev);
+
+        fz_drop_pixmap(ctx, savedImages);
+        fz_drop_pixmap(ctx, pix);
+    }
+    fz_catch(ctx)
+    {
+        if (fz_caught(ctx) == FZ_ERROR_ABORT)
+        {
+            status = BandStatus::Cancelled;
+        }
+        else
+        {
+            qWarning() << "MuPDF error in band render:"
+                       << fz_caught_message(ctx);
+            status = BandStatus::Error;
+        }
+        fz_ignore_error(ctx);
+    }
+
+    return status;
+}
+} // namespace
+
 Model::PageRenderResult
 Model::renderPageWithExtrasAsync(
     const RenderJob &job, const std::shared_ptr<RenderCancel> &cancel) noexcept
@@ -1048,33 +1210,47 @@ Model::renderPageWithExtrasAsync(
         return result;
     }
 
-    fz_link *head         = nullptr;
-    fz_pixmap *pix        = nullptr;
-    fz_device *dev        = nullptr;
-    fz_device *tracker    = nullptr;
-    fz_pixmap *savedImages = nullptr; // the images before the colour change
-    fz_var(savedImages);
+    fz_matrix transform  = fz_identity;
+    fz_irect fullBox     = fz_empty_irect;
+    fz_irect bbox        = fz_empty_irect;
+    int fullW            = 0;
+    int fullH            = 0;
+    bool partial         = false;
+    int pw               = 0;
+    int ph               = 0;
+    int pn               = 0;
+    size_t pstride       = 0;
     // The pixels are drawn straight into memory that the QImage then owns, so
     // there is no copy of the whole page afterwards. Freed here only if it
     // was never handed to a QImage.
     unsigned char *pixels = nullptr;
+    bool setupFailed      = false;
 
-    fz_var(dev);
-    fz_var(pix);
+    fz_var(transform);
+    fz_var(fullBox);
+    fz_var(bbox);
+    fz_var(fullW);
+    fz_var(fullH);
+    fz_var(partial);
+    fz_var(pw);
+    fz_var(ph);
+    fz_var(pn);
+    fz_var(pstride);
     fz_var(pixels);
-    fz_var(tracker);
+    fz_var(setupFailed);
     fz_try(ctx)
     {
-        fz_matrix transform = buildRenderTransform(
-            bounds, job.zoom, job.rotation, job.flip_h, job.flip_v);
+        transform              = buildRenderTransform(bounds, job.zoom,
+                                                      job.rotation, job.flip_h,
+                                                      job.flip_v);
         fz_rect transformed    = fz_transform_rect(bounds, transform);
-        const fz_irect fullBox = fz_round_rect(transformed);
-        fz_irect bbox          = fullBox;
+        fullBox                = fz_round_rect(transformed);
+        bbox                   = fullBox;
 
-        const int fullW        = fullBox.x1 - fullBox.x0;
-        const int fullH        = fullBox.y1 - fullBox.y0;
+        fullW                  = fullBox.x1 - fullBox.x0;
+        fullH                  = fullBox.y1 - fullBox.y0;
         const QRect region     = job.regionToRender(fullW, fullH);
-        const bool partial     = !region.isEmpty();
+        partial                = !region.isEmpty();
         if (partial)
         {
             bbox.x0 = fullBox.x0 + region.x();
@@ -1083,141 +1259,160 @@ Model::renderPageWithExtrasAsync(
             bbox.y1 = bbox.y0 + region.height();
         }
 
-        {
-            const int pw = bbox.x1 - bbox.x0;
-            const int ph = bbox.y1 - bbox.y0;
-            const int pn = fz_colorspace_n(ctx, job.colorspace);
-            // Scanlines padded to 4 bytes, as Qt allocates them itself.
-            const size_t pstride
-                = (static_cast<size_t>(pw) * pn + 3) & ~size_t{3};
-            if (pw <= 0 || ph <= 0 || pn <= 0)
-                fz_throw(ctx, FZ_ERROR_GENERIC, "Empty render area");
-            pixels = new (std::nothrow) unsigned char[pstride * ph];
-            if (!pixels)
-                fz_throw(ctx, FZ_ERROR_GENERIC, "Out of memory for the page");
-            pix = fz_new_pixmap_with_data(ctx, job.colorspace, pw, ph, nullptr,
-                                          0, static_cast<int>(pstride), pixels);
-            pix->x = bbox.x0; // the pixmap covers bbox, not (0, 0)
-            pix->y = bbox.y0;
-        }
-        fz_clear_pixmap_with_value(ctx, pix, 255);
+        pw = bbox.x1 - bbox.x0;
+        ph = bbox.y1 - bbox.y0;
+        pn = fz_colorspace_n(ctx, job.colorspace);
+        // Scanlines padded to 4 bytes, as Qt allocates them itself.
+        pstride = (static_cast<size_t>(pw) * pn + 3) & ~size_t{3};
+        if (pw <= 0 || ph <= 0 || pn <= 0)
+            fz_throw(ctx, FZ_ERROR_GENERIC, "Empty render area");
+        pixels = new (std::nothrow) unsigned char[pstride * ph];
+        if (!pixels)
+            fz_throw(ctx, FZ_ERROR_GENERIC, "Out of memory for the page");
 
         preload_shared_images(ctx, dlist, transform, fz_rect_from_irect(bbox),
                               cookie, maxSharedImageBytes());
-
-        dev = fz_new_draw_device(ctx, fz_identity, pix);
-
-        bool textWeight = false;
-        {
-            const auto &tw = m_config.behavior.text_weight;
-            textWeight     = tw.enabled && tw.strength > 0.0f
-                             && (!tw.only_inverted || job.invert_color);
-            if (textWeight)
-                text_weight::install(dev, tw.strength);
-        }
-
-        // Image positions are only used afterwards to restore the images'
-        // original pixels, which happens only for invert and high contrast.
-        const bool trackImages
-            = m_config.behavior.dont_invert_images && supports_image_blocks()
-              && (job.invert_color || m_config.behavior.high_contrast.enabled);
-
-        if (trackImages)
-        {
-            tracker = new_image_tracker_device(ctx, dev, transform);
-
-            fz_run_display_list(ctx, dlist, tracker, transform,
-                                fz_rect_from_irect(bbox), cookie);
-        }
+    }
+    fz_catch(ctx)
+    {
+        setupFailed = true;
+        if (fz_caught(ctx) == FZ_ERROR_ABORT)
+            result.cancelled = true;
         else
+            qWarning() << "MuPDF error in thread:" << fz_caught_message(ctx);
+        fz_ignore_error(ctx);
+    }
+
+    if (setupFailed)
+    {
+        delete[] pixels;
+        fz_drop_display_list(ctx, dlist);
+        fz_drop_context(ctx);
+        return result;
+    }
+
+    const int fg           = (m_fg_color >> 8) & 0xFFFFFF;
+    const int bg           = (m_bg_color >> 8) & 0xFFFFFF;
+    const bool tint_active = needsTint(fg, bg);
+    const bool high_contrast_active
+        = m_config.behavior.high_contrast.enabled;
+    unsigned char hc[256];
+    if (high_contrast_active)
+        pixmap_post::buildHighContrastLUT(
+            hc, m_config.behavior.high_contrast.black_point,
+            m_config.behavior.high_contrast.white_point);
+
+    const auto &tw         = m_config.behavior.text_weight;
+    const bool textWeight  = tw.enabled && tw.strength > 0.0f
+                             && (!tw.only_inverted || job.invert_color);
+    const bool trackImages = m_config.behavior.dont_invert_images
+                             && supports_image_blocks()
+                             && (job.invert_color || high_contrast_active);
+
+    BandRenderParams baseParams;
+    baseParams.dlist                = dlist;
+    baseParams.transform            = transform;
+    baseParams.colorspace           = job.colorspace;
+    baseParams.full_bbox            = bbox;
+    baseParams.stride               = static_cast<int>(pstride);
+    baseParams.cookie               = cookie;
+    baseParams.text_weight          = textWeight;
+    baseParams.text_strength        = tw.strength;
+    baseParams.track_images         = trackImages;
+    baseParams.tint_active          = tint_active;
+    baseParams.fg                   = fg;
+    baseParams.bg                   = bg;
+    baseParams.invert_color         = job.invert_color;
+    baseParams.high_contrast_active = high_contrast_active;
+    baseParams.hc_lut               = hc;
+    baseParams.cancel               = &cancel;
+
+    // Split large pages into horizontal bands rendered in parallel on
+    // `m_band_pool` while the current thread renders band 0.
+    static constexpr int kMinBandHeight    = 256;
+    static constexpr size_t kMinBandPixels = 512ULL * 512ULL;
+    const int envBands = qEnvironmentVariableIntValue("LEKTRA_RENDER_BANDS");
+    int bandCount      = 1;
+    if (envBands == 1)
+    {
+        bandCount = 1;
+    }
+    else if (envBands > 1)
+    {
+        bandCount = std::clamp(envBands, 1, std::max(1, ph));
+    }
+    else if (ph >= kMinBandHeight * 2
+             && static_cast<size_t>(pw) * static_cast<size_t>(ph)
+                    >= kMinBandPixels)
+    {
+        const int maxThreads = std::max(1, m_band_pool.maxThreadCount());
+        bandCount            = std::clamp(ph / kMinBandHeight, 1, maxThreads);
+    }
+
+    auto makeBandParams = [&](int bandIdx)
+    {
+        const int y0 = bbox.y0 + (ph * bandIdx) / bandCount;
+        const int y1 = bbox.y0 + (ph * (bandIdx + 1)) / bandCount;
+        BandRenderParams p = baseParams;
+        p.band_bbox        = {bbox.x0, y0, bbox.x1, y1};
+        p.band_ptr = pixels + static_cast<size_t>(y0 - bbox.y0) * pstride;
+        return p;
+    };
+
+    std::vector<QFuture<BandStatus>> bandFutures;
+    if (bandCount > 1)
+    {
+        bandFutures.reserve(static_cast<size_t>(bandCount - 1));
+        for (int i = 1; i < bandCount; ++i)
         {
-            fz_run_display_list(ctx, dlist, dev, transform,
-                                fz_rect_from_irect(bbox), cookie);
-        }
-
-        // An aborted replay returns normally with a half-drawn pixmap; do not
-        // post-process or hand that on. (Nothing with a destructor is alive
-        // here, so unwinding with MuPDF's longjmp is safe.)
-        if (cancel && cancel->cancelled())
-        {
-            // An aborted replay leaves items on the device's stack, so closing
-            // it fails. Do that here and ignore it: inside fz_always a second
-            // error makes MuPDF log "UNHANDLED EXCEPTION".
-            fz_try(ctx) fz_close_device(ctx, tracker);
-            fz_catch(ctx) fz_ignore_error(ctx);
-            fz_try(ctx) fz_close_device(ctx, dev);
-            fz_catch(ctx) fz_ignore_error(ctx);
-            fz_throw(ctx, FZ_ERROR_ABORT, "render cancelled");
-        }
-
-        const int fg = (m_fg_color >> 8) & 0xFFFFFF;
-        const int bg = (m_bg_color >> 8) & 0xFFFFFF;
-
-        // Tint, invert and high contrast (a tone stretch, applied after invert
-        // so "dark mode + high contrast" is a legitimate combination; it is
-        // independent of invert, for reading grayish scans) are all per-byte
-        // mappings. They are done together in one pass over the pixels.
-        const bool tint_active = needsTint(fg, bg);
-        const bool high_contrast_active
-            = m_config.behavior.high_contrast.enabled;
-        // Image protection covers both invert and high contrast: if the
-        // user has asked for images to be preserved, their original pixels
-        // are kept here and put back after the pass below.
-        if (tracker)
-            savedImages = save_image_regions(
-                ctx, pix, reinterpret_cast<fz_image_tracker_device *>(tracker));
-
-        if (tint_active || job.invert_color || high_contrast_active)
-        {
-            unsigned char hc[256];
-            if (high_contrast_active)
-                pixmap_post::buildHighContrastLUT(
-                    hc, m_config.behavior.high_contrast.black_point,
-                    m_config.behavior.high_contrast.white_point);
-
-            unsigned char post[3][256];
-            if (pixmap_post::buildLuts(
-                    ctx, pix, tint_active, fg, bg, job.invert_color,
-                    high_contrast_active ? hc : nullptr, post))
-            {
-                pixmap_post::apply(pix, post);
-            }
-            else
-            {
-                // A pixmap the fused pass does not handle: one pass each.
-                if (tint_active)
-                    fz_tint_pixmap(ctx, pix, fg, bg);
-                if (job.invert_color)
-                    fz_invert_pixmap(ctx, pix);
-                if (high_contrast_active)
+            const BandRenderParams bp = makeBandParams(i);
+            const int aaBits          = job.aa_bits;
+            bandFutures.push_back(
+                QtConcurrent::task([this, bp, aaBits]() -> BandStatus
                 {
-                    const size_t nbytes
-                        = static_cast<size_t>(fz_pixmap_stride(ctx, pix))
-                          * static_cast<size_t>(fz_pixmap_height(ctx, pix));
-                    applyHighContrastSamples(fz_pixmap_samples(ctx, pix),
-                                             nbytes, hc);
-                }
-            }
+                    if (m_render_cancelled.load(std::memory_order_acquire)
+                        || (bp.cancel && *bp.cancel
+                            && (*bp.cancel)->cancelled()))
+                        return BandStatus::Cancelled;
+
+                    fz_context *wctx = cloneContext();
+                    if (!wctx)
+                        return BandStatus::Error;
+                    if (aaBits >= 0)
+                        fz_set_aa_level(wctx, std::clamp(aaBits, 0, 8));
+                    const BandStatus st = renderBandToPixmap(wctx, bp);
+                    fz_drop_context(wctx);
+                    return st;
+                })
+                    .onThreadPool(m_band_pool)
+                    .spawn());
         }
+    }
 
-        if (savedImages)
-            restore_image_regions(
-                ctx, pix, savedImages,
-                reinterpret_cast<fz_image_tracker_device *>(tracker));
+    BandStatus overallStatus = renderBandToPixmap(ctx, makeBandParams(0));
+    for (QFuture<BandStatus> &f : bandFutures)
+    {
+        const BandStatus st = f.result();
+        if (st == BandStatus::Cancelled
+            && overallStatus != BandStatus::Error)
+            overallStatus = BandStatus::Cancelled;
+        else if (st == BandStatus::Error)
+            overallStatus = BandStatus::Error;
+    }
 
-        const int width  = fz_pixmap_width(ctx, pix);
-        const int height = fz_pixmap_height(ctx, pix);
-        const int n      = fz_pixmap_components(ctx, pix);
-        const int stride = fz_pixmap_stride(ctx, pix);
+    if (overallStatus != BandStatus::Ok)
+    {
+        delete[] pixels;
+        fz_drop_display_list(ctx, dlist);
+        fz_drop_context(ctx);
+        if (overallStatus == BandStatus::Cancelled)
+            result.cancelled = true;
+        return result;
+    }
 
-        unsigned char *samples = fz_pixmap_samples(ctx, pix);
-        if (!samples)
-        {
-            fz_throw(ctx, FZ_ERROR_GENERIC, "No pixmap samples");
-        }
-
-        QImage::Format fmt;
-        switch (n)
+    {
+        QImage::Format fmt = QImage::Format_Invalid;
+        switch (pn)
         {
             case 1:
                 fmt = QImage::Format_Grayscale8;
@@ -1228,17 +1423,17 @@ Model::renderPageWithExtrasAsync(
             case 4:
                 fmt = QImage::Format_RGBA8888;
                 break;
-
             default:
-            {
-                fz_throw(ctx, FZ_ERROR_GENERIC,
-                         "Unsupported pixmap component count");
-            }
+                qWarning() << "Unsupported pixmap component count:" << pn;
+                delete[] pixels;
+                fz_drop_display_list(ctx, dlist);
+                fz_drop_context(ctx);
+                return result;
         }
 
         // Hand the buffer to the QImage; it frees it when the last copy goes.
-        // (`samples` is `pixels`: the pixmap was made around that memory.)
-        QImage image(samples, width, height, stride, fmt, [](void *p)
+        // (`pixels` is the backing buffer for all bands.)
+        QImage image(pixels, pw, ph, static_cast<int>(pstride), fmt, [](void *p)
         { delete[] static_cast<unsigned char *>(p); }, pixels);
         pixels = nullptr;
 
@@ -1251,7 +1446,7 @@ Model::renderPageWithExtrasAsync(
             result.partial   = true;
             result.full_size = QSize(fullW, fullH);
             result.region    = QRect(bbox.x0 - fullBox.x0, bbox.y0 - fullBox.y0,
-                                     width, height);
+                                     pw, ph);
         }
 
         // --- Extract links ---
@@ -1327,39 +1522,8 @@ Model::renderPageWithExtrasAsync(
             result.annotations.push_back(std::move(renderAnnot));
         }
     }
-    fz_always(ctx)
-    {
-        fz_close_device(ctx, tracker);
-        fz_drop_device(ctx, tracker);
 
-        fz_close_device(ctx, dev);
-        fz_drop_device(ctx, dev);
-
-        fz_drop_link(ctx, head);
-        fz_drop_pixmap(ctx, savedImages);
-        fz_drop_pixmap(ctx, pix);
-        delete[] pixels; // null once a QImage owns it
-        fz_drop_display_list(ctx, dlist);
-    }
-    fz_catch(ctx)
-    {
-        if (fz_caught(ctx) == FZ_ERROR_ABORT)
-        {
-            // Stopped on request, not a failure.
-            result           = {};
-            result.cancelled = true;
-        }
-        else
-        {
-            qWarning() << "MuPDF error in thread:" << fz_caught_message(ctx);
-        }
-        // A caught error stays set until it is cleared; left set, dropping the
-        // context logs "UNHANDLED EXCEPTION".
-        fz_ignore_error(ctx);
-    }
-
-    // After fz_catch: dropping inside fz_always frees ctx while MuPDF's
-    // error stack is still live, and fz_catch then reads the freed ctx.
+    fz_drop_display_list(ctx, dlist);
     fz_drop_context(ctx);
 
     return result;

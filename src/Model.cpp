@@ -22,6 +22,7 @@ Model::Model(const Config &config, QObject *parent) noexcept
 
     initMuPDF();
     m_render_pool.setMaxThreadCount(qBound(2, QThread::idealThreadCount(), 4));
+    m_band_pool.setMaxThreadCount(qBound(2, QThread::idealThreadCount(), 8));
     m_aux_pool.setMaxThreadCount(1);
     m_undo_stack = new QUndoStack(this);
     setUrlLinkRegex(m_config.links.url_regex);
@@ -221,6 +222,7 @@ Model::waitForPendingRenders() noexcept
     // Waits for queued renders too, not only the running ones. They return as
     // soon as they see the flag.
     m_render_pool.waitForDone();
+    m_band_pool.waitForDone();
 }
 
 QString

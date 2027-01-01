@@ -1723,7 +1723,10 @@ private:
 
     // Dedicated pools so page renders never compete with other work in the
     // global pool, and so URL-link detection can't delay a visible page.
+    // `m_band_pool` runs horizontal strip renders for large pages without
+    // deadlocking `m_render_pool`.
     QThreadPool m_render_pool;
+    QThreadPool m_band_pool;
     QThreadPool m_aux_pool;
 
     std::atomic<bool> m_render_cancelled  = false;
