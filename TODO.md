@@ -122,7 +122,6 @@ Things I want to add or fix, in no fixed order.
 - [ ] `lektra.toml.parse`
 - [ ] `view:add_overlay(pageno, rect, style)` and `view:clear_overlays()`, grouped by namespace: rectangles, lines, text and masks that are only drawn, and do not modify the document. Should work for images too.
 - [ ] `view:caret_position()`: page, rect, line text, word under the caret
-- [ ] `view:render_region(pageno, rect, opts)`: PNG/JPEG bytes or a temporary file
 - [ ] `lektra.keymap.set(keys, fn, { desc = ... })` without registering a command first
 - [ ] Keymaps for one mode (caret, image, presentation) or file type, and `lektra.keymap.list()`, e.g. for a which-key picker
 - [ ] Events: `OnRotationChanged`, `OnLayoutChanged`, `OnFitChanged`, `OnLinkClicked` (return `false` to cancel), `OnBeforeCommand`, `OnKeyPress`

@@ -335,6 +335,24 @@ function View:opt_reset(section) end
 ---@param callback fun(image_base64: string) Callback invoked with the selected region as a base64-encoded PNG string.
 function View:region_select_image(callback) end
 
+---@class RenderRegionOptions
+---Options for `View:render_region()`.
+---@field dpi number? Resolution (default: 150).
+---@field format "png"|"jpeg"|"jpg"|nil (default: "png")
+---@field quality integer? 1 to 100, for JPEG (default: 90).
+---@field file boolean? Give the path of a temporary file instead of the bytes (default: false).
+local RenderRegionOptions = {}
+
+---Renders a part of a page as a picture, with the rotation, flips and colours of the view. Returns the bytes of the PNG or JPEG file, or the path of a temporary file with `file = true`, or nil and the error. The temporary files are deleted when the window closes: copy what you want to keep. Not for image files.
+---Without `callback` the window waits for the picture. With it, the page is drawn in the background and the function returns true at once; the callback gets the bytes or the path, or nil and the error ("cancelled" if the document is closed or reloaded meanwhile).
+---@param pageno integer 1-based.
+---@param rect? {x: number, y: number, w: number, h: number}|number[] `{ x =, y =, w =, h = }` or `{ x, y, w, h }` in page points from the top left, such as the `rects` of `View:find_text()`. What is outside of the page is cut off. The whole page if nil.
+---@param opts? RenderRegionOptions
+---@param callback? fun(data?: string, error?: string)
+---@return string|true|nil data
+---@return string? error
+function View:render_region(pageno, rect, opts, callback) end
+
 ---Gets the current device pixel ratio (DPR) for the view
 ---@return number dpr The current device pixel ratio (e.g., 1.0 for standard displays, 2.0 for high-DPI displays).
 function View:dpr() end

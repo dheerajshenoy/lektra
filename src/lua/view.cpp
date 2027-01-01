@@ -15,15 +15,19 @@
 #include <QBuffer>
 #include <QByteArray>
 #include <QDesktopServices>
+#include <QDir>
 #include <QEventLoop>
+#include <QFile>
 #include <QFutureWatcher>
 #include <QMenu>
 #include <QRegularExpression>
+#include <QTemporaryDir>
 #include <QUrl>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <numeric>
 
 namespace
@@ -503,6 +507,122 @@ readRect(lua_State *L, int index, fz_rect &out)
     out = {static_cast<float>(x), static_cast<float>(y),
            static_cast<float>(x + w), static_cast<float>(y + h)};
     return true;
+}
+
+// --- view:render_region() ---
+
+struct RegionRequest
+{
+    int pageno = 0;
+    fz_rect rect{}; // page points
+    bool wholePage = true;
+    double dpi     = 150;
+    bool jpeg      = false;
+    int quality    = 90; // JPEG only
+    bool file      = false;
+};
+
+struct RegionResult
+{
+    QByteArray data; // the encoded picture
+    QString error;   // why there is none
+};
+
+// Draws and encodes the picture. On any thread: no Lua in here
+static RegionResult
+renderRegion(Model *model, const RegionRequest &request,
+             const std::shared_ptr<RenderCancel> &cancel)
+{
+    const auto fail = [&cancel](const char *message) -> RegionResult
+    {
+        return {{},
+                cancel->cancelled() ? QStringLiteral("cancelled")
+                                    : QString::fromLatin1(message)};
+    };
+    if (cancel->cancelled())
+        return fail("");
+
+    const QSizeF page = model->pageSizePts(request.pageno, true);
+    if (page.isEmpty())
+        return fail("the page cannot be read");
+    QRectF area(QPointF(0, 0), page);
+    if (!request.wholePage)
+        area = area.intersected(
+            QRectF(QPointF(request.rect.x0, request.rect.y0),
+                   QPointF(request.rect.x1, request.rect.y1)));
+    if (area.isEmpty())
+        return fail("the rectangle is not on the page");
+
+    const double width  = std::ceil(area.width() * request.dpi / 72.0);
+    const double height = std::ceil(area.height() * request.dpi / 72.0);
+    if (width > 1e6 || height > 1e6
+        || !Model::printSizeAllowed(static_cast<qint64>(width),
+                                    static_cast<qint64>(height), 3))
+        return fail("the picture would be too large; use a lower dpi");
+
+    const QImage image = model->renderPtsRegion(
+        request.pageno, area, static_cast<float>(request.dpi), cancel);
+    if (image.isNull())
+        return fail("the page cannot be drawn");
+
+    RegionResult result;
+    QBuffer buffer(&result.data);
+    buffer.open(QIODevice::WriteOnly);
+    if (!image.save(&buffer, request.jpeg ? "JPEG" : "PNG",
+                    request.jpeg ? request.quality : -1))
+        return fail("the picture cannot be encoded");
+    return result;
+}
+
+// The files of a window, deleted with it
+struct RegionFiles : QObject
+{
+    explicit RegionFiles(QObject *parent)
+        : QObject(parent),
+          dir(QDir::temp().filePath(QStringLiteral("lektra-region-XXXXXX")))
+    {
+        setObjectName(QStringLiteral("luaRegionFiles"));
+    }
+
+    QTemporaryDir dir;
+    int count = 0;
+};
+
+// Pushes the bytes or the path of a new file, or nil and the error. Returns how
+// many values.
+static int
+pushRegion(lua_State *L, QWidget *window, const RegionRequest &request,
+           const RegionResult &result)
+{
+    QString error   = result.error;
+    QByteArray text = result.data;
+    if (error.isEmpty() && request.file)
+    {
+        auto *files = static_cast<RegionFiles *>(window->findChild<QObject *>(
+            QStringLiteral("luaRegionFiles"), Qt::FindDirectChildrenOnly));
+        if (!files)
+            files = new RegionFiles(window);
+        QFile file(files->dir.filePath(QStringLiteral("page%1-%2.%3")
+                                           .arg(request.pageno + 1)
+                                           .arg(++files->count)
+                                           .arg(request.jpeg ? "jpg" : "png")));
+        if (!files->dir.isValid())
+            error = files->dir.errorString();
+        else if (!file.open(QIODevice::WriteOnly)
+                 || file.write(result.data) != result.data.size()
+                 || !file.flush())
+            error = file.errorString();
+        text = file.fileName().toUtf8();
+    }
+
+    if (!error.isEmpty())
+    {
+        lua_pushnil(L);
+        lua_pushstring(L, error.toUtf8().constData());
+        return 2;
+    }
+    lua_pushlstring(L, text.constData(), static_cast<size_t>(text.size()));
+    return 1;
 }
 
 // The 1-based page argument as an index, or -1 (after raising no error) when
@@ -2908,6 +3028,112 @@ static const luaL_Reg DocumentViewMethods[] = {
                     });
                     return 0;
                 }),
+
+    VIEW_METHOD(
+        "render_region",
+        {
+            // render_region(pageno, [rect], [{dpi=, format=, quality=, file=}],
+            //               [callback])
+            //   -> bytes or path | nil, error
+            // With a callback the page is drawn in the background:
+            //   -> true | nil, error; later callback(bytes or path | nil, error)
+            const lua_Integer page = luaL_checkinteger(L, 2);
+            // (pageno, rect, callback) as well
+            const int callback = lua_isfunction(L, 4) ? 4 : 5;
+            const bool options = callback == 5 && !lua_isnoneornil(L, 4);
+            if (options)
+                luaL_checktype(L, 4, LUA_TTABLE);
+            const bool background = !lua_isnoneornil(L, callback);
+            if (background)
+                luaL_checktype(L, callback, LUA_TFUNCTION);
+
+            if (!*view)
+                return annotFail(L, "the view is closed");
+            DocumentView *doc = *view;
+            Model *model      = doc->model();
+            if (model->numPages() <= 0)
+                return annotFail(L, "no document is open");
+            if (model->isImage())
+                return annotFail(L, "image files have no regions to render");
+            if (page < 1 || page > model->numPages())
+                return annotFail(L, "the page does not exist");
+
+            RegionRequest request;
+            request.pageno = static_cast<int>(page) - 1;
+            if (!lua_isnoneornil(L, 3))
+            {
+                if (!readRect(L, 3, request.rect))
+                    return annotFail(
+                        L, "the rectangle is {x=, y=, w=, h=} or {x, y, w, h}");
+                if (!(request.rect.x1 > request.rect.x0
+                      && request.rect.y1 > request.rect.y0))
+                    return annotFail(L, "the rectangle has no size");
+                request.wholePage = false;
+            }
+            if (options)
+            {
+                lua_getfield(L, 4, "dpi");
+                if (!lua_isnil(L, -1))
+                    request.dpi = lua_tonumber(L, -1);
+                lua_getfield(L, 4, "quality");
+                if (!lua_isnil(L, -1))
+                    request.quality = static_cast<int>(lua_tointeger(L, -1));
+                lua_getfield(L, 4, "file");
+                request.file = lua_toboolean(L, -1);
+                lua_getfield(L, 4, "format");
+                if (!lua_isnil(L, -1))
+                {
+                    const char *name = lua_tostring(L, -1);
+                    request.jpeg     = name
+                                   && (strcmp(name, "jpeg") == 0
+                                       || strcmp(name, "jpg") == 0);
+                    if (!request.jpeg && !(name && strcmp(name, "png") == 0))
+                        return annotFail(L, "format is \"png\" or \"jpeg\"");
+                }
+                lua_pop(L, 4);
+            }
+            if (!(request.dpi > 0))
+                return annotFail(L, "dpi is a number above 0");
+            if (request.quality < 1 || request.quality > 100)
+                return annotFail(L, "quality is a number from 1 to 100");
+
+            auto cancel = std::make_shared<RenderCancel>();
+            if (!background)
+                return pushRegion(L, doc->window(), request,
+                                  renderRegion(model, request, cancel));
+
+            lua_pushvalue(L, callback);
+            const int callbackRef = luaL_ref(L, LUA_REGISTRYINDEX);
+            auto result           = std::make_shared<RegionResult>();
+            // Of the window: the callback is called even if the view goes
+            QWidget *window = doc->window();
+            auto *watcher   = new QFutureWatcher<void>(window);
+            QObject::connect(watcher, &QFutureWatcher<void>::finished, watcher,
+                             [L = luaMainState(), callbackRef, watcher, window,
+                              request, result, cancel]
+            {
+                watcher->deleteLater();
+                lua_rawgeti(L, LUA_REGISTRYINDEX, callbackRef);
+                luaL_unref(L, LUA_REGISTRYINDEX, callbackRef);
+                const int values = pushRegion(L, window, request, *result);
+                if (lua_pcall(L, values, 0, 0) != LUA_OK)
+                {
+                    const QString message
+                        = QStringLiteral(
+                              "Lua error in render_region callback: %1")
+                              .arg(QString::fromUtf8(lua_tostring(L, -1)));
+                    fprintf(stderr, "%s\n", qPrintable(message));
+                    logError(message);
+                    lua_pop(L, 1);
+                }
+            });
+            // Closing the document sets `cancel` and waits for it to stop
+            watcher->setFuture(model->startExport(
+                [model, request, result, cancel]
+            { *result = renderRegion(model, request, cancel); }, cancel));
+            lua_pushboolean(L, 1);
+            return 1;
+        }),
 
     VIEW_METHOD("narrow_to_region",
                 {
