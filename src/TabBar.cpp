@@ -799,27 +799,20 @@ TabBar::paintEvent(QPaintEvent *event)
         if (!tabRect.isValid())
             continue;
 
-        int badgeLeft = 0, badgeTop = 0;
-
+        // Before the close button, or at that end of the tab if it has none.
+        // The other end has the circle of setTabModified(). The titles of
+        // tabs on the left read upwards, so their end is at the top.
+        const QWidget *button = tabButton(i, QTabBar::RightSide);
+        const QRect close     = button ? button->geometry() : QRect();
+        const int gap         = 4;
+        int badgeLeft = tabRect.left() + (tabRect.width() - badgeW) / 2;
+        int badgeTop  = tabRect.top() + (tabRect.height() - badgeH) / 2;
         if (!isVertical)
-        {
-            if (QWidget *closeButton = tabButton(i, QTabBar::RightSide))
-            {
-                const QRect closeRect = closeButton->geometry();
-                if (closeRect.isValid())
-                {
-                    badgeLeft = badgeW / 2;
-                    badgeTop  = closeRect.center().y() - badgeH / 2;
-                }
-            }
-        }
+            badgeLeft = (button ? close.left() : tabRect.right()) - gap - badgeW;
+        else if (s == QTabBar::RoundedWest || s == QTabBar::TriangularWest)
+            badgeTop = (button ? close.bottom() : tabRect.top()) + gap;
         else
-        {
-            // We want the badge near the top of the tab rect, centered
-            // horizontally — this places it visually before the close button.
-            badgeLeft = tabRect.left() + (tabRect.width() - badgeW) / 2;
-            badgeTop  = tabRect.bottom() - badgeH - paddingX;
-        }
+            badgeTop = (button ? close.top() : tabRect.bottom()) - gap - badgeH;
 
         const QRect badgeRect(badgeLeft, badgeTop, badgeW, badgeH);
 
