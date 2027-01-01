@@ -309,7 +309,7 @@ Lektra::runRequestedCommands(const OpenRequest &request) noexcept
         const auto found = m_command_manager->find(parts.first());
         if (!found.name.isEmpty())
         {
-            found.action(parts.mid(1));
+            found.action(parts.mid(1), 0);
             continue;
         }
 
@@ -445,13 +445,17 @@ Lektra::initCommands() noexcept
                               "to cancel)"),
                            [this](const QStringList &) { ToggleColorEyedrop(); });
     m_command_manager->reg("caret_left", tr("Caret mode: move left"),
-                           [this](const QStringList &) { CaretLeft(); });
+                           [this](const QStringList &, int count)
+    { CaretMoveOrTurnPages(&Lektra::CaretLeft, count, false); });
     m_command_manager->reg("caret_right", tr("Caret mode: move right"),
-                           [this](const QStringList &) { CaretRight(); });
+                           [this](const QStringList &, int count)
+    { CaretMoveOrTurnPages(&Lektra::CaretRight, count, true); });
     m_command_manager->reg("caret_up", tr("Caret mode: move up"),
-                           [this](const QStringList &) { CaretUp(); });
+                           [this](const QStringList &, int count)
+    { CaretMoveOrTurnPages(&Lektra::CaretUp, count, false); });
     m_command_manager->reg("caret_down", tr("Caret mode: move down"),
-                           [this](const QStringList &) { CaretDown(); });
+                           [this](const QStringList &, int count)
+    { CaretMoveOrTurnPages(&Lektra::CaretDown, count, true); });
     m_command_manager->reg("caret_line_start",
                            tr("Caret mode: move to start of line"),
                            [this](const QStringList &) { CaretLineStart(); });
@@ -539,9 +543,9 @@ Lektra::initCommands() noexcept
     m_command_manager->reg("fullscreen", tr("Toggle fullscreen"),
                            [this](const QStringList &) { ToggleFullscreen(); });
     m_command_manager->reg("run_last_command", tr("Run the last command again"),
-                           [this](const QStringList &)
+                           [this](const QStringList &, int count)
     {
-        if (!m_command_manager->runLast())
+        if (!m_command_manager->runLast(count))
             showMessage(tr("No command to repeat"));
     });
     m_command_manager->reg("command_palette", tr("Open command palette"),
@@ -575,16 +579,25 @@ Lektra::initCommands() noexcept
 
     // Page navigation
     m_command_manager->reg("page_first", tr("Go to first page"),
-                           [this](const QStringList &) { FirstPage(); });
+                           [this](const QStringList &, int count)
+    { count > 0 ? gotoPageNumber(count) : FirstPage(); });
     m_command_manager->reg("page_last", tr("Go to last page"),
-                           [this](const QStringList &) { LastPage(); });
+                           [this](const QStringList &, int count)
+    { count > 0 ? gotoPageNumber(count) : LastPage(); });
     m_command_manager->reg("page_next", tr("Go to next page"),
-                           [this](const QStringList &) { NextPage(); });
+                           [this](const QStringList &, int count)
+    { TurnPages(std::max(1, count)); });
     m_command_manager->reg("page_prev", tr("Go to previous page"),
-                           [this](const QStringList &) { PrevPage(); });
+                           [this](const QStringList &, int count)
+    { TurnPages(-std::max(1, count)); });
     m_command_manager->reg("page_goto", tr("Jump to a specific page number"),
-                           [this](const QStringList &args)
-    { Goto_page(args); });
+                           [this](const QStringList &args, int count)
+    {
+        if (args.isEmpty() && count > 0)
+            gotoPageNumber(count);
+        else
+            Goto_page(args);
+    });
 
     // Bookmark
     m_command_manager->reg("bookmark_add", tr("Add bookmark"),
@@ -980,7 +993,8 @@ Lektra::initCommands() noexcept
     m_command_manager->reg("tab_close", tr("Close current tab"),
                            [this](const QStringList &) { Tab_close(); });
     m_command_manager->reg("tab_goto", tr("Go to tab by number"),
-                           [this](const QStringList &) { Tab_goto(); });
+                           [this](const QStringList &, int count)
+    { count > 0 ? Tab_goto(count) : Tab_goto(); });
     m_command_manager->reg("tab_1", tr("Switch to tab 1"),
                            [this](const QStringList &) { Tab_goto(1); });
     m_command_manager->reg("tab_2", tr("Switch to tab 2"),
@@ -1190,6 +1204,20 @@ Lektra::initCommands() noexcept
                            [this](const QStringList &) { showWhatsNew(); });
     m_command_manager->reg("donate", tr("Show donate / support dialog"),
                            [this](const QStringList &) { ShowDonate(); });
+
+    // The commands that a count repeats, like `5j`. The others ignore it,
+    // unless they are registered with a function that takes the count.
+    m_command_manager->setRepeatable({
+        "scroll_down", "scroll_up", "scroll_left", "scroll_right",
+        "scroll_down_half_page", "scroll_up_half_page",
+        "caret_select_left", "caret_select_right", "caret_select_up",
+        "caret_select_down", "caret_word_next", "caret_word_prev",
+        "caret_word_end", "caret_select_word_next", "caret_select_word_prev",
+        "caret_find_repeat", "caret_find_repeat_reverse",
+        "search_next", "search_prev", "location_prev", "location_next",
+        "zoom_in", "zoom_out", "undo", "redo",
+        "tab_next", "tab_prev", "tab_move_left", "tab_move_right",
+    });
 }
 #ifndef NDEBUG
 

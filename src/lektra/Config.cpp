@@ -884,13 +884,6 @@ Lektra::initDefaultKeybinds() noexcept
         {"picker_highlight_search", "Alt+Shift+H"},
         {"location_prev", "Ctrl+o"},
         {"location_next", "Ctrl+i"},
-        {"selection_mode_text", "1"},
-        {"annot_highlight_mode", "2"},
-        {"annot_rect_mode", "3"},
-        {"selection_mode_region", "4"},
-        {"annot_popup_mode", "5"},
-        {"annot_underline_mode", "6"},
-        {"annot_edit_mode", "7"},
         {"link_hint_visit", "f"},
         {"file_open_tab", "o"},
         {"file_picker", "Ctrl+Shift+o"},
@@ -1115,12 +1108,13 @@ Lektra::setupKeybinding(const QString &action, const QStringList &keys) noexcept
         shortcut->setObjectName(action);
         connect(shortcut, &QShortcut::activated, [this, action, command]()
         {
+            const int count = m_key_count->take();
             // Presentation mode only allows navigation and leaving it.
             if (m_presentation.active && !isPresentationAction(
                                           action,
                                           m_config.presentation.allowed_actions))
                 return;
-            command.action({});
+            command.action({}, count);
         });
 #ifndef NDEBUG
         qDebug() << "Keybinding set:" << action << "->" << key;

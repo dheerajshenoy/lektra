@@ -161,6 +161,8 @@ Lektra::handleFileNameChanged(const QString &name) noexcept
 void
 Lektra::handleCurrentTabChanged(int index) noexcept
 {
+    m_key_count->clear();
+
     QWidget *w = m_tab_widget->widget(index);
 
 #ifdef WITH_LUA

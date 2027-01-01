@@ -98,6 +98,7 @@ void
 Lektra::construct() noexcept
 {
     initCommands();
+    m_key_count = new KeyCount(this); // the keybindings use it
     // initDefaultKeybinds() is now called from initConfig() so that
     // `[keybindings].load_defaults = false` can actually skip defaults.
     // Previously the outer call here plus the one inside initConfig()
@@ -238,6 +239,11 @@ Lektra::initGui() noexcept
          std::as_const(m_pending_messages))
         m_message_bar->showMessage(message, duration, level);
     m_pending_messages.clear();
+    connect(m_key_count, &KeyCount::changed, this, [this](int count)
+    {
+        m_message_bar->setPendingInput(count > 0 ? QString::number(count)
+                                                 : QString());
+    });
     m_notice_bar  = new NoticeBar(this);
     m_tab_widget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
 
@@ -433,6 +439,38 @@ Lektra::dismissMessageWithEscape() noexcept
             return false;
 
     return m_message_bar->dismiss();
+}
+
+// The key events that arrive here are those that neither a text field nor
+// eventFilter() has taken.
+bool
+Lektra::event(QEvent *event)
+{
+    if (m_key_count
+        && (event->type() == QEvent::ShortcutOverride
+            || event->type() == QEvent::KeyPress))
+    {
+        const int digit = KeyCount::digitOf(static_cast<QKeyEvent *>(event));
+        if (m_key_count->handleEvent(event, digit >= 0 && isDigitBound(digit)))
+            return true;
+    }
+    return QMainWindow::event(event);
+}
+
+// Whether a keybinding starts with the digit
+bool
+Lektra::isDigitBound(int digit) const noexcept
+{
+    const int key = Qt::Key_0 + digit;
+    for (const QStringList &keys : m_config.keybinds)
+        for (const QString &text : keys)
+        {
+            const QKeySequence sequence(text);
+            if (!sequence.isEmpty()
+                && sequence[0] == QKeyCombination::fromCombined(key))
+                return true;
+        }
+    return false;
 }
 
 // Event filter to capture key events for link hints mode and

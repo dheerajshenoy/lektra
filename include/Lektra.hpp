@@ -14,6 +14,7 @@
 #include "HighlightSearchPicker.hpp"
 #include "LaserTrail.hpp"
 #include "MarkManager.hpp"
+#include "KeyCount.hpp"
 #include "MessageBar.hpp"
 #include "MessageLog.hpp"
 #include "MessagesWidget.hpp"
@@ -326,6 +327,10 @@ public:
     DocumentView *OpenFileHSplit(const QString &filename    = {},
                                  const CallbackFn &callback = {});
     void PrevPage() noexcept;
+    void TurnPages(int turns) noexcept;
+    void CaretMoveOrTurnPages(void (Lektra::*move)(), int count,
+                              bool forward) noexcept;
+    void gotoPageNumber(int pageno) noexcept;
     void FirstPage() noexcept;
     void Selection_copy() noexcept;
     void Selection_cancel() noexcept;
@@ -459,6 +464,7 @@ public:
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
+    bool event(QEvent *event) override;
     void closeEvent(QCloseEvent *e) override;
     bool eventFilter(QObject *object, QEvent *event) override;
     bool dismissMessageWithEscape() noexcept;
@@ -760,6 +766,8 @@ private:
     QString m_lockedInputBuffer; // Used for link hints and waiting input event
                                  // like for marks etc.
     bool m_link_hint_mode = false;
+    bool isDigitBound(int digit) const noexcept;
+    KeyCount *m_key_count = nullptr; // the number typed before a key
     // Caret mode f / F: waiting for the character to find
     bool m_caret_find_pending = false;
     // Whether the last press of Escape closed a message

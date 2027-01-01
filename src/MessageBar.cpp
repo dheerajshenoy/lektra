@@ -193,13 +193,23 @@ MessageBar::setStyle(QWidget *area,
 }
 
 void
+MessageBar::setPendingInput(const QString &text) noexcept
+{
+    if (m_pending_input == text)
+        return;
+    m_pending_input = text;
+    display();
+}
+
+void
 MessageBar::display() noexcept
 {
-    if (m_showing)
+    if (hasText())
     {
-        applyLevel(m_current.level);
+        applyLevel(m_pending_input.isEmpty() ? m_current.level
+                                             : MessageLog::Level::Info);
         setToolTip(QStringLiteral("<span>%1</span>")
-                       .arg(m_current.message.toHtmlEscaped()));
+                       .arg(text().toHtmlEscaped()));
     }
     else
     {
@@ -210,22 +220,22 @@ MessageBar::display() noexcept
     if (m_area)
     {
         place();
-        setVisible(m_showing);
+        setVisible(hasText());
         return;
     }
 
-    m_label->setFullText(m_current.message);
+    m_label->setFullText(text());
     setMinimumWidth(0);
     setMaximumWidth(QWIDGETSIZE_MAX);
     // Without a message it is there, but has no height
-    setFixedHeight(m_showing ? 30 : 0);
+    setFixedHeight(hasText() ? 30 : 0);
     show();
 }
 
 void
 MessageBar::place() noexcept
 {
-    if (!m_area || !m_showing)
+    if (!m_area || !hasText())
         return;
 
     const QRect area(m_area->mapTo(parentWidget(), QPoint(0, 0)),
@@ -237,7 +247,7 @@ MessageBar::place() noexcept
                                  kPopupTextWidth);
     m_popup_label->ensurePolished();
     m_popup_label->setText(
-        wrapped(m_current.message, m_popup_label->font(), width));
+        wrapped(text(), m_popup_label->font(), width));
     m_layout->invalidate();
     // The border takes its space from the layout
     setFixedSize(m_layout->sizeHint()

@@ -526,12 +526,15 @@ picker_outline          = "t"
 picker_highlight_search = "Alt+Shift+H"
 
 # Interaction modes
-selection_mode_text   = "1"
-annot_highlight_mode  = "2"
-annot_rect_mode       = "3"
-selection_mode_region = "4"
-annot_popup_mode      = "5"
-annot_underline_mode  = "6"
+# The modes have no default keys, as the digits are for counts (`5j`). A digit
+# that you bind here runs its command, and can then not start a count.
+# selection_mode_text   = ""
+# selection_mode_region = ""
+# annot_highlight_mode  = ""
+# annot_underline_mode  = ""
+# annot_rect_mode       = ""
+# annot_popup_mode      = ""
+# annot_edit_mode       = ""
 visual_line_mode      = "v"
 
 # Caret mode (accessibility: keyboard-driven character-level text cursor,

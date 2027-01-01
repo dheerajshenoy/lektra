@@ -8,8 +8,12 @@
 - A vertical split is now always side by side and a horizontal one always one above the other, as with `split_vertical` and `split_horizontal`. These did the opposite: `file_open_vsplit` and `file_open_hsplit`, `--vsplit` and `--hsplit`, File > Open File In VSplit/HSplit, "Open in Split" on links, `tabs_merge_vertical` and `tabs_merge_horizontal`, and `portal.split`. Portals therefore open beside the document by default, and `"smart"` picks the right direction
 - The startup page is gone, with its `show_startup_widget` command and the `window.startup_tab` option; remove that line from your `config.toml`. It only listed the recent files, which are in `files_recent` (`Alt+Shift+O`) and File > Recent Files. Closing the last tab now leaves an empty window
 
+- The keys `1` to `7` no longer switch between the selection and annotation modes, because digits now start a count (see below). The modes have no default keys; use the command palette or the Tools menu, or bind them under `[keybindings]`, e.g. `annot_highlight_mode = "2"`. A digit you bind yourself works as before, but cannot start a count
+
 ### New Features
 
+- Type a number before a key to repeat its command: `5j` scrolls five times, `10J` goes ten pages forward, `42G` goes to page 42. `.` repeats the last command with its count, and `Esc` cancels a count. Commands for which repeating makes no sense ignore it
+- Lua: the callback of `lektra.cmd.register` gets the count as its second argument (`nil` if there is none)
 - Smooth scrolling with the mouse wheel, the scroll keys and the half page commands: `behavior.smooth_scroll` (off by default)
 - Add `center_view` (default `z,z`): centers the current page in the window or, in caret mode, scrolls the caret's line to the middle like `zz` in vim
 - Touchscreens: drag a finger to scroll, and flick to keep the page moving. Set `behavior.kinetic_scroll = false` to select text with a finger as before

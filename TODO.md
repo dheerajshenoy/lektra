@@ -51,7 +51,6 @@
     + New `GlobalSearchPicker` (like `HighlightSearchPicker`), results streaming in per document, cancelled on a new query. Accepting a row goes to the focused split if it shows that file, else the first split with it, else loads the tab.
     + `search_all` command and a Lua `lektra.search.all(query, opts)`. Start with open tabs; a folder scope can follow.
     + Skip password-protected files and say so; skip reflow views at first.
-- [ ] Count prefixes and repeat: `5j`, `3<C-d>`, and `.` to repeat the last action
 - [ ] Text hints: label words or lines like link hints, to select, yank or start caret mode there
 - [ ] CLI / headless control: run commands or Lua in a running instance (e.g. `lektra --eval '...'`), for shell, window manager and editor integration
 - [ ] Per-document persistent state: zoom, fit mode, narrowed region, layout and marks saved per file

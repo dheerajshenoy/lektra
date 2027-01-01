@@ -114,6 +114,17 @@ Lektra::Goto_page(const QStringList &args) noexcept
             return;
     }
 
+    gotoPageNumber(pageno);
+}
+
+// Go to a page that the user has asked for, if there is one with that number
+void
+Lektra::gotoPageNumber(int pageno) noexcept
+{
+    if (!m_doc || !m_doc->model())
+        return;
+
+    const int total = m_doc->model()->numPages();
     if (pageno <= 0 || pageno > total)
     {
         showMessage(tr("Page %1 is out of range").arg(pageno), 4.0f,
@@ -1166,39 +1177,56 @@ Lektra::FirstPage() noexcept
 void
 Lektra::PrevPage() noexcept
 {
-    if (!m_doc)
-        return;
-
-    // In caret mode, Shift+K follows vim visual-mode convention (K = up)
-    // and extends the selection instead of paging — matches Shift+H/L
-    // already doing caret_select_left/right, and Shift+Up already doing
-    // caret_select_up.
-    if (m_doc->caretMode())
-    {
-        m_doc->caretSelectUp();
-        return;
-    }
-
-    m_doc->GotoPrevPage();
-    updatePageNavigationActions();
+    TurnPages(-1);
 }
 
 void
 Lektra::NextPage() noexcept
 {
+    TurnPages(1);
+}
+
+// Turns `turns` pages, back if it is negative.
+void
+Lektra::TurnPages(int turns) noexcept
+{
     if (!m_doc)
         return;
 
-    // See PrevPage(): Shift+J (vim visual-mode "down") extends the
-    // selection in caret mode instead of paging.
+    // In caret mode, Shift+J/K follow vim visual-mode convention (K = up)
+    // and extend the selection instead of paging — matches Shift+H/L
+    // already doing caret_select_left/right, and Shift+Up already doing
+    // caret_select_up.
     if (m_doc->caretMode())
     {
-        m_doc->caretSelectDown();
+        const int lines = std::min(std::abs(turns), 1000);
+        for (int i = 0; i < lines; ++i)
+            turns < 0 ? m_doc->caretSelectUp() : m_doc->caretSelectDown();
         return;
     }
 
-    m_doc->GotoNextPage();
+    if (turns < 0)
+        m_doc->GotoPrevPage(-turns);
+    else
+        m_doc->GotoNextPage(turns);
     updatePageNavigationActions();
+}
+
+// The arrow keys with a count: repeats `move` in caret mode, and otherwise
+// turns that many pages at once.
+void
+Lektra::CaretMoveOrTurnPages(void (Lektra::*move)(), int count,
+                             bool forward) noexcept
+{
+    count = std::max(1, count);
+    if (m_doc && !m_doc->caretMode())
+    {
+        TurnPages(forward ? count : -count);
+        return;
+    }
+
+    for (int i = 0; i < std::min(count, 1000); ++i)
+        (this->*move)();
 }
 
 void

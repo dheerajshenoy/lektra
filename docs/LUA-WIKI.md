@@ -278,7 +278,8 @@ Register and execute commands. Registered commands appear in the command palette
 ### Functions
 
 - `lektra.cmd.register(name, callback, desc?)`
-  Positional form. `desc` is shown in the command palette.
+  Positional form. `desc` is shown in the command palette. The callback gets the
+  command's arguments and the count typed before the key (5 in `5j`, or `nil`).
 
 - `lektra.cmd.register({ name=, callback=, desc= })`
   Table form.

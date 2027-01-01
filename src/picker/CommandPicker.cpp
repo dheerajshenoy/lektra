@@ -85,5 +85,5 @@ CommandPicker::onItemAccepted(const Item &item)
     // has: one that takes a while or opens a dialog (print, say) would
     // otherwise leave the picker on screen until it is done.
     if (cmd.action)
-        QTimer::singleShot(0, this, [action = cmd.action] { action({}); });
+        QTimer::singleShot(0, this, [action = cmd.action] { action({}, 0); });
 }

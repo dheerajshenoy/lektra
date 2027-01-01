@@ -632,8 +632,9 @@ public:
     // GotoPage() for a next/previous page change: keeps the part of the page
     // in view when behavior.keep_view is on.
     void gotoPageKeepingView(int pageno) noexcept;
-    void GotoNextPage() noexcept;
-    void GotoPrevPage() noexcept;
+    // `count` turns of the page: a spread in book layout, a row in grid layout
+    void GotoNextPage(int count = 1) noexcept;
+    void GotoPrevPage(int count = 1) noexcept;
     void GotoFirstPage() noexcept;
     void GotoLastPage() noexcept;
     void setZoom(double factor, bool restoreLocation = true) noexcept;

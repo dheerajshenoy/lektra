@@ -239,6 +239,23 @@ and selecting text; in the others, such as region selection and drawing
 annotations, a finger works like the mouse. Disable the option to select text
 with a finger.
 
+## COUNTS
+
+A number typed before a key is a count for its command: `5j` scrolls down five
+times, `10J` goes ten pages forward, and `42G`, `42gg` or `42` and `Ctrl+G` go to
+page 42. It is shown in the message bar while you type it. `Esc`, a click or a
+key without a command cancels it.
+
+Scrolling, turning pages, caret motions, search results, zooming, location
+history, undo and redo, and switching or moving tabs repeat; `tab_goto` goes to
+the tab with that number. `run_last_command` (`.`) repeats the last command with
+its count, or with a new one. Other commands ignore the count.
+
+A digit that is bound to a command in `[keybindings]` runs that command and
+cannot start a count, but can follow another digit. By default only `0`
+(`zoom_reset`) is bound. The commands for the selection and annotation modes,
+such as `annot_highlight_mode`, have no default keys.
+
 ## LOCATION HISTORY
 
 The `behavior.page_history` option sets how many positions each view keeps for

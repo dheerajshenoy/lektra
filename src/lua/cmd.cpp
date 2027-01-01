@@ -77,7 +77,7 @@ Lektra::initLuaCmd() noexcept
         auto guard = std::make_shared<LuaRefGuard>(luaMainState(), func_ref);
 
         lektra->commandManager()->reg(name, desc,
-                                      [guard](const QStringList &args)
+                                      [guard](const QStringList &args, int count)
         {
             lua_rawgeti(guard->L, LUA_REGISTRYINDEX, guard->ref);
             lua_newtable(guard->L);
@@ -89,7 +89,12 @@ Lektra::initLuaCmd() noexcept
                 lua_rawseti(guard->L, -2, i++);
             }
 
-            if (lua_pcall(guard->L, 1, 0, 0) != LUA_OK)
+            if (count > 0)
+                lua_pushinteger(guard->L, count);
+            else
+                lua_pushnil(guard->L);
+
+            if (lua_pcall(guard->L, 2, 0, 0) != LUA_OK)
             {
                 qWarning() << "register error:" << lua_tostring(guard->L, -1);
                 logError(QStringLiteral("Lua error in command: %1")

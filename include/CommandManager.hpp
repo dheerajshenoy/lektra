@@ -7,88 +7,103 @@
 #include <QJsonObject>
 #include <QSaveFile>
 #include <QStringList>
+#include <algorithm>
 #include <functional>
+#include <unordered_map>
+#include <vector>
 
 class Lektra;
+
+// `count` is the number typed before the key, like 5 in `5j`; 0 if none was.
+using CommandAction
+    = std::function<void(const QStringList &args, int count)>;
 
 struct Command
 {
     QString name;
     QString description;
-    std::function<void(const QStringList &args)> action;
+    CommandAction action;
 };
 
 class CommandManager
 {
 public:
-    using Commands = std::unordered_map<
-        QString, std::pair<QString, std::function<void(const QStringList &)>>>;
-
     void unreg(const QString &name) noexcept
     {
         m_commands.erase(name);
     }
 
+    // A command that has no use for a count. It is ignored, unless the command
+    // is one of setRepeatable().
     void
     reg(const QString &name, const QString &description,
         std::function<void(const QStringList &args)> action) noexcept
     {
-        // Every registered command remembers itself as "the last command" so
-        // run_last_command works no matter how it was triggered (keybinding,
-        // palette, Lua, command line). Palette/repeat commands are skipped:
-        // repeating those would be useless.
-        m_commands[name]
-            = {description,
-               [this, name, action = std::move(action)](const QStringList &args)
+        reg(name, description,
+            CommandAction([action = std::move(action)](const QStringList &args,
+                                                       int)
+        { action(args); }));
+    }
+
+    // A command that does something of its own with the count
+    void reg(const QString &name, const QString &description,
+             CommandAction action) noexcept
+    {
+        m_commands[name] = Entry{name, description, std::move(action), false};
+    }
+
+    // Makes registered commands run as many times as the count says.
+    void setRepeatable(const QStringList &names) noexcept
+    {
+        for (const QString &name : names)
         {
-            if (name != "run_last_command" && name != "command_palette")
-            {
-                m_last_name = name;
-                m_last_args = args;
-            }
-            action(args);
-        }};
+            auto it = m_commands.find(name);
+            Q_ASSERT(it != m_commands.end());
+            if (it != m_commands.end())
+                it->second.repeatable = true;
+        }
     }
 
     // Runs the command that was run most recently again, with the same
-    // arguments. Returns false if nothing has been run yet.
-    bool runLast() const noexcept
+    // arguments, and the same count unless there is a new one. Returns false if
+    // nothing has been run yet.
+    bool runLast(int count = 0) noexcept
     {
         if (m_last_name.isEmpty())
             return false;
         // Copy: the command may record itself again while running.
         const QString name     = m_last_name;
         const QStringList args = m_last_args;
-        return execute(name, args);
+        return execute(name, args, count > 0 ? count : m_last_count);
     }
 
-    bool execute(const QString &name,
-                        const QStringList &args = {}) const noexcept
+    bool execute(const QString &name, const QStringList &args = {},
+                 int count = 0) noexcept
     {
         auto it = m_commands.find(name);
         if (it != m_commands.end())
         {
-            it->second.second(args);
+            // Copy: the command may unregister itself while running.
+            const Entry entry = it->second;
+            run(entry, args, count);
             return true;
         }
 
         return false;
     }
 
-    const std::vector<Command> &const_commands() const noexcept
+    const std::vector<Command> &const_commands() noexcept
     {
         static std::vector<Command> cmds;
-        cmds.clear();
-        for (const auto &[name, pair] : m_commands)
-            cmds.push_back({name, pair.first, pair.second});
+        cmds = commands();
         return cmds;
     }
 
-    const std::vector<Command> commands() const noexcept
+    std::vector<Command> commands() noexcept
     {
         std::vector<Command> cmds;
-        for (const auto &[name, pair] : m_commands)
-            cmds.push_back({name, pair.first, pair.second});
+        for (const auto &[name, entry] : m_commands)
+            cmds.push_back(toCommand(name, entry));
         return cmds;
     }
 
@@ -105,11 +120,11 @@ public:
         return m_commands.find(name) != m_commands.end();
     }
 
-    const Command find(const QString &name) const noexcept
+    Command find(const QString &name) noexcept
     {
         auto it = m_commands.find(name);
         if (it != m_commands.end())
-            return Command{name, it->second.first, it->second.second};
+            return toCommand(name, it->second);
         return Command{};
     }
 
@@ -170,6 +185,43 @@ public:
     }
 
 private:
+    struct Entry
+    {
+        QString name; // not the alias
+        QString description;
+        CommandAction action;
+        bool repeatable = false;
+    };
+
+    // So that a mistyped count does not block the window for long
+    static constexpr int kMaxRepeat = 1000;
+
+    Command toCommand(const QString &name, const Entry &entry) noexcept
+    {
+        return {name, entry.description,
+                [this, entry](const QStringList &args, int count)
+        { run(entry, args, count); }};
+    }
+
+    void run(const Entry &entry, const QStringList &args, int count) noexcept
+    {
+        // Every command is remembered as "the last command" so
+        // run_last_command works no matter how it was triggered (keybinding,
+        // palette, Lua, command line). Palette/repeat commands are skipped:
+        // repeating those would be useless.
+        if (entry.name != "run_last_command" && entry.name != "command_palette")
+        {
+            m_last_name  = entry.name;
+            m_last_args  = args;
+            m_last_count = count;
+        }
+
+        const int times
+            = entry.repeatable ? std::clamp(count, 1, kMaxRepeat) : 1;
+        for (int i = 0; i < times; ++i)
+            entry.action(args, count);
+    }
+
     static QJsonObject readUsageCounts(const QString &path) noexcept
     {
         QFile file(path);
@@ -178,9 +230,10 @@ private:
         return QJsonDocument::fromJson(file.readAll()).object();
     }
 
-    Commands m_commands;
+    std::unordered_map<QString, Entry> m_commands;
     QString m_last_name;
     QStringList m_last_args;
+    int m_last_count = 0;
     std::unordered_map<QString, int> m_usage_counts;
     // The part of them that is not in the file yet
     std::unordered_map<QString, int> m_usage_added;

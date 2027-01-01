@@ -507,6 +507,7 @@ qt_add_executable(${PROJECT_NAME}
     src/documentview/Caret.cpp
     src/documentview/Links.cpp
     src/documentview/Connections.cpp
+    src/KeyCount.cpp
     src/MessageBar.cpp
     src/MessageLog.cpp
     src/MessagesWidget.cpp

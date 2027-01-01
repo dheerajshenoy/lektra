@@ -896,51 +896,52 @@ DocumentView::gotoPageKeepingView(int pageno) noexcept
 }
 
 void
-DocumentView::GotoNextPage() noexcept
+DocumentView::GotoNextPage(int count) noexcept
 {
-    if (m_pageno >= m_model->numPages() - 1)
-        return;
+    const int last = m_model->numPages() - 1;
+    int page       = m_pageno;
+    for (int i = 0; i < count && page < last; ++i)
+    {
+        if (m_layout_mode == DocumentView::LayoutMode::BOOK)
+            page = std::min((page == 0) ? 1 : page + 2, last);
+        else if (m_layout_mode == DocumentView::LayoutMode::GRID)
+        {
+            // The first page of the next row (none if this is the last row).
+            const int next = gridRowEnd(page);
+            if (next > last)
+                break;
+            page = next;
+        }
+        else
+            ++page;
+    }
 
-    if (m_layout_mode == DocumentView::LayoutMode::BOOK)
-    {
-        int next = (m_pageno == 0) ? 1 : m_pageno + 2;
-        gotoPageKeepingView(std::min(next, m_model->numPages() - 1));
-    }
-    else if (m_layout_mode == DocumentView::LayoutMode::GRID)
-    {
-        // The first page of the next row (none if this is the last row).
-        const int next = gridRowEnd(m_pageno);
-        if (next < m_model->numPages())
-            gotoPageKeepingView(next);
-    }
-    else
-    {
-        gotoPageKeepingView(m_pageno + 1);
-    }
+    if (page != m_pageno)
+        gotoPageKeepingView(page);
 }
 
 void
-DocumentView::GotoPrevPage() noexcept
+DocumentView::GotoPrevPage(int count) noexcept
 {
-    if (m_pageno == 0)
-        return;
+    int page = m_pageno;
+    for (int i = 0; i < count && page > 0; ++i)
+    {
+        if (m_layout_mode == DocumentView::LayoutMode::BOOK)
+            page = (page <= 2) ? 0 : page - 2;
+        else if (m_layout_mode == DocumentView::LayoutMode::GRID)
+        {
+            // The first page of the row above (the first row has none).
+            const int row = gridRowStart(page);
+            if (row <= 0)
+                break;
+            page = row - m_grid_columns;
+        }
+        else
+            --page;
+    }
 
-    if (m_layout_mode == DocumentView::LayoutMode::BOOK)
-    {
-        int prev = (m_pageno <= 2) ? 0 : m_pageno - 2;
-        gotoPageKeepingView(prev);
-    }
-    else if (m_layout_mode == DocumentView::LayoutMode::GRID)
-    {
-        // The first page of the row above (the first row has none).
-        const int row = gridRowStart(m_pageno);
-        if (row > 0)
-            gotoPageKeepingView(row - m_grid_columns);
-    }
-    else
-    {
-        gotoPageKeepingView(m_pageno - 1);
-    }
+    if (page != m_pageno)
+        gotoPageKeepingView(page);
 }
 
 void

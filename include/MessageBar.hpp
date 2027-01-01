@@ -31,6 +31,9 @@ public:
     // Closes the message on screen and shows the next one, if any. Returns
     // whether there was a message.
     bool dismiss() noexcept;
+    // Shown in place of the messages until it is set to an empty text. It is
+    // for what is being typed, and neither waits nor ends by itself.
+    void setPendingInput(const QString &text) noexcept;
     bool isShowing() const noexcept
     {
         return m_showing;
@@ -60,7 +63,18 @@ private:
     void place() noexcept;
     void applyLevel(MessageLog::Level level) noexcept;
 
+    // The text to show now
+    const QString &text() const noexcept
+    {
+        return m_pending_input.isEmpty() ? m_current.message : m_pending_input;
+    }
+    bool hasText() const noexcept
+    {
+        return m_showing || !m_pending_input.isEmpty();
+    }
+
     bool m_showing = false;
+    QString m_pending_input;
     MessageItem m_current{};
     QQueue<MessageItem> m_queue;
     QTimer m_timer;        // ends the message on screen
