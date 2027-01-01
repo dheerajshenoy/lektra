@@ -97,6 +97,9 @@ public:
     // API silently has no visual effect under those styles.
     void setTabFailed(int index, bool failed) noexcept;
 
+    // Marks a tab that has unsaved changes with a circle, as its icon.
+    void setTabModified(int index, bool modified) noexcept;
+
     // Multi-selection: Ctrl+click toggles a tab, Shift+click selects a range
     // from the last Ctrl/plain-selected tab. Plain clicks clear it.
     QList<int> selectedTabs() const;

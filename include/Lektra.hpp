@@ -103,6 +103,8 @@ public:
     void rememberTabPages(int index) noexcept;
     // Refreshes a tab's split count after its splits changed.
     void syncTabSplits(DocumentContainer *container) noexcept;
+    // Marks the tab if any of its splits has unsaved changes.
+    void syncTabModified(DocumentContainer *container) noexcept;
 
     DocumentView *currentDocument() const noexcept
     {

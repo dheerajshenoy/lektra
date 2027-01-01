@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QHelpEvent>
+#include <QIconEngine>
 #include <QLocale>
 #include <QPromise>
 #include <QStylePainter>
@@ -14,10 +15,55 @@
 #include <cmath>
 #include <thread>
 
+namespace
+{
+// The circle of a tab with unsaved changes. It is drawn when it is needed, so
+// that it is sharp at any scale and follows the colors of the theme.
+class ModifiedIconEngine : public QIconEngine
+{
+public:
+    explicit ModifiedIconEngine(const QWidget *widget) : m_widget(widget) {}
+
+    void paint(QPainter *painter, const QRect &rect, QIcon::Mode,
+               QIcon::State) override
+    {
+        const double size = std::min(rect.width(), rect.height()) * 0.8;
+        QRectF circle(0, 0, size, size);
+        circle.moveCenter(QRectF(rect).center());
+
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(m_widget->palette().color(QPalette::Highlight));
+        painter->drawEllipse(circle);
+        painter->restore();
+    }
+
+    QPixmap pixmap(const QSize &size, QIcon::Mode mode,
+                   QIcon::State state) override
+    {
+        QPixmap pixmap(size);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        paint(&painter, QRect(QPoint(0, 0), size), mode, state);
+        return pixmap;
+    }
+
+    QIconEngine *clone() const override
+    {
+        return new ModifiedIconEngine(*this);
+    }
+
+private:
+    const QWidget *m_widget; // the tab bar, which owns the icon
+};
+} // namespace
+
 TabBar::TabBar(QWidget *parent) : QTabBar(parent)
 {
     setElideMode(Qt::TextElideMode::ElideRight);
     setDrawBase(false);
+    setIconSize({10, 10}); // for the circle of setTabModified()
     setMovable(false); // We handle reordering manually
     setAcceptDrops(true);
     setTabsClosable(true); // matches the CloseButtonMode::All default
@@ -109,6 +155,15 @@ TabBar::setTabFailed(int index, bool failed) noexcept
     else
         m_failed_tabs.remove(index);
     update(tabRect(index));
+}
+
+void
+TabBar::setTabModified(int index, bool modified) noexcept
+{
+    if (index < 0 || index >= count()
+        || tabIcon(index).isNull() == !modified)
+        return;
+    setTabIcon(index, modified ? QIcon(new ModifiedIconEngine(this)) : QIcon());
 }
 
 bool

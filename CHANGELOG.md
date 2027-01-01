@@ -33,6 +33,7 @@
 - SVGs stay sharp when zooming in and when printed: they are drawn again for each zoom, in the background
 - List the files attached to a PDF and save one or all of them: `picker_attachments`, or File > Attachments
 - List the open tabs and switch to one of them: `picker_tabs` (default `Shift+T`), or Window > Tabs > List Tabs
+- Tabs with unsaved changes are marked with a circle, also if only one of the splits has them
 - Hovering over a tab shows the path and size of its file, or of each file if it is split
 - Tabs in the background can free their memory after a while: set `tabs.sleep_after` (seconds, 0 for never, the default). The document stays open and the pages are drawn again when you come back
 - Screen readers now read out the buttons that only show an icon or a symbol: the search bar, closing a tab or notice, the colors, the mode in the status bar and the LLM panel

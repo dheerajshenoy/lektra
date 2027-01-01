@@ -745,6 +745,22 @@ Lektra::syncTabSplits(DocumentContainer *container) noexcept
     if (index < 0)
         return;
     m_tab_widget->tabBar()->set_split_count(index, container->getViewCount());
+    syncTabModified(container);
+}
+
+void
+Lektra::syncTabModified(DocumentContainer *container) noexcept
+{
+    if (!m_tab_widget || !container)
+        return;
+    const int index = m_tab_widget->indexOf(container);
+    if (index < 0)
+        return;
+    const QList<DocumentView *> views = container->getAllViews();
+    m_tab_widget->tabBar()->setTabModified(
+        index, std::any_of(views.begin(), views.end(),
+                           [](DocumentView *view)
+    { return view->isModified(); }));
 }
 
 void
@@ -785,6 +801,7 @@ Lektra::initTabConnections(DocumentView *docwidget) noexcept
             [this, docwidget](bool)
     {
         updateUiEnabledState();
+        syncTabModified(docwidget->container());
         if (m_doc == docwidget)
             updateWindowTitle();
     });
