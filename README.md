@@ -6,11 +6,6 @@
     <b><i>High-performance document and image viewer that prioritizes screen space and control.</i></b>
 </p>
 
-<!-- Note -->
-> [!NOTE]
-> This project is in early development and is not yet ready for production use. Expect frequent breaking changes and instability.
-> If you want to contribute, please check out the [CONTRIBUTING.md](CONTRIBUTING.md) file for guidelines on how to get involved.
-
 <p align="center">
     <a href="https://dheerajshenoy.github.io/lektra" target="_blank">Homepage</a> |
     <a href="https://lektra.readthedocs.io/en/latest/" target="_blank">Documentation</a> |
@@ -63,3 +58,9 @@ Check out [CONTRIBUTING.md](CONTRIBUTING.md)
 <a href="https://github.com/sponsors/dheerajshenoy"><img alt="GitHub Sponsors" src="https://img.shields.io/badge/GitHub_Sponsors-FF5F5F?style=for-the-badge&logo=github-sponsors&logoColor=white"></a>
 <a href="https://liberapay.com/dheerajshenoy"><img alt="Liberapay" src="https://img.shields.io/badge/Liberapay-F6C915?style=for-the-badge&logo=liberapay&logoColor=black"></a>
 <a href="https://ko-fi.com/dheerajshenoy"><img alt="Ko-fi" src="https://img.shields.io/badge/Ko--fi-29ABE0?style=for-the-badge&logo=kofi&logoColor=white"></a>
+
+<!-- Note -->
+> [!NOTE]
+> This project is in early development and is not yet ready for production use. Expect frequent breaking changes and instability.
+> If you want to contribute, please check out the [CONTRIBUTING.md](CONTRIBUTING.md) file for guidelines on how to get involved.
+
