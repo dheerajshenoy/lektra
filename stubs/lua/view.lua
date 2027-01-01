@@ -461,6 +461,22 @@ function View:set_mark(char) end
 ---@return boolean found False if there is no such mark.
 function View:goto_mark(char) end
 
+---Returns true if the view shows an image file.
+---@return boolean is_image
+function View:is_image() end
+
+---Returns true if the view shows an animated image, such as an animated GIF. Known once the file is open.
+---@return boolean is_animated
+function View:is_animated() end
+
+---Returns true if the text of the document flows to fit the page size and font size: EPUB, FB2, MOBI, HTML, Markdown, plain text, DOCX, XLSX and PPTX.
+---@return boolean is_reflowable
+function View:is_reflowable() end
+
+---Returns true if the document needs a password to open, like "Encrypted" in its properties. False for a PDF that opens without one but restricts printing or copying. Known once the file is open.
+---@return boolean is_encrypted
+function View:is_encrypted() end
+
 ---@class ImageMetadata
 ---@field width integer Pixels.
 ---@field height integer Pixels.

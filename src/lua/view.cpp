@@ -1426,6 +1426,54 @@ static const luaL_Reg DocumentViewMethods[] = {
                     }
                 }),
 
+    VIEW_METHOD("is_animated",
+                {
+                    if (*view)
+                    {
+                        (*view)->finishProbe();
+                        lua_pushboolean(L, (*view)->model()->isAnimated());
+                        return 1;
+                    }
+                    else
+                    {
+                        lua_pushnil(L);
+                        return 1;
+                    }
+                }),
+
+    VIEW_METHOD("is_reflowable",
+                {
+                    if (*view)
+                    {
+                        (*view)->finishProbe();
+                        // The type of the file is still known after closing it
+                        const Model *model = (*view)->model();
+                        lua_pushboolean(L, !model->filePath().isEmpty()
+                                               && model->supports_reflow());
+                        return 1;
+                    }
+                    else
+                    {
+                        lua_pushnil(L);
+                        return 1;
+                    }
+                }),
+
+    VIEW_METHOD("is_encrypted",
+                {
+                    if (*view)
+                    {
+                        (*view)->finishProbe();
+                        lua_pushboolean(L, (*view)->model()->needsPassword());
+                        return 1;
+                    }
+                    else
+                    {
+                        lua_pushnil(L);
+                        return 1;
+                    }
+                }),
+
     VIEW_METHOD("id",
                 {
                     if (*view)

@@ -474,6 +474,13 @@ public:
         return m_is_image;
     }
 
+    // Whether the file asked for a password when it was read. Asking MuPDF
+    // again would try an empty password and lose the key of the document.
+    [[nodiscard]] bool needsPassword() const noexcept
+    {
+        return m_needs_password;
+    }
+
     [[nodiscard]] float rotation() const noexcept
     {
         return m_rotation;
@@ -1474,12 +1481,6 @@ private:
     // fz_always): the cache can drop it at any time, from another thread.
     [[nodiscard]] fz_stext_page *get_or_build_stext_page(fz_context *ctx,
                                                          int pageno) noexcept;
-    // Whether the file asked for a password when it was read. Asking MuPDF
-    // again would try an empty password and lose the key of the document.
-    [[nodiscard]] bool needsPassword() const noexcept
-    {
-        return m_needs_password;
-    }
     [[nodiscard]] bool authenticate(const QString &password) noexcept;
     bool saveWithEncryption(const pdf_write_options &opts) noexcept;
     void populatePDFProperties(Properties &props) noexcept;

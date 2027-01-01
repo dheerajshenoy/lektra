@@ -118,11 +118,9 @@ Things I want to add or fix, in no fixed order.
 
 ## Lua API
 
-- [ ] `lektra.fs`: list_dir, exists, is_dir, stat, join, dirname, basename, ext
 - [ ] `lektra.json`: encode and decode
 - [ ] `lektra.toml.parse`
 - [ ] `view:add_overlay(pageno, rect, style)` and `view:clear_overlays()`, grouped by namespace: rectangles, lines, text and masks that are only drawn, and do not modify the document. Should work for images too.
-- [ ] `view:is_image()`, `view:is_animated()`, `view:is_reflowable()`, `view:is_encrypted()`
 - [ ] `view:caret_position()`: page, rect, line text, word under the caret
 - [ ] `view:find_text(query, opts)`: list of page, rects and context, without the search bar (`view:search()` uses it)
 - [ ] `view:render_region(pageno, rect, opts)`: PNG/JPEG bytes or a temporary file

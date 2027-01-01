@@ -53,6 +53,7 @@
 - "Save As" suggests the path of the current file and goes on with the new one: later saves go there, and the original stays as it was last saved
 - `file_save_as` takes a path, e.g. `file_save_as ~/copy.pdf`; it asks before replacing another file
 - Lua: add `view:save_as(path)`
+- Lua: add `view:is_animated()`, `view:is_reflowable()` and `view:is_encrypted()`, and document `view:is_image()`
 - More in the right click menu of a tab: copy its path, open its folder, reload it, duplicate it, and close the other tabs or those to the right
 
 ### Bug Fixes
