@@ -713,6 +713,9 @@ public:
     void FlipH() noexcept;
     void FlipV() noexcept;
     void startRegionSelect(std::function<void(QRectF)> cb) noexcept;
+    // The page under the middle of a scene rectangle, and the part of the
+    // rectangle that is on it in page points. False if no page is there.
+    bool regionToPage(QRectF area, int &pageno, QRectF &rect) const noexcept;
     // Crops the already-rendered page pixmap to the given scene-space region
     // and returns it as a standalone QImage (empty if the region doesn't map
     // onto a rendered page). Shared by CopyRegionAsImage() and the Lua

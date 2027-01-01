@@ -2917,23 +2917,32 @@ static const luaL_Reg DocumentViewMethods[] = {
         "region_select",
         {
             luaL_checktype(L, 2, LUA_TFUNCTION);
+            if (!*view)
+                return 0;
             lua_pushvalue(L, 2);
             int cb_ref = luaL_ref(L, LUA_REGISTRYINDEX);
 
-            (*view)->startRegionSelect([L = luaMainState(), cb_ref](QRectF area)
+            DocumentView *self = *view;
+            self->startRegionSelect(
+                [L = luaMainState(), cb_ref, self](QRectF area)
             {
                 lua_rawgeti(L, LUA_REGISTRYINDEX, cb_ref);
                 luaL_unref(L, LUA_REGISTRYINDEX, cb_ref);
 
-                lua_newtable(L);
-                lua_pushnumber(L, area.x());
-                lua_setfield(L, -2, "x");
-                lua_pushnumber(L, area.y());
-                lua_setfield(L, -2, "y");
-                lua_pushnumber(L, area.width());
-                lua_setfield(L, -2, "w");
-                lua_pushnumber(L, area.height());
-                lua_setfield(L, -2, "h");
+                // {page=, x=, y=, w=, h=} in page points, or nil
+                int pageno = -1;
+                QRectF rect;
+                if (self->regionToPage(area, pageno, rect))
+                {
+                    pushRectTable(L, fz_rect{float(rect.left()),
+                                             float(rect.top()),
+                                             float(rect.right()),
+                                             float(rect.bottom())});
+                    lua_pushinteger(L, pageno + 1);
+                    lua_setfield(L, -2, "page");
+                }
+                else
+                    lua_pushnil(L);
 
                 if (lua_pcall(L, 1, 0, 0) != LUA_OK)
                 {

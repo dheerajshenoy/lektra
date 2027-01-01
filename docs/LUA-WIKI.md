@@ -52,7 +52,7 @@ needed to follow it, so it can be stored and passed to `view:follow_link()`, `vi
 | `view:set_fit(mode)` | — | Set fit mode integer. |
 | `view:rotation()` | `number` | Rotation in degrees. |
 | `view:set_rotation(r)` | — | Set rotation in degrees (a multiple of 90). |
-| `view:region_select(callback)` | — | Enter rubber-band selection mode. When the user draws a rectangle the callback fires with `{ x, y, w, h }` (scene coordinates) and the view returns to normal. Bypasses the default context menu. |
+| `view:region_select(callback)` | — | Enter rubber-band selection mode. When the user draws a rectangle the callback fires with `{ page, x, y, w, h }` (page points, cut off at the edge of the page; nil if it is not on a page) and the view returns to normal. The region can be given to `view:render_region()` and `view:add_highlight()`. Bypasses the default context menu. |
 | `view:narrow_to_region()` | — | Enter rubber-band selection mode and narrow the view to the drawn rectangle. If the view is already narrowed, widens it instead (toggle). |
 | `view:narrow_to_pages(start, end)` | — | Narrow the view to an inclusive 1-indexed page range (e.g. `5, 10`). Scrolling, rendering focus, and search are all limited to pages in the range. |
 | `view:widen_region()` | — | Exit narrow mode and restore the full document view. No-op if not narrowed. |
@@ -194,22 +194,33 @@ end, "Narrow view to selected region (toggle)")
 -- Ask the user to draw a rectangle, then report its dimensions
 local v = lektra.view.current()
 if v then
-    v:region_select(function(area)
+    v:region_select(function(region)
+        if not region then return end -- not on a page
         lektra.ui.message(
-            string.format("Region: x=%.1f y=%.1f  %dx%d",
-                area.x, area.y, area.w, area.h), 3)
+            string.format("Page %d: x=%.1f y=%.1f  %dx%d pt",
+                region.page, region.x, region.y, region.w, region.h), 3)
     end)
 end
 
--- Use region_select to drive a custom copy-at-DPI workflow from a command
-lektra.cmd.register("copy_region_600dpi", function()
+-- Save the selected region as a picture at 600 DPI
+lektra.cmd.register("save_region_600dpi", function()
     local v = lektra.view.current()
     if not v then return end
-    v:region_select(function(area)
-        -- area.x/y/w/h are in scene coordinates
-        lektra.ui.message("Region captured — implement custom handling here", 2)
+    v:region_select(function(region)
+        if not region then return end
+        v:render_region(region.page, region, { dpi = 600 }, function(png, err)
+            if not png then
+                lektra.ui.message("Failed: " .. err, 3)
+                return
+            end
+            local path = lektra.fs.join(lektra.paths.data(), "region.png")
+            local f = assert(io.open(path, "wb"))
+            f:write(png)
+            f:close()
+            lektra.ui.message("Saved " .. path, 3)
+        end)
     end)
-end, "Copy selected region at 600 DPI (example)")
+end, "Save selected region at 600 DPI (example)")
 ```
 
 ---
@@ -773,7 +784,7 @@ lektra.async(function()
 end)
 
 -- any callback API:
-local area = lektra.await(function(resume) view:region_select(resume) end)
+local region = lektra.await(function(resume) view:region_select(resume) end)
 ```
 
 ---

@@ -318,8 +318,18 @@ function View:set_mode(mode) end
 ---@param dpr number The desired device pixel ratio (e.g., 1.0 for standard displays, 2.0 for high-DPI displays). Setting the DPR can improve rendering quality on high-DPI screens.
 function View:set_dpr(dpr) end
 
----Puts the view into region-selection mode; once the user drags out a rubber-band and releases, `callback` is called once with the selected area and the interaction mode reverts to normal (no context menu is shown for this one selection).
----@param callback fun(area: { x: number, y: number, w: number, h: number }) Callback invoked with the selected region in scene coordinates.
+---@class PageRegion
+---A part of a page, from `View:region_select()`.
+---@field page integer
+---@field x number In page points from the top left of the page, like the rest.
+---@field y number
+---@field w number
+---@field h number
+local PageRegion = {}
+
+---Lets the user drag out a rectangle, once: then `callback` is called with the region, and the interaction mode goes back to normal (no context menu is shown for this selection). The region is on the page under the middle of the rectangle, and cut off at the edge of that page; it is nil if no page is there.
+---It can be given to `View:render_region()` and `View:add_highlight()` as it is: `view:region_select(function(region) if region then view:render_region(region.page, region, { dpi = 300 }, done) end end)`
+---@param callback fun(region?: PageRegion)
 function View:region_select(callback) end
 
 ---This view's local options, a copy of the global options taken when the view was created (a split copies the view it was split from). Writing to it changes only this view and applies immediately; `lektra.opt` sets the global default and the current view. Has the same per-view sections as `lektra.opt` (page, search, annotations, layout, reflow, zoom, selection, split, scrollbars, jump_marker, links, link_hints, rendering, behavior), not app-wide ones like tabs or statusbar. Using a table after its view is closed raises an error.
@@ -331,7 +341,7 @@ function View:opt() end
 ---@return boolean ok
 function View:opt_reset(section) end
 
----Same interaction as `region_select`, but `callback` is passed the selected region rendered as a base64-encoded PNG string instead of the rect — handy for feeding a screenshot region to an OCR/vision-model API or saving it out via `io.open` plus a base64 decoder. The string is empty if the dragged region didn't land on a rendered page.
+---Same interaction as `region_select`, but `callback` is passed the selected region rendered as a base64-encoded PNG string instead of the region — handy for feeding a screenshot region to an OCR/vision-model API or saving it out via `io.open` plus a base64 decoder. The string is empty if the dragged region didn't land on a rendered page.
 ---@param callback fun(image_base64: string) Callback invoked with the selected region as a base64-encoded PNG string.
 function View:region_select_image(callback) end
 
@@ -346,7 +356,7 @@ local RenderRegionOptions = {}
 ---Renders a part of a page as a picture, with the rotation, flips and colours of the view. Returns the bytes of the PNG or JPEG file, or the path of a temporary file with `file = true`, or nil and the error. The temporary files are deleted when the window closes: copy what you want to keep. Not for image files.
 ---Without `callback` the window waits for the picture. With it, the page is drawn in the background and the function returns true at once; the callback gets the bytes or the path, or nil and the error ("cancelled" if the document is closed or reloaded meanwhile).
 ---@param pageno integer 1-based.
----@param rect? {x: number, y: number, w: number, h: number}|number[] `{ x =, y =, w =, h = }` or `{ x, y, w, h }` in page points from the top left, such as the `rects` of `View:find_text()`. What is outside of the page is cut off. The whole page if nil.
+---@param rect? {x: number, y: number, w: number, h: number}|number[] `{ x =, y =, w =, h = }` or `{ x, y, w, h }` in page points from the top left, such as the region of `View:region_select()` or the `rects` of `View:find_text()`. What is outside of the page is cut off. The whole page if nil.
 ---@param opts? RenderRegionOptions
 ---@param callback? fun(data?: string, error?: string)
 ---@return string|true|nil data

@@ -1959,6 +1959,26 @@ DocumentView::regionImage(QRectF area) noexcept
     return pageItem->imageRegion(pixelRect);
 }
 
+bool
+DocumentView::regionToPage(QRectF area, int &pageno,
+                           QRectF &rect) const noexcept
+{
+    GraphicsImageItem *item = nullptr;
+    if (!pageAtScenePos(area.center(), pageno, item) || !item)
+        return false;
+
+    const QRectF shown = item->mapFromScene(area).boundingRect().intersected(
+        item->boundingRect());
+    if (shown.isEmpty())
+        return false;
+
+    // Rotating and flipping the page swaps the corners
+    const fz_point a = m_model->toPDFSpace(pageno, shown.topLeft());
+    const fz_point b = m_model->toPDFSpace(pageno, shown.bottomRight());
+    rect             = QRectF(QPointF(a.x, a.y), QPointF(b.x, b.y)).normalized();
+    return !rect.isEmpty();
+}
+
 QImage
 DocumentView::imageAt(QPointF scenePos) noexcept
 {
