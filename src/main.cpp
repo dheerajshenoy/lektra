@@ -13,9 +13,14 @@
 #include <qcoreapplication.h>
 #include <signal.h>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#ifdef __GLIBC__
+    #include <malloc.h>
+#endif
 
 #if defined(__linux__) || (defined(__APPLE__) && defined(__MACH__))
     #ifdef __APPLE__
@@ -358,6 +363,14 @@ attach_parent_console()
 int
 main(int argc, char *argv[])
 {
+#ifdef __GLIBC__
+    // Give the memory of page pictures and decoded images back to the system
+    // when it is freed. By default glibc raises this limit as large blocks are
+    // freed, and then keeps hundreds of MB of them.
+    if (!std::getenv("MALLOC_MMAP_THRESHOLD_"))
+        mallopt(M_MMAP_THRESHOLD, 256 * 1024);
+#endif
+
 #ifdef _WIN32
     attach_parent_console();
 

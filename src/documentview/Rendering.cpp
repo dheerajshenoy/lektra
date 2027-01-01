@@ -515,22 +515,7 @@ DocumentView::renderPagesImpl(bool skipCurrent) noexcept
 
     const std::set<int> &visiblePages = getVisiblePages();
     const PageList preloadPages       = getPreloadPages(visiblePages);
-
-    PageList pages;
-    pages.reserve(visiblePages.size() + preloadPages.size() + 4);
-    pages.insert(pages.end(), visiblePages.begin(), visiblePages.end());
-    pages.insert(pages.end(), preloadPages.begin(), preloadPages.end());
-
-    // Keep all pages in the active selection range alive so that
-    // handleTextSelection never skips a middle page (missing item → gap in the
-    // rendered quads) and pageAtScenePos() always resolves for the anchors.
-    if (m_selection_start_page >= 0 && m_selection_end_page >= 0)
-    {
-        for (int p = m_selection_start_page; p <= m_selection_end_page; ++p)
-            pages.push_back(p);
-    }
-    std::sort(pages.begin(), pages.end());
-    pages.erase(std::unique(pages.begin(), pages.end()), pages.end());
+    const PageList pages              = pagesToKeep();
 
 #ifndef NDEBUG
     qDebug() << "DocumentView::renderPages(): Rendering pages:" << pages;
@@ -1125,6 +1110,43 @@ DocumentView::prunePendingRenders(const PageList &visiblePages) noexcept
     };
     filterQueue(m_visible_render_queue);
     filterQueue(m_render_queue);
+}
+
+// The pages whose items stay: on screen, around it or in the selection
+DocumentView::PageList
+DocumentView::pagesToKeep() noexcept
+{
+    const std::set<int> &visiblePages = getVisiblePages();
+    const PageList preloadPages       = getPreloadPages(visiblePages);
+
+    PageList pages;
+    pages.reserve(visiblePages.size() + preloadPages.size() + 4);
+    pages.insert(pages.end(), visiblePages.begin(), visiblePages.end());
+    pages.insert(pages.end(), preloadPages.begin(), preloadPages.end());
+
+    // Keep all pages in the active selection range alive so that
+    // handleTextSelection never skips a middle page (missing item → gap in the
+    // rendered quads) and pageAtScenePos() always resolves for the anchors.
+    if (m_selection_start_page >= 0 && m_selection_end_page >= 0)
+    {
+        for (int p = m_selection_start_page; p <= m_selection_end_page; ++p)
+            pages.push_back(p);
+    }
+    std::sort(pages.begin(), pages.end());
+    pages.erase(std::unique(pages.begin(), pages.end()), pages.end());
+    return pages;
+}
+
+// While scrolling: renderPages() only comes once the view rests, and until
+// then every page that was drawn would stay in memory.
+void
+DocumentView::dropScrolledPages() noexcept
+{
+    if (m_minimap_dragging || m_asleep || m_layout_mode == LayoutMode::SINGLE
+        || m_model->isImage() || m_model->isAnimated()
+        || m_page_items_hash.isEmpty())
+        return;
+    removeUnusedPageItems(pagesToKeep());
 }
 
 void

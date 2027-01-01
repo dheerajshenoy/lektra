@@ -1033,6 +1033,8 @@ private:
         return std::binary_search(pages.begin(), pages.end(), pageno);
     }
     void removeUnusedPageItems(const PageList &visiblePages) noexcept;
+    PageList pagesToKeep() noexcept;
+    void dropScrolledPages() noexcept;
     void clearDocumentItems() noexcept;
     void ensureVisiblePagePlaceholders() noexcept;
     void updateCurrentPage() noexcept;
@@ -1319,6 +1321,9 @@ private:
     ScrollBar *m_vscroll                      = nullptr;
     JumpMarker *m_jump_marker                 = nullptr;
     QTimer *m_scroll_page_update_timer        = nullptr;
+    // Frees the pages scrolled past. Unlike the timer above, more scrolling
+    // does not put it off.
+    QTimer *m_scroll_drop_timer               = nullptr;
     QTimer *m_resize_timer                    = nullptr;
     QTimer *m_spinner_timer                   = nullptr;
     QTimer *m_sleep_timer                     = nullptr;

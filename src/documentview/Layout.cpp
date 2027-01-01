@@ -2063,6 +2063,11 @@ DocumentView::showScrolledPages() noexcept
     // Always restart the timer (debouncing)
     m_scroll_page_update_timer->start();
 
+    // That one never fires while the view keeps moving. Not done right here:
+    // what caused the scroll may be an item of a page that goes, e.g. a link.
+    if (!m_scroll_drop_timer->isActive())
+        m_scroll_drop_timer->start();
+
     // Don't trigger HQ render during rapid scrolling
     m_hq_render_timer->stop();
 }

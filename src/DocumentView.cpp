@@ -133,6 +133,12 @@ DocumentView::initGui() noexcept
     m_scroll_page_update_timer->setInterval(66);
     m_scroll_page_update_timer->setSingleShot(true);
 
+    m_scroll_drop_timer = new QTimer(this);
+    m_scroll_drop_timer->setInterval(100);
+    m_scroll_drop_timer->setSingleShot(true);
+    connect(m_scroll_drop_timer, &QTimer::timeout, this,
+            &DocumentView::dropScrolledPages);
+
     m_trim_timer = new QTimer(this);
     m_trim_timer->setInterval(250);
     m_trim_timer->setSingleShot(true);
