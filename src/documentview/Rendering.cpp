@@ -556,20 +556,24 @@ DocumentView::renderPagesImpl(bool skipCurrent) noexcept
 
         // Preload pages, but not while scrolling fast: they would only get in
         // the way of the pages that are on screen.
-        const bool scrollingFast = isScrollingFast();
+        // Nor before the pages that are on screen are done.
+        const bool postpone
+            = isScrollingFast()
+              || std::ranges::any_of(visiblePages, [this](int pageno)
+        { return m_pending_renders.contains(pageno); });
         for (int pageno : preloadPages)
         {
             if (skipCurrent && pageRenderIsCurrent(pageno, key)
                 && !preloadRegionNeedsRefresh(pageno))
                 continue;
-            if (scrollingFast)
+            if (postpone)
                 m_needs_render.insert(pageno);
             else
                 requestPageRender(pageno, false, false);
         }
         // A jump counts as fast scrolling too, and no other scroll may follow:
         // come back for the skipped pages.
-        if (scrollingFast && !preloadPages.empty())
+        if (postpone && !preloadPages.empty())
             m_scroll_page_update_timer->start();
 
         updateSceneRect();
@@ -1011,11 +1015,10 @@ DocumentView::startNextRenderJob() noexcept
                 {
                     view->m_scroll_to_hit_pending = false;
                     view->updateCurrentHitHighlight();
-                    // Stop timers before centerOn so the scroll signal it
-                    // generates doesn't trigger another renderPages.
-                    view->m_scroll_page_update_timer->stop();
                     view->m_hq_render_timer->stop();
                     view->scrollToCurrentHit();
+                    // For the pages around it, which had to wait
+                    view->m_scroll_page_update_timer->start();
                 }
             }
             else
@@ -1102,6 +1105,7 @@ DocumentView::prunePendingRenders(const PageList &visiblePages) noexcept
         it.value()->cancel();
         it = m_inflight_renders.erase(it);
     }
+    m_model->keepPageLoads(visiblePages);
 
     m_backdrop_queue.removeIf([&](int pageno)
     { return !inPageList(visiblePages, pageno); });
@@ -2403,6 +2407,17 @@ DocumentView::createAndAddPageItem(int pageno, QImage img, QSize fullSize,
     m_preload_pages.remove(pageno);
 }
 
+// Apart from rounding: the picture is whole pixels wide, the page is not.
+static bool
+samePlace(const QTransform &a, const QTransform &b) noexcept
+{
+    return std::abs(a.dx() - b.dx()) < 0.01 && std::abs(a.dy() - b.dy()) < 0.01
+           && qFuzzyCompare(1.0 + a.m11(), 1.0 + b.m11())
+           && qFuzzyCompare(1.0 + a.m12(), 1.0 + b.m12())
+           && qFuzzyCompare(1.0 + a.m21(), 1.0 + b.m21())
+           && qFuzzyCompare(1.0 + a.m22(), 1.0 + b.m22());
+}
+
 // Reposition every live page item at the new zoom
 void
 DocumentView::repositionPages()
@@ -2424,6 +2439,9 @@ DocumentView::repositionPages()
             continue;
 
         const bool isPlaceholder = m_placeholder_pages.contains(i);
+
+        const QTransform oldTransform = item->sceneTransform();
+        const QRectF oldRect          = item->boundingRect();
 
         double pageWidthScene  = 0.0;
         double pageHeightScene = 0.0;
@@ -2517,6 +2535,14 @@ DocumentView::repositionPages()
             placeShownPart(item, {pageXOffset(i, pageWidthScene, sr.width()),
                                   pageOffset(i)});
         }
+
+        // A page that stayed where it was keeps what is drawn over it
+        if (!isPlaceholder && !m_needs_render.contains(i)
+            && !m_pending_renders.contains(i)
+            && m_page_render_keys.value(i) == currentPageRenderKey()
+            && samePlace(item->sceneTransform(), oldTransform)
+            && item->boundingRect() == oldRect)
+            continue;
 
         clearLinksForPage(i);
         clearAnnotationsForPage(i);

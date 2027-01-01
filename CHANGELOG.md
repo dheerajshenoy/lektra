@@ -192,6 +192,8 @@
 - Fix blurry text appearing while scrolling quickly: pages are now rendered in full up to a much larger size, and the preview shown while a zoomed page sharpens is clearer
 - URLs that wrap across lines are now detected as a single link, and URL detection no longer misplaces links after non-BMP characters
 - Prevent fit mode from scrolling the page
+- Fix a search in a large document moving on to the next match, or back to an earlier one, once the whole document has been searched
+- Fix the page jumping by a few pixels when a search ends
 - Pages with many images render faster with inverted colours or high contrast when `behavior.dont_invert_images` is on, and `behavior.text_weight` now also applies to text over images.
 
 ### Core
@@ -199,6 +201,8 @@
 - Abort the first rendering of a PDF page when you scroll or zoom away from it
 - Large-format PDF pages (such as big maps) now render only the visible part, so they open and zoom faster
 - Zooming now cancels renders at the old zoom instead of finishing and discarding them
+- Large-format PDF pages open faster: resizing or zooming while the page is being read no longer reads it again
+- Zooming no longer renders a page that is not on screen, and pages are not rendered again when a resize changes nothing
 - Update MuPDF to 1.28.7
 - Fix bug in text selection not working above 1400% zoom with OpenGL backend
 

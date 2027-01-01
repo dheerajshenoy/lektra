@@ -665,9 +665,15 @@ public:
     // pages, their text and decoded images. False, with nothing freed, if the
     // document is in use. GUI thread only.
     [[nodiscard]] bool releaseCaches() noexcept;
-    // `cookie` (optional) lets the caller abort the first, potentially slow,
-    // interpretation of the page; an aborted build is not cached.
-    void ensurePageCached(int pageno, fz_cookie *cookie = nullptr) noexcept;
+    // Reads the page into the page cache unless it is there. The result does
+    // not depend on the zoom or on who asked, so it is not stopped when
+    // `cancel`, the token of the caller, is cancelled: most of the time the
+    // page is asked for again. See keepPageLoads().
+    void ensurePageCached(int pageno,
+                          const RenderCancel *cancel = nullptr) noexcept;
+    // Stops the running page load if it is for none of `pages` and the caller
+    // that started it has cancelled.
+    void keepPageLoads(const std::vector<int> &pages) noexcept;
     RenderJob createRenderJob(int pageno) const noexcept;
     // `cancel` (optional) is polled by the worker; once set, the render is
     // abandoned and `callback` receives a result with `cancelled ==
@@ -1342,7 +1348,7 @@ private:
 
     [[nodiscard]] std::pair<fz_matrix, fz_matrix>
     buildPageTransforms(int pageno) const noexcept;
-    void buildPageCache(int pageno, fz_cookie *cookie = nullptr) noexcept;
+    void buildPageCache(int pageno, const RenderCancel *cancel) noexcept;
 
     // A decoded DjVu page, which can be drawn at any size and rotation.
     struct DjvuPage
@@ -1589,6 +1595,13 @@ private:
     FileSize m_filesize                   = 0;
 
     mutable std::mutex m_doc_mutex;
+    // The page load that can be stopped, if any. One at a time, as loading
+    // needs m_doc_mutex. Guarded by m_page_load_mutex, which is never held
+    // while taking another lock; MuPDF polls the cookie without it.
+    std::mutex m_page_load_mutex;
+    int m_loading_page                 = -1;
+    const RenderCancel *m_page_load_by = nullptr;
+    fz_cookie m_page_load_cookie{};
     QFuture<void> m_search_future;
     // The running open and password tasks; several when opens overlap. They
     // capture `this`, so ~Model() must wait for them. GUI thread only.

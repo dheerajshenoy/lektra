@@ -45,7 +45,7 @@ Model::releaseCaches() noexcept
 }
 
 void
-Model::ensurePageCached(int pageno, fz_cookie *cookie) noexcept
+Model::ensurePageCached(int pageno, const RenderCancel *cancel) noexcept
 {
 #ifndef NDEBUG
     qDebug() << "Model::ensurePageCached(): Ensuring page" << pageno
@@ -59,15 +59,22 @@ Model::ensurePageCached(int pageno, fz_cookie *cookie) noexcept
 
     // Not cached, build it
     // Build outside the lock — expensive, but safe
-    buildPageCache(pageno, cookie);
+    buildPageCache(pageno, cancel);
 }
 
 void
-Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
+Model::keepPageLoads(const std::vector<int> &pages) noexcept
 {
-    if (m_page_lru_cache.has(pageno))
-        return;
+    std::lock_guard<std::mutex> lock(m_page_load_mutex);
+    if (m_loading_page >= 0 && m_page_load_by->cancelled()
+        && std::find(pages.begin(), pages.end(), m_loading_page) == pages.end())
+        std::atomic_ref<int>(m_page_load_cookie.abort)
+            .store(1, std::memory_order_relaxed);
+}
 
+void
+Model::buildPageCache(int pageno, const RenderCancel *cancel) noexcept
+{
     if (m_filetype == FileType::DJVU)
         return; // drawn for a render job, see renderDjvuPage()
 
@@ -93,6 +100,40 @@ Model::buildPageCache(int pageno, fz_cookie *cookie) noexcept
     fz_rect bounds;
 
     std::lock_guard<std::mutex> lock(m_doc_mutex);
+
+    // While this waited for the lock, another caller may have loaded the page
+    // or this one may have cancelled.
+    bool needed = false;
+    {
+        std::lock_guard<std::recursive_mutex> cache_lock(m_page_cache_mutex);
+        needed = !m_page_lru_cache.has(pageno);
+    }
+    fz_cookie *cookie = nullptr;
+    if (needed && cancel)
+    {
+        std::lock_guard<std::mutex> load_lock(m_page_load_mutex);
+        needed = !cancel->cancelled();
+        if (needed)
+        {
+            m_page_load_cookie = {};
+            m_loading_page     = pageno;
+            m_page_load_by     = cancel;
+            cookie             = &m_page_load_cookie;
+        }
+    }
+    if (!needed)
+    {
+        fz_drop_context(ctx);
+        return;
+    }
+    const auto loaded = qScopeGuard([this, cookie]
+    {
+        if (!cookie)
+            return;
+        std::lock_guard<std::mutex> load_lock(m_page_load_mutex);
+        m_loading_page = -1;
+        m_page_load_by = nullptr;
+    });
 
     fz_var(dlist);
     fz_var(head);

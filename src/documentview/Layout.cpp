@@ -9,6 +9,7 @@
 #include "utils.hpp"
 
 #include <QFutureWatcher>
+#include <QScopedValueRollback>
 #include <algorithm>
 #include <cmath>
 #include <qdebug.h>
@@ -628,12 +629,15 @@ DocumentView::setZoomAnchored(double factor, QPointF anchorScenePos) noexcept
         // signals were blocked. The view only learns of a scroll through
         // those signals, so it would keep drawing at the old offset (and the
         // anchor restore below, setting the same value, would not fix it).
-        emit m_vscroll->valueChanged(m_vscroll->value());
-        emit m_hscroll->valueChanged(m_hscroll->value());
+        // Until then it is on some other page, which must not be rendered.
+        {
+            const QScopedValueRollback<bool> settling(m_zoom_settling, true);
+            emit m_vscroll->valueChanged(m_vscroll->value());
+            emit m_hscroll->valueChanged(m_hscroll->value());
 
-        restoreZoomAnchor(anchorPage, relX, relY, viewportRatio);
-
-        m_scroll_page_update_timer->start();
+            restoreZoomAnchor(anchorPage, relX, relY, viewportRatio);
+        }
+        finishZoomScroll();
     }
 
     m_gview->flashScrollbars();
@@ -1233,10 +1237,8 @@ DocumentView::handleDeferredResize() noexcept
         fitModeChanged(m_fit_mode);
     }
 
-    if (m_layout_mode == LayoutMode::SINGLE)
-        renderPage();
-    else
-        renderPages();
+    // Often nothing has changed, e.g. after the first resize of a new window
+    refreshVisiblePages();
 }
 
 void
@@ -1917,24 +1919,28 @@ DocumentView::zoomHelper(const PageLocation &loc) noexcept
         // Renders at the old zoom would be discarded anyway; stop them now.
         cancelAllRenders();
 
-        m_gview->setUpdatesEnabled(false);
-        m_gscene->blockSignals(true);
-        ClearTextSelection();
-        m_model->setZoom(m_current_zoom);
-        cachePageStride();
-        updateSceneRect();
-        repositionPages();
-        m_gscene->blockSignals(false);
-        m_gview->setUpdatesEnabled(true);
+        {
+            const QScopedValueRollback<bool> settling(m_zoom_settling, true);
+            m_gview->setUpdatesEnabled(false);
+            m_gscene->blockSignals(true);
+            ClearTextSelection();
+            m_model->setZoom(m_current_zoom);
+            cachePageStride();
+            updateSceneRect();
+            repositionPages();
+            m_gscene->blockSignals(false);
+            m_gview->setUpdatesEnabled(true);
 
-        m_gview->flashScrollbars();
+            m_gview->flashScrollbars();
 
-        // Restore the exact viewport position
-        if (loc.pageno != -1)
-            CenterOnLocation(loc);
-        else
-            // Fallback if we were out of bounds
-            GotoPage(anchorPage);
+            // Restore the exact viewport position
+            if (loc.pageno != -1)
+                CenterOnLocation(loc);
+            else
+                // Fallback if we were out of bounds
+                GotoPage(anchorPage);
+        }
+        finishZoomScroll();
 
         // repositionPages() removed the links and annotations. If the zoom is
         // the one it was, no scroll follows that would have them drawn again.
@@ -1956,41 +1962,11 @@ DocumentView::handleHScrollValueChanged(int value) noexcept
 #endif
 
     // Don't render on scroll for single-page documents or images
-    if (m_layout_mode == LayoutMode::SINGLE)
+    if (m_layout_mode == LayoutMode::SINGLE || m_zoom_settling)
         return;
 
     noteScrollMotion(value);
-
-    // During fast scrolling, only invalidate cache, don't trigger render
-    invalidateVisiblePagesCache();
-
-    updateCurrentPage();
-
-    // Anything queued or running for pages we've scrolled past is dead weight
-    // and would delay the pages that are on screen now.
-    pruneRendersForScroll();
-
-    // Immediately request renders for currently visible pages so they don't
-    // appear blank during fast scrolling (requestPageRender is a no-op if the
-    // page is already pending).
-    // Pages that already have a sharp render are left alone: the debounced
-    // refresh below decides whether they need a new one.
-
-    for (int pageno : getVisiblePages())
-    {
-        if (!m_pending_renders.contains(pageno)
-            && !m_placeholder_pages.contains(pageno)
-            && m_page_items_hash.value(pageno, nullptr)
-            && m_page_render_keys.value(pageno) == currentPageRenderKey())
-            continue;
-        requestPageRender(pageno);
-    }
-
-    // Always restart the timer (debouncing)
-    m_scroll_page_update_timer->start();
-
-    // Don't trigger HQ render during rapid scrolling
-    m_hq_render_timer->stop();
+    showScrolledPages();
 }
 
 void
@@ -2043,15 +2019,23 @@ DocumentView::pruneRendersForScroll() noexcept
     prunePendingRenders(wanted);
 }
 
+// The layout and the scroll position have their new values after a zoom
 void
-DocumentView::handleVScrollValueChanged(int value) noexcept
+DocumentView::finishZoomScroll() noexcept
 {
-    // Don't render on scroll for single-page documents or images
     if (m_layout_mode == LayoutMode::SINGLE)
         return;
+    // Zooming is not scrolling: the next scroll is measured from here
+    m_last_scroll_value = (m_layout_mode == LayoutMode::HORIZONTAL)
+                              ? m_hscroll->value()
+                              : m_vscroll->value();
+    showScrolledPages();
+}
 
-    noteScrollMotion(value);
-
+// The view moved, by scrolling or zooming: render what it shows now.
+void
+DocumentView::showScrolledPages() noexcept
+{
     // During fast scrolling, only invalidate cache, don't trigger render
     invalidateVisiblePagesCache();
 
@@ -2081,4 +2065,15 @@ DocumentView::handleVScrollValueChanged(int value) noexcept
 
     // Don't trigger HQ render during rapid scrolling
     m_hq_render_timer->stop();
+}
+
+void
+DocumentView::handleVScrollValueChanged(int value) noexcept
+{
+    // Don't render on scroll for single-page documents or images
+    if (m_layout_mode == LayoutMode::SINGLE || m_zoom_settling)
+        return;
+
+    noteScrollMotion(value);
+    showScrolledPages();
 }

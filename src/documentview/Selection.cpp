@@ -79,6 +79,18 @@ DocumentView::handleSearchResults(
     if (id != m_search_gen || m_search_dispatched_gen != m_search_gen)
         return;
 
+    // The partial results had all the hits, and the view went to the first of
+    // them. Leave it there: it may have been scrolled since.
+    if (!m_search_quiet && m_search_index >= 0)
+    {
+        setSearchBusy(false);
+#ifdef WITH_LUA
+        if (!m_typed_search.active)
+            dispatchLuaEvent(DispatchType::OnSearchFinished);
+#endif
+        return;
+    }
+
     clearSearchHits();
     // clearSearchHits bumped m_search_gen; re-align so buildFlatSearchHitIndex
     // below is not itself considered stale.
@@ -163,7 +175,14 @@ DocumentView::handlePartialSearchResults(
     if (m_config.scrollbars.search_hits)
         renderSearchHitsInScrollbar();
 
-    // Jump to first hit only on the very first partial result
+    // The pages may be drawn already; the others get theirs when they are
+    if (!m_thumbnail_mode)
+        for (auto it = filtered.cbegin(); it != filtered.cend(); ++it)
+            if (m_page_items_hash.contains(it.key())
+                && !m_placeholder_pages.contains(it.key()))
+                renderSearchHitsForPage(it.key());
+
+    // Jump to the first hit only once
     if (m_search_index == -1 && !m_search_hit_flat_refs.empty())
     {
         if (m_config.search.absolute_jump)
@@ -175,8 +194,8 @@ DocumentView::handlePartialSearchResults(
             if (index >= 0)
                 GotoHit(index);
         }
-        else
-            GotoHit(getClosestHitIndex());
+        else if (const int index = getClosestHitIndex(false, false); index >= 0)
+            GotoHit(index); // the same here
     }
 }
 
@@ -198,7 +217,7 @@ DocumentView::searchHitLocations() const noexcept
 }
 
 int
-DocumentView::getClosestHitIndex(bool above) noexcept
+DocumentView::getClosestHitIndex(bool above, bool wrap) noexcept
 {
     if (!m_model->supports_text_search() || m_search_hit_flat_refs.empty())
         return -1;
@@ -262,7 +281,7 @@ DocumentView::getClosestHitIndex(bool above) noexcept
         }
         if (above)
             return best >= 0 ? best : n - 1; // wrap to last
-        return 0;                            // wrap to first
+        return wrap ? 0 : -1;                // wrap to first
     }
 
     // User has scrolled to a different page — re-anchor by page.
@@ -289,7 +308,7 @@ DocumentView::getClosestHitIndex(bool above) noexcept
     { return page < ref.page; });
 
     if (it == m_search_hit_flat_refs.end())
-        return 0; // wrap to first
+        return wrap ? 0 : -1; // wrap to first
 
     return static_cast<int>(std::distance(m_search_hit_flat_refs.begin(), it));
 }
@@ -1094,6 +1113,14 @@ DocumentView::acceptTypedSearch(const QString &term, bool useRegex) noexcept
 #ifdef WITH_LUA
     dispatchLuaEvent(DispatchType::OnSearchStarted);
 #endif
+    if (m_search_index >= 0
+        && m_search_index < static_cast<int>(m_search_hit_flat_refs.size()))
+    {
+        const HitRef ref = m_search_hit_flat_refs[m_search_index];
+        caretFollowSearchHit(ref.page,
+                             m_search_hits[ref.page][ref.indexInPage].quad);
+    }
+
     if (m_search_busy)
         return; // the handlers go on as after any search
 
@@ -1110,13 +1137,6 @@ DocumentView::acceptTypedSearch(const QString &term, bool useRegex) noexcept
         return;
     }
 
-    if (m_search_index >= 0
-        && m_search_index < static_cast<int>(m_search_hit_flat_refs.size()))
-    {
-        const HitRef ref = m_search_hit_flat_refs[m_search_index];
-        caretFollowSearchHit(ref.page,
-                             m_search_hits[ref.page][ref.indexInPage].quad);
-    }
 #ifdef WITH_LUA
     dispatchLuaEvent(DispatchType::OnSearchFinished);
 #endif
@@ -1371,10 +1391,7 @@ DocumentView::GotoHit(int index) noexcept
         updateCurrentHitHighlight();
     }
 
-    if (m_layout_mode == LayoutMode::SINGLE)
-        renderPage();
-    else
-        renderPages();
+    refreshVisiblePages();
 
     if (!m_typed_search.active) // it stays until Enter
         caretFollowSearchHit(ref.page, hit.quad);

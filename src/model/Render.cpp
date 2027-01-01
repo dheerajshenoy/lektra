@@ -912,7 +912,7 @@ Model::requestPageRender(const RenderJob &job,
         if (m_filetype == FileType::DJVU)
             ensureDjvuPageDecoded(job.pageno);
         else
-            ensurePageCached(job.pageno, cancel ? &cancel->cookie : nullptr);
+            ensurePageCached(job.pageno, cancel.get());
         const double cachedAt = rtrace::nowMs();
         if (aborted())
             return {};
@@ -1403,7 +1403,7 @@ Model::renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
         return renderDjvuPtsRegion(pageno, ptsRect, targetDPI, cancel);
 
     // The page may never have been shown (e.g. the target of a link).
-    ensurePageCached(pageno, cookie);
+    ensurePageCached(pageno, cancel.get());
     if (cancel && cancel->cancelled())
         return {};
 

@@ -217,6 +217,7 @@ void
 Model::waitForPendingRenders() noexcept
 {
     m_render_cancelled.store(true, std::memory_order_release);
+    keepPageLoads({});
     // Waits for queued renders too, not only the running ones. They return as
     // soon as they see the flag.
     m_render_pool.waitForDone();

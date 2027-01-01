@@ -13,7 +13,10 @@ SearchBar::SearchBar(const Config::Search &config, QWidget *parent)
     : QWidget(parent), m_config(config)
 {
     m_spinner = new WaitingSpinnerWidget(this, false, true);
+    // Lower than the input, or the bar would grow while it is shown and the
+    // page would jump when the search ends
     m_spinner->setInnerRadius(5);
+    m_spinner->setLineLength(6);
 
     m_spinner->setColor(palette().color(QPalette::Text));
     m_label            = new QLabel(tr("Search:"), this);

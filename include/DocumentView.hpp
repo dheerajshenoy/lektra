@@ -1024,7 +1024,7 @@ private:
         const int pageno,
         const std::vector<Model::RenderAnnotation> &annots) noexcept;
     void buildFlatSearchHitIndex() noexcept;
-    int getClosestHitIndex(bool above = false) noexcept;
+    int getClosestHitIndex(bool above = false, bool wrap = true) noexcept;
     // Page numbers, sorted and without duplicates: cheaper to build and search
     // than a std::set for the handful of pages involved on every scroll tick.
     using PageList = std::vector<int>;
@@ -1078,6 +1078,8 @@ private:
     PageList getPreloadPages(const std::set<int> &visiblePages) noexcept;
     const std::set<int> &getVisiblePages() noexcept;
     void invalidateVisiblePagesCache() noexcept;
+    void showScrolledPages() noexcept;
+    void finishZoomScroll() noexcept;
     void removePageItem(int pageno) noexcept;
     void createAndAddPlaceholderPageItem(int pageno) noexcept;
     void prunePendingRenders(const PageList &visiblePages) noexcept;
@@ -1286,6 +1288,9 @@ private:
     OpenOptions m_open_options; // of the file being opened
     void applyInitialZoom() noexcept;
     bool m_awaiting_first_render = false;
+    // Zooming moves the scrollbars several times until the view is in place.
+    // Their handlers wait for finishZoomScroll().
+    bool m_zoom_settling = false;
 
     // Hover preview of internal links (see Config::Links::hover_preview).
     struct HoverRequest
