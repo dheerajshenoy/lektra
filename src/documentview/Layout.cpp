@@ -816,7 +816,8 @@ DocumentView::GotoPage(int pageno) noexcept
     if (pageno < 0 || pageno >= m_model->numPages())
         return;
 
-    m_pageno = pageno;
+    m_pageno           = pageno;
+    m_caret_page_drawn = nullptr;
 
     if (!m_visible_pages_cache.contains(pageno))
         invalidateVisiblePagesCache();
@@ -854,7 +855,10 @@ DocumentView::GotoPage(int pageno) noexcept
     // change from elsewhere (search, outline, goto) just hides the now-stale
     // caret — the next caret move resyncs it to the new page.
     if (m_caret_mode && pageno != m_caret_pageno)
+    {
         hideCaret();
+        m_caret_render_pending = false;
+    }
 
 #ifdef WITH_LUA
     dispatchLuaEvent(DispatchType::OnPageChanged);

@@ -1147,7 +1147,7 @@ private:
     QRectF caretDrawRect(const std::vector<Model::CachedTextChar> &chars,
                          int pageno, int index) const noexcept;
     // Page-point rect -> scene rect on the page's item.
-    QRectF pagePointsToScene(GraphicsImageItem *pageItem,
+    QRectF pagePointsToScene(int pageno,
                              const QRectF &pagePts) const noexcept;
     // Scene point inside the character at (or after, skipping line breaks)
     // `index`: a stable point for the selection engine, which picks the
@@ -1160,6 +1160,10 @@ private:
     // Makes `pageno` the caret page and loads its characters; scrolls to it
     // only when it is not already laid out (or in single-page layout).
     void caretEnterPage(int pageno) noexcept;
+    // Brings back the caret's page if it was left (a jump from search,
+    // outline, goto...). Returns false if it is not drawn yet; `retry` is then
+    // called once it is, unless another page is gone to first.
+    bool caretReturnToPage(std::function<void()> retry) noexcept;
     // Nearest page in that direction that has text; false if there is none.
     bool caretEnterAdjacentTextPage(bool next) noexcept;
     void caretPlaceInitial() noexcept;
@@ -1405,9 +1409,11 @@ private:
     bool m_caret_visual_line              = false;
     uint32_t m_caret_find_rune            = 0;
     bool m_caret_find_forward             = true;
-    // The caret could not be drawn because its page is not laid out yet;
+    // The caret's page is not laid out or not drawn yet;
     // redo it when that page has rendered.
     bool m_caret_render_pending           = false;
+    // Waiting for the caret's page to be drawn, see caretReturnToPage()
+    std::function<void()> m_caret_page_drawn;
     int m_caret_pageno                    = -1;
     int m_caret_index                     = -1;
     // Sticky horizontal column (page-point space) used by Up/Down, like a

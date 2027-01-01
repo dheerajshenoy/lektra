@@ -344,12 +344,22 @@ DocumentView::caretCharCenterX(int charIndex) const noexcept
 }
 
 QRectF
-DocumentView::pagePointsToScene(GraphicsImageItem *pageItem,
+DocumentView::pagePointsToScene(int pageno,
                                 const QRectF &pagePts) const noexcept
 {
+    const GraphicsImageItem *pageItem
+        = m_page_items_hash.value(pageno, nullptr);
+    if (!pageItem)
+        return {};
+
     const float scale = m_model->logicalScale();
     const QRectF itemRect(pagePts.x() * scale, pagePts.y() * scale,
                           pagePts.width() * scale, pagePts.height() * scale);
+
+    // A page that is not drawn yet is a single pixel stretched to the shown
+    // part of the page, so its item coordinates are not those of the page.
+    if (m_placeholder_pages.contains(pageno))
+        return itemRect.translated(pageItem->pos() - pageCropOffset(pageno));
 
     return pageItem->mapRectToScene(QRectF(
         itemRect.x() / pageItem->scale(), itemRect.y() / pageItem->scale(),
@@ -392,7 +402,7 @@ DocumentView::caretSceneRect(const std::vector<Model::CachedTextChar> &chars,
     const double bottom = std::max({q.ul.y, q.ur.y, q.ll.y, q.lr.y});
 
     return pagePointsToScene(
-        pageItem, QRectF(x - 0.6, top, 1.2, std::max(1.0, bottom - top)));
+        pageno, QRectF(x - 0.6, top, 1.2, std::max(1.0, bottom - top)));
 }
 
 QRectF
@@ -435,7 +445,7 @@ DocumentView::caretDrawRect(const std::vector<Model::CachedTextChar> &chars,
         right              = left + width;
     }
 
-    return pagePointsToScene(pageItem,
+    return pagePointsToScene(pageno,
                              QRectF(left, top, std::max(1.0, right - left),
                                     std::max(1.0, bottom - top)));
 }
@@ -446,9 +456,19 @@ DocumentView::caretSelectionPoint(
     QPointF &out) const noexcept
 {
     const QRectF r = caretSceneRect(chars, pageno, index);
-    if (r.isEmpty())
+    const GraphicsImageItem *item = m_page_items_hash.value(pageno, nullptr);
+    if (r.isEmpty() || !item)
         return false;
-    out = r.center();
+
+    // Trimmed margins end at the ink, and the edge of a character can be just
+    // outside of it. The selection engine only takes points on the page.
+    constexpr double inset = 0.1;
+    const QRectF shown     = item->sceneBoundingRect();
+    const QPointF c        = r.center();
+    out = {std::max(shown.left() + inset,
+                    std::min(c.x(), shown.right() - inset)),
+           std::max(shown.top() + inset,
+                    std::min(c.y(), shown.bottom() - inset))};
     return true;
 }
 
@@ -884,7 +904,9 @@ DocumentView::renderCaret() noexcept
 
     const QRectF rect
         = caretDrawRect(m_caret_chars, m_caret_pageno, m_caret_index);
-    m_caret_render_pending = rect.isEmpty();
+    // The page may still move a little when it is drawn
+    m_caret_render_pending
+        = rect.isEmpty() || m_placeholder_pages.contains(m_caret_pageno);
     if (rect.isEmpty())
     {
         hideCaret();
@@ -926,20 +948,37 @@ DocumentView::hideCaret() noexcept
         m_caret_locate_item->hide();
 }
 
+bool
+DocumentView::caretReturnToPage(std::function<void()> retry) noexcept
+{
+    m_caret_page_drawn = nullptr;
+
+    if (m_caret_chars.empty() || !m_page_items_hash.value(m_caret_pageno))
+    {
+        caretEnterPage(m_caret_pageno);
+        m_caret_index
+            = std::min(m_caret_index, static_cast<int>(m_caret_chars.size()));
+    }
+
+    if (m_page_items_hash.value(m_caret_pageno)
+        && !m_placeholder_pages.contains(m_caret_pageno))
+        return true;
+
+    // It is only drawn when it is in view
+    if (m_layout_mode != LayoutMode::SINGLE)
+        GotoPage(m_caret_pageno);
+    m_caret_page_drawn = std::move(retry);
+    return false;
+}
+
 void
 DocumentView::caretLocate() noexcept
 {
     if (!m_caret_mode)
         return;
 
-    // The caret may be hidden or on a page that was left (a jump from
-    // search, outline, goto...): bring its page back first.
-    if (m_caret_chars.empty() || !m_page_items_hash.value(m_caret_pageno))
-    {
-        caretEnterPage(m_caret_pageno);
-        m_caret_index = std::min(m_caret_index,
-                                 static_cast<int>(m_caret_chars.size()));
-    }
+    if (!caretReturnToPage([this] { caretLocate(); }))
+        return;
 
     renderCaret();
     const QRectF rect

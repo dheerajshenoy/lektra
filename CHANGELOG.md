@@ -49,6 +49,8 @@
 
 ### Bug Fixes
 
+- Caret mode: `caret_doc_start`, `caret_doc_end` and `caret_locate` no longer scroll to the wrong place, such as the last page, when the caret's page is not drawn yet
+- Caret mode: selecting text from the edge of a page works with trimmed margins (`trim_margins`); nothing was selected before
 - Adding a split no longer flickers: the document already shown fits its new size right away, and the jump marker no longer appears in the new split. The loading spinner only shows when a file takes a moment to open
 - Visual line mode: clicking a line in a page with several columns now selects that line, not the one at the same height in the first column
 - "Save As" into the file that is open no longer risks damaging it, and one that fails leaves an existing file as it was

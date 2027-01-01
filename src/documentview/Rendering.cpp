@@ -1000,6 +1000,10 @@ DocumentView::startNextRenderJob() noexcept
                     && view->m_caret_pageno == pageno)
                     view->renderCaret();
 
+                if (view->m_caret_page_drawn && view->m_caret_mode
+                    && view->m_caret_pageno == pageno)
+                    std::exchange(view->m_caret_page_drawn, nullptr)();
+
                 if (view->m_scroll_to_hit_pending && view->m_search_index >= 0
                     && !view->m_search_hit_flat_refs.empty()
                     && view->m_search_hit_flat_refs[view->m_search_index].page
