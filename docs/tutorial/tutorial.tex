@@ -132,8 +132,7 @@ keyboard, the letters are the ones Vim uses:
     \key{Ctrl+G}{Go to a page by its number}{page\_goto}
 \end{keytable}
 
-A number typed first is a count: \keys{5} \keys{j} scrolls five times, and
-\keys{3} \keys{Shift+G} goes to page 3. \keys{Esc} cancels it.
+Type a number first to repeat a key: \keys{5} \keys{j} scrolls five times.
 
 \textbf{Try it now:} press \keys{Shift+G} to see the end of this guide, then
 \keys{Ctrl+O} to come back to where you were.
@@ -219,32 +218,32 @@ own.
 Drag over the text with the mouse, then press \keys{y} to copy it.
 
 \begin{keytable}
+    \key{Ctrl+1}{Select text (the normal mode)}{selection\_mode\_text}
     \key{y}{Copy the selected text}{selection\_copy}
     \key{v}{Select whole lines}{visual\_line\_mode}
+    \key{Ctrl+4}{Select an area, e.g. to copy it as an image: right-click it}{selection\_mode\_region}
     \key{F7}{Select with the keyboard, using a text cursor}{caret\_mode}
 \end{keytable}
 
-To select an area, e.g. to copy it as an image, choose
-\menu{Tools → Mode → Region Selection}, drag over it and right-click it.
-
 \subsection{Highlights and notes in PDFs}
 
-Choose what to add in \menu{Tools → Mode}, or run its command with \keys{:}, then
-drag over the text or the page. \texttt{selection\_mode\_text} goes back to
-selecting text. The bottom right corner of the window shows the mode you are in.
-These commands have no keys until you give them some (see the configuration
-below): \texttt{annot\_highlight\_mode}, \texttt{annot\_underline\_mode},
-\texttt{annot\_rect\_mode}, \texttt{annot\_popup\_mode} (a note) and
-\texttt{annot\_edit\_mode} (select what you added; right-click it for more).
+Press \keys{Ctrl+2}, then drag over the text you want to highlight. Press
+\keys{Ctrl+1} to go back to selecting text. The bottom right corner of the window
+shows the mode you are in.
 
 \begin{keytable}
+    \key{Ctrl+2}{Highlight text}{annot\_highlight\_mode}
+    \key{Ctrl+6}{Underline text}{annot\_underline\_mode}
+    \key{Ctrl+3}{Draw a rectangle}{annot\_rect\_mode}
+    \key{Ctrl+5}{Add a note}{annot\_popup\_mode}
+    \key{Ctrl+7}{Select what you added; right-click it for more}{annot\_edit\_mode}
     \key{u}{Undo}{undo}
     \key{Ctrl+R}{Redo}{redo}
     \key{Ctrl+S}{Save the changes into the PDF}{file\_save}
     \key{Alt+Shift+H}{List all highlights}{picker\_highlight\_search}
 \end{keytable}
 
-To keep the original file as it is, use
+More tools are in \menu{Tools → Mode}. To keep the original file as it is, use
 \menu{File → Save As}.
 
 \subsection{Comfortable reading}
@@ -426,7 +425,10 @@ Lektra is free and open source, and will stay so. If you like it, you can
     \key{Shift+N}{Previous match}{search\_prev}
     \addlinespace
     \group{Selecting and annotating}
+    \key{Ctrl+1}{Select text}{selection\_mode\_text}
     \key{y}{Copy}{selection\_copy}
+    \key{Ctrl+2}{Highlight}{annot\_highlight\_mode}
+    \key{Ctrl+5}{Note}{annot\_popup\_mode}
     \key{u}{Undo}{undo}
     \key{Ctrl+R}{Redo}{redo}
     \addlinespace

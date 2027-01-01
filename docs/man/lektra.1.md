@@ -253,8 +253,8 @@ its count, or with a new one. Other commands ignore the count.
 
 A digit that is bound to a command in `[keybindings]` runs that command and
 cannot start a count, but can follow another digit. By default only `0`
-(`zoom_reset`) is bound. The commands for the selection and annotation modes,
-such as `annot_highlight_mode`, have no default keys.
+(`zoom_reset`) is bound. The selection and annotation modes are on `Ctrl+1` to
+`Ctrl+7`.
 
 ## LOCATION HISTORY
 
