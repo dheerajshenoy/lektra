@@ -818,7 +818,8 @@ Model::addSearchHit(std::vector<SearchHit> &hits, int pageno,
         return;
 
     hits.push_back({pageno, lines.front(), first,
-                    std::vector<fz_quad>(lines.begin() + 1, lines.end())});
+                    std::vector<fz_quad>(lines.begin() + 1, lines.end()),
+                    last});
 }
 
 std::vector<Model::SearchHit>
@@ -992,6 +993,102 @@ Model::grep(const QString &pattern, bool caseSensitive,
         }
     }
     return hits;
+}
+
+QFuture<std::vector<Model::TextMatch>>
+Model::findTextAsync(const TextQuery &query) noexcept
+{
+    auto future = QtConcurrent::run(
+        [this, query](QPromise<std::vector<TextMatch>> &promise)
+    {
+        promise.addResult(
+            findText(query, [&promise] { return promise.isCanceled(); }));
+    });
+    trackWork(QFuture<void>(future));
+    return future;
+}
+
+std::vector<Model::TextMatch>
+Model::findText(const TextQuery &query,
+                const std::function<bool()> &cancelled) noexcept
+{
+    std::vector<TextMatch> matches;
+    if (query.text.isEmpty() || !supports_text_search())
+        return matches;
+
+    QRegularExpression re;
+    if (query.regex)
+    {
+        QRegularExpression::PatternOptions opts
+            = QRegularExpression::UseUnicodePropertiesOption;
+        if (!query.caseSensitive)
+            opts |= QRegularExpression::CaseInsensitiveOption;
+        re = QRegularExpression(query.wholeWord
+                                    ? QStringLiteral("\\b(?:") + query.text
+                                          + QStringLiteral(")\\b")
+                                    : query.text,
+                                opts);
+        if (!re.isValid())
+            return matches;
+        re.optimize();
+    }
+
+    const auto inWord = [](uint32_t rune)
+    {
+        return rune == U'_' || QChar::isLetterOrNumber(rune)
+               || QChar::isMark(rune);
+    };
+
+    for (const int pageno : query.pages)
+    {
+        if (cancelled && cancelled())
+            return matches;
+
+        const PageChars page                    = textCharsForPage(pageno);
+        const std::vector<CachedTextChar> &text = page;
+        const int n = static_cast<int>(text.size());
+
+        // The characters from `first` to `last`, on one line
+        const auto textOf = [&text](int first, int last)
+        {
+            QString out;
+            for (int i = first; i <= last; ++i)
+                appendRune(out, text[i].rune == U'\n' ? U' ' : text[i].rune);
+            return out;
+        };
+
+        for (const SearchHit &hit :
+             query.regex ? searchHelperRegex(pageno, text, re)
+                         : searchHelper(pageno, text, query.text,
+                                        query.caseSensitive))
+        {
+            // (A regular expression has it in the pattern.)
+            if (query.wholeWord && !query.regex
+                && ((hit.index > 0 && inWord(text[hit.index].rune)
+                     && inWord(text[hit.index - 1].rune))
+                    || (hit.last + 1 < n && inWord(text[hit.last].rune)
+                        && inWord(text[hit.last + 1].rune))))
+                continue;
+
+            int from = hit.index, to = hit.last;
+            while (from > 0 && text[from - 1].rune != U'\n')
+                --from;
+            while (to + 1 < n && text[to + 1].rune != U'\n')
+                ++to;
+
+            TextMatch match{pageno,
+                            {fz_rect_from_quad(hit.quad)},
+                            textOf(hit.index, hit.last),
+                            textOf(from, to).trimmed()};
+            for (const fz_quad &line : hit.more_lines)
+                match.rects.push_back(fz_rect_from_quad(line));
+            matches.push_back(std::move(match));
+            if (query.limit > 0
+                && static_cast<int>(matches.size()) >= query.limit)
+                return matches;
+        }
+    }
+    return matches;
 }
 
 std::string

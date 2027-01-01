@@ -145,6 +145,26 @@ public:
         fz_quad quad; // the match, or the part of it on its first line
         int index;
         std::vector<fz_quad> more_lines; // the rest, one box for each line
+        int last = 0; // index of the last character, as `index` is of the first
+    };
+
+    // What findText() looks for, and where
+    struct TextQuery
+    {
+        QString text;
+        bool regex         = false;
+        bool caseSensitive = false;
+        bool wholeWord     = false;
+        std::vector<int> pages; // in this order
+        int limit = 0;          // stop after this many matches; 0 for all
+    };
+
+    struct TextMatch
+    {
+        int page;
+        std::vector<fz_rect> rects; // one for each line, in page points
+        QString text;
+        QString context; // the whole line or lines it is on
     };
 
     // One line of text that matches a grep
@@ -1011,6 +1031,14 @@ public:
     // future then has no result.
     [[nodiscard]] QFuture<std::vector<GrepHit>>
     grepAsync(const QString &pattern, bool caseSensitive) noexcept;
+    // Matches of a text, without the search bar: nothing is highlighted, and a
+    // search that is going on is left alone. As for grep(), on any thread.
+    [[nodiscard]] std::vector<TextMatch>
+    findText(const TextQuery &query,
+             const std::function<bool()> &cancelled = {}) noexcept;
+    // As for grepAsync()
+    [[nodiscard]] QFuture<std::vector<TextMatch>>
+    findTextAsync(const TextQuery &query) noexcept;
     void searchInPage(const int pageno, const QString &term, qint64 id,
                       bool caseSensitive = false) noexcept;
 

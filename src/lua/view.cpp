@@ -16,11 +16,15 @@
 #include <QByteArray>
 #include <QDesktopServices>
 #include <QEventLoop>
+#include <QFutureWatcher>
 #include <QMenu>
+#include <QRegularExpression>
 #include <QUrl>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <numeric>
 
 namespace
 {
@@ -388,6 +392,87 @@ pushAnnotation(lua_State *L, int page0, const Model::AnnotationInfo &a)
         const QByteArray text = a.text.toUtf8();
         lua_pushlstring(L, text.constData(), static_cast<size_t>(text.size()));
         lua_setfield(L, -2, "text");
+    }
+}
+
+// Pages (0-based) given as a number, a text like "1-5,8" (or "all"), or a list
+// of numbers, all 1-based. Empty, and why in `problem`, if that is not possible.
+static std::vector<int>
+readPages(lua_State *L, int index, int count, int current, QString *problem)
+{
+    const auto missing = [count](int p)
+    {
+        return QStringLiteral("page %1 does not exist (the pages are 1 to %2)")
+            .arg(p)
+            .arg(count);
+    };
+
+    if (lua_type(L, index) == LUA_TNUMBER)
+    {
+        const int p = static_cast<int>(lua_tointeger(L, index));
+        if (p >= 1 && p <= count)
+            return {p - 1};
+        *problem = missing(p);
+        return {};
+    }
+    if (lua_type(L, index) == LUA_TSTRING)
+        return page_range::parse(QString::fromUtf8(lua_tostring(L, index)),
+                                 count, current, problem);
+    if (!lua_istable(L, index))
+    {
+        *problem = QStringLiteral("pages is a number, a text like \"1-5,8\", or "
+                                  "a list of numbers");
+        return {};
+    }
+
+    std::vector<int> pages;
+    const int n = static_cast<int>(lua_rawlen(L, index));
+    for (int i = 1; i <= n; ++i)
+    {
+        lua_rawgeti(L, index, i);
+        const int p = static_cast<int>(lua_tointeger(L, -1));
+        lua_pop(L, 1);
+        if (p < 1 || p > count)
+        {
+            *problem = missing(p);
+            return {};
+        }
+        pages.push_back(p - 1);
+    }
+    if (pages.empty())
+        *problem = QStringLiteral("no pages were given");
+    return pages;
+}
+
+// Pushes the list of matches for view:find_text()
+static void
+pushTextMatches(lua_State *L, const std::vector<Model::TextMatch> &matches)
+{
+    const auto setText = [L](const char *field, const QString &text)
+    {
+        const QByteArray utf8 = text.toUtf8();
+        lua_pushlstring(L, utf8.constData(), static_cast<size_t>(utf8.size()));
+        lua_setfield(L, -2, field);
+    };
+
+    lua_createtable(L, static_cast<int>(matches.size()), 0);
+    int i = 0;
+    for (const Model::TextMatch &match : matches)
+    {
+        lua_createtable(L, 0, 4);
+        lua_pushinteger(L, match.page + 1);
+        lua_setfield(L, -2, "page");
+        lua_createtable(L, static_cast<int>(match.rects.size()), 0);
+        int r = 0;
+        for (const fz_rect &rect : match.rects)
+        {
+            pushRectTable(L, rect);
+            lua_rawseti(L, -2, ++r);
+        }
+        lua_setfield(L, -2, "rects");
+        setText("text", match.text);
+        setText("context", match.context);
+        lua_rawseti(L, -2, ++i);
     }
 }
 
@@ -1166,6 +1251,142 @@ static const luaL_Reg DocumentViewMethods[] = {
                     return 1;
                 }),
 
+    VIEW_METHOD(
+        "find_text",
+        {
+            // find_text(query, [{regex=, case_sensitive=, whole_word=, pages=,
+            //                    limit=}], [callback])
+            //   -> {matches...} | nil, error
+            // With a callback the text is searched in the background:
+            //   -> true | nil, error; later callback(matches | nil, error)
+            size_t length       = 0;
+            const char *pattern = luaL_checklstring(L, 2, &length);
+            // (query, callback) as well
+            const int callback = lua_isfunction(L, 3) ? 3 : 4;
+            const bool options = callback == 4 && !lua_isnoneornil(L, 3);
+            if (options)
+                luaL_checktype(L, 3, LUA_TTABLE);
+            const bool background = !lua_isnoneornil(L, callback);
+            if (background)
+                luaL_checktype(L, callback, LUA_TFUNCTION);
+
+            auto failure = [L](const QString &message)
+            {
+                lua_pushnil(L);
+                lua_pushstring(L, message.toUtf8().constData());
+                return 2;
+            };
+            if (!*view)
+                return failure(QStringLiteral("the view is closed"));
+            DocumentView *doc = *view;
+            Model *model      = doc->model();
+            const int count   = model->numPages();
+            if (count <= 0)
+                return failure(QStringLiteral("no document is open"));
+            if (!model->supports_text_search())
+                return failure(
+                    QStringLiteral("this kind of document has no text"));
+
+            Model::TextQuery query;
+            query.text
+                = QString::fromUtf8(pattern, static_cast<qsizetype>(length));
+            if (query.text.isEmpty())
+                return failure(QStringLiteral("the query is empty"));
+            // As in the search bar
+            query.caseSensitive
+                = std::any_of(query.text.cbegin(), query.text.cend(),
+                              [](QChar c) { return c.isUpper(); });
+
+            if (options)
+            {
+                lua_getfield(L, 3, "regex");
+                query.regex = lua_toboolean(L, -1);
+                lua_getfield(L, 3, "whole_word");
+                query.wholeWord = lua_toboolean(L, -1);
+                lua_getfield(L, 3, "case_sensitive");
+                if (!lua_isnil(L, -1))
+                    query.caseSensitive = lua_toboolean(L, -1);
+                lua_getfield(L, 3, "limit");
+                if (!lua_isnil(L, -1))
+                {
+                    query.limit = static_cast<int>(lua_tointeger(L, -1));
+                    if (query.limit < 1)
+                        return failure(
+                            QStringLiteral("limit is a number from 1"));
+                }
+                lua_getfield(L, 3, "pages");
+                if (!lua_isnil(L, -1))
+                {
+                    QString problem;
+                    query.pages = readPages(L, lua_gettop(L), count,
+                                            doc->pageNo(), &problem);
+                    if (query.pages.empty())
+                        return failure(problem);
+                    std::sort(query.pages.begin(), query.pages.end());
+                    query.pages.erase(
+                        std::unique(query.pages.begin(), query.pages.end()),
+                        query.pages.end());
+                }
+                lua_pop(L, 5);
+            }
+            if (query.pages.empty())
+            {
+                query.pages.resize(static_cast<size_t>(count));
+                std::iota(query.pages.begin(), query.pages.end(), 0);
+            }
+
+            if (query.regex)
+            {
+                const QRegularExpression re(query.text);
+                if (!re.isValid())
+                    return failure(
+                        QStringLiteral("invalid regular expression: %1")
+                            .arg(re.errorString()));
+            }
+
+            if (!background)
+            {
+                pushTextMatches(L, model->findText(query));
+                return 1;
+            }
+
+            lua_pushvalue(L, callback);
+            const int callbackRef = luaL_ref(L, LUA_REGISTRYINDEX);
+            // Of the window: the callback is called even if the view goes
+            using Watcher = QFutureWatcher<std::vector<Model::TextMatch>>;
+            auto *watcher = new Watcher(doc->window());
+            QObject::connect(watcher, &Watcher::finished, watcher,
+                             [L = luaMainState(), callbackRef, watcher]
+            {
+                watcher->deleteLater();
+                lua_rawgeti(L, LUA_REGISTRYINDEX, callbackRef);
+                luaL_unref(L, LUA_REGISTRYINDEX, callbackRef);
+                // None if the document was closed or reloaded meanwhile
+                if (watcher->future().resultCount() > 0)
+                {
+                    pushTextMatches(L, watcher->result());
+                    lua_pushnil(L);
+                }
+                else
+                {
+                    lua_pushnil(L);
+                    lua_pushliteral(L, "cancelled");
+                }
+                if (lua_pcall(L, 2, 0, 0) != LUA_OK)
+                {
+                    const QString message
+                        = QStringLiteral("Lua error in find_text callback: %1")
+                              .arg(QString::fromUtf8(lua_tostring(L, -1)));
+                    fprintf(stderr, "%s\n", qPrintable(message));
+                    logError(message);
+                    lua_pop(L, 1);
+                }
+            });
+            watcher->setFuture(model->findTextAsync(query));
+            lua_pushboolean(L, 1);
+            return 1;
+        }),
+
     VIEW_METHOD("search_hit_count",
                 {
                     if (*view)
@@ -1872,46 +2093,9 @@ static const luaL_Reg DocumentViewMethods[] = {
             std::vector<int> pages;
             if (lua_isnoneornil(L, 3))
                 pages = {doc->pageNo()};
-            else if (lua_type(L, 3) == LUA_TNUMBER)
-            {
-                const int p = static_cast<int>(lua_tointeger(L, 3));
-                if (p < 1 || p > count)
-                    return failure(qUtf8Printable(
-                        QStringLiteral(
-                            "page %1 does not exist (the pages are 1 to %2)")
-                            .arg(p)
-                            .arg(count)));
-                pages = {p - 1};
-            }
-            else if (lua_type(L, 3) == LUA_TSTRING)
-            {
-                pages = page_range::parse(QString::fromUtf8(lua_tostring(L, 3)),
-                                          count, doc->pageNo(), &problem);
-                if (pages.empty())
-                    return failure(qUtf8Printable(problem));
-            }
-            else if (lua_istable(L, 3))
-            {
-                const int n = static_cast<int>(lua_rawlen(L, 3));
-                for (int i = 1; i <= n; ++i)
-                {
-                    lua_rawgeti(L, 3, i);
-                    const int p = static_cast<int>(lua_tointeger(L, -1));
-                    lua_pop(L, 1);
-                    if (p < 1 || p > count)
-                        return failure(qUtf8Printable(
-                            QStringLiteral("page %1 does not exist (the pages "
-                                           "are 1 to %2)")
-                                .arg(p)
-                                .arg(count)));
-                    pages.push_back(p - 1);
-                }
-                if (pages.empty())
-                    return failure("no pages were given");
-            }
-            else
-                return failure("pages is a number, a text like \"1-5,8\", or a "
-                               "list of numbers");
+            else if (pages = readPages(L, 3, count, doc->pageNo(), &problem);
+                     pages.empty())
+                return failure(qUtf8Printable(problem));
 
             int dpi        = 150;
             bool overwrite = false;

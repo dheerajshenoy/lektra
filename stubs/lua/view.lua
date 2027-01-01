@@ -79,11 +79,21 @@ local Location = {}
 local OpenFileOptions = {}
 
 ---@class SearchOptions
----Options for searching in a document.
----@field case_sensitive boolean? Whether the search should be case sensitive (default: false).
+---Options for `View:find_text()`.
+---@field case_sensitive boolean? Whether capital letters matter (default: only if the query has one, as in the search bar).
 ---@field whole_word boolean? Whether to match whole words only (default: false).
----@field regex boolean? Whether the query should be treated as a regular expression (default: false
+---@field regex boolean? Whether the query is a regular expression (default: false).
+---@field pages integer|string|integer[]|nil The pages to search: a number, a text like "1-5,8", or a list of numbers (default: all).
+---@field limit integer? Stop after this many matches (default: no limit).
 local SearchOptions = {}
+
+---@class TextMatch
+---A match of `View:find_text()`.
+---@field page integer
+---@field rects {x: number, y: number, w: number, h: number}[] Where it is on the page, one rectangle for each line, as `View:add_highlight()` takes them.
+---@field text string The text that matched, with spaces for line breaks.
+---@field context string The whole line it is on, or lines.
+local TextMatch = {}
 
 -- ##########################################
 
@@ -195,6 +205,15 @@ function View:search_hits() end
 ---Returns the total number of search hits for the last search query.
 ---@return integer hit_count
 function View:search_hit_count() end
+
+---Finds text without the search bar: nothing is highlighted or scrolled to, and the hits of `View:search()` stay as they are. Returns a list of `TextMatch` in reading order, empty if there is none, or nil and the error. Without `regex`, a match does not go over the end of a line.
+---Without `callback` the window waits, which can take a while the first time in a long document: give `pages`, or a callback. With a callback the text is searched in the background and the function returns true at once; the callback gets the list, or nil and the error ("cancelled" if the document is closed or reloaded meanwhile). Inside `lektra.async`: `local matches, err = lektra.await(function(resume) view:find_text("text", nil, resume) end)`
+---@param query string
+---@param opts? SearchOptions
+---@param callback? fun(matches?: TextMatch[], error?: string)
+---@return TextMatch[]|true|nil matches
+---@return string? error
+function View:find_text(query, opts, callback) end
 
 ---Returns the file path of the currently opened document in the view.
 ---@return string file_path
