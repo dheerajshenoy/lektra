@@ -1048,6 +1048,8 @@ Lektra::unsetKeybinding(const QString &action) noexcept
         delete s;
 
     m_config.keybinds.remove(action);
+    if (m_command_manager->isKeyFunction(action))
+        m_command_manager->unreg(action);
 }
 
 // Actions that stay usable while presentation mode is active.
@@ -1106,9 +1108,18 @@ Lektra::setupKeybinding(const QString &action, const QStringList &keys) noexcept
             delete s;
             allShortcuts.removeAt(i);
             auto &otherKeys = m_config.keybinds[otherAction];
-            otherKeys.removeAll(key);
+            // The same key may be spelled differently there (ctrl+x, Ctrl+X)
+            otherKeys.removeIf([&](const QString &other)
+            {
+                return QKeySequence(other).toString(QKeySequence::PortableText)
+                       == newSeqNormalized;
+            });
             if (otherKeys.isEmpty())
+            {
                 m_config.keybinds.remove(otherAction);
+                if (m_command_manager->isKeyFunction(otherAction))
+                    m_command_manager->unreg(otherAction);
+            }
         }
 
         QShortcut *shortcut = new QShortcut(newSeq, this);

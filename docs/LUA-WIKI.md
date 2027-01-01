@@ -503,8 +503,14 @@ Keyboard binding helpers.
 - `lektra.keymap.set(command, keys: string[])`
   Set the key sequence(s) for a command. `keys` is a table of key strings.
 
+- `lektra.keymap.set(keys: string | string[], fn, { desc = ... })`
+  Bind keys to a function, without registering a command. `fn` gets the count
+  typed before the key, or nil. The mapping is listed in the command palette
+  under its first key, which is also its name for `unset` and `get`.
+
 - `lektra.keymap.unset(command)`
-  Remove all key bindings for a command.
+  Remove all key bindings for a command, or the mapping of a function (by its
+  first key).
 
 - `lektra.keymap.get(command) -> string[]`
   Return the current key bindings for a command.
@@ -515,6 +521,11 @@ Keyboard binding helpers.
 lektra.keymap.set("zoom_in",  { "Ctrl++", "=" })
 lektra.keymap.set("zoom_out", { "Ctrl+-", "-" })
 print(lektra.keymap.get("zoom_in")[1])  -- "Ctrl++"
+
+lektra.keymap.set("Ctrl+Shift+O", function(count)
+    lektra.ui.message("Hello " .. (count or 1), 2)
+end, { desc = "Say hello" })
+lektra.keymap.unset("Ctrl+Shift+O")
 ```
 
 ---

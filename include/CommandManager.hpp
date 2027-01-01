@@ -64,6 +64,21 @@ public:
         }
     }
 
+    // A command that stands for a function bound to a key with
+    // lektra.keymap.set(). It is named after the key, and goes away with it.
+    void setKeyFunction(const QString &name) noexcept
+    {
+        auto it = m_commands.find(name);
+        if (it != m_commands.end())
+            it->second.key_function = true;
+    }
+
+    bool isKeyFunction(const QString &name) const noexcept
+    {
+        auto it = m_commands.find(name);
+        return it != m_commands.end() && it->second.key_function;
+    }
+
     // Runs the command that was run most recently again, with the same
     // arguments, and the same count unless there is a new one. Returns false if
     // nothing has been run yet.
@@ -190,7 +205,8 @@ private:
         QString name; // not the alias
         QString description;
         CommandAction action;
-        bool repeatable = false;
+        bool repeatable   = false;
+        bool key_function = false;
     };
 
     // So that a mistyped count does not block the window for long
