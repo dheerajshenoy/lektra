@@ -1,6 +1,6 @@
 # TODO
 
-## This is a list of features and improvements that I want to implement in the future. The list is not exhaustive and is subject to change based on user feedback and my own priorities.
+Things I want to add or fix, in no fixed order.
 
 ## HIGH PRIORITY
 
@@ -9,8 +9,8 @@
 - [ ] Version diffing
 - [ ] Auto-reload discards unsaved annotations when the file changes on disk (`DocumentView::onFileReloadRequested`, `Model::reloadDocument`). Ask first when the document is modified. The undo stack is not cleared either, so old undo steps then refer to objects of the new file.
 - [ ] `relayoutForViewport` (EPUB and other reflowable formats, `Reflow.cpp`) is not waited for on close, reload or destruction, so it can use a freed document. Its result is also applied without checking that the same document is still open, so an old page count can end up on a new file. `fz_layout_document` cannot be interrupted. Measure how long it takes on a large EPUB first, then either:
-    + Wait for it: track it with `Model::trackWork`, and ignore the result if the document changed meanwhile. Small change, but closing a large book during a layout pauses until it is done. Preferred if the pause is short.
-    + Let it finish in the background: the layout keeps its own reference to the document (`fz_keep_document`). Closing never pauses, but the document is then freed later, on another thread.
+    + Wait for it (`Model::trackWork`) and drop the result if the document changed. Small change, but closing a large book during a layout pauses. Preferred if the pause is short.
+    + Let it finish in the background with its own reference (`fz_keep_document`). Never pauses, but the document is freed later, on another thread.
 - [ ] The crash handler has no alternate signal stack, so stack overflows are not reported; `backtrace()` is also not guaranteed safe there. It exits with `_exit(1)`, so no core dump is made.
 - [ ] Limit the page cache by bytes rather than page count.
 - [ ] Render ahead in the scroll direction instead of a fixed 3x3 window area, which is large on 4K screens.
@@ -35,37 +35,40 @@
 
 ## MEDIUM PRIORITY
 
-- [ ] Dynamic Modal Input Engine
-    + View:bind_key handles static keymaps, but full modal keybinding state transitions are missing.
-    + Missing APIs: `lektra.input.create_mode(mode_name, keymap_table)`
-    + `lektra.input.enter_mode(mode_name)`
-    + `lektra.input.exit_mode()`
-    + Use Case: Entering custom sub-modes (e.g., an "Annotation Mode" where h highlights, u underlines, and d deletes the target under cursor, or a Leader-key chord system like <Leader>f).
+- [ ] Compare two splits: pixel diff, onion skin or wipe, on top of `sync_view_all`
+- [ ] Reading ruler: a horizontal guide, or dim everything but the current line or paragraph
+- [ ] Show and hide PDF layers (optional content groups)
+- [ ] Book layout: option to pair pages without a separate cover. Page 0 is always a cover now.
+- [ ] Right-to-left page order for manga and Arabic/Hebrew books, for the spreads and for `page_next`/`page_prev`
+- [ ] Page labels (iv, xii, A-1) in the statusbar and `page_goto`, from `fz_page_label`
+- [ ] HEIC, AVIF and camera RAW (DNG, CR2, NEF, ARW)
+- [ ] ICC profiles: convert images to the color space of the display. `decodeMuPdfImage` uses `fz_default_color_params`, and `QImageReader` images are not converted.
+- [ ] Checkerboard behind transparent images
+- [ ] Images with several pages or sizes (TIFF, ICO)
+- [ ] Custom key modes from Lua: `lektra.input.create_mode(name, keymap)`, `enter_mode(name)`, `exit_mode()`. E.g. an annotation mode with `h` to highlight and `u` to underline, or a leader key.
 - [ ] Annotation save as temp file and auto-save on exit
 - [ ] Macros
-- [ ] Multi-Document / Workspace Search
-    + Search every open document at once and show the hits in a picker (file, page, snippet).
-    + Walk each tab's `DocumentContainer::getAllViews()`: a tab can hold several splits, each its own `DocumentView` and `Model`. Search each distinct `filePath()` once, so two splits of the same file don't give duplicate hits.
-    + Search through the models directly (`Model::search`) so no tab's own search highlights are touched. A tab that was never loaded (`tabs.lazy_load`) needs a temporary headless `Model`.
-    + `Model::SearchHit` has no text; add a snippet around each match.
-    + New `GlobalSearchPicker` (like `HighlightSearchPicker`), results streaming in per document, cancelled on a new query. Accepting a row goes to the focused split if it shows that file, else the first split with it, else loads the tab.
-    + `search_all` command and a Lua `lektra.search.all(query, opts)`. Start with open tabs; a folder scope can follow.
-    + Skip password-protected files and say so; skip reflow views at first.
+- [ ] Search all open documents, hits in a picker (file, page, snippet)
+    + Go through `DocumentContainer::getAllViews()` of each tab, and search each `filePath()` only once
+    + Use `Model::search` directly so the highlights of the tabs stay as they are. Tabs not loaded yet (`tabs.lazy_load`) need a temporary `Model`.
+    + `Model::SearchHit` has no text, needs a snippet
+    + `GlobalSearchPicker`, like `HighlightSearchPicker`. Show results as they come, cancel on a new query. Enter goes to a split that shows the file, the focused one first.
+    + `search_all` command and `lektra.search.all(query, opts)`. Open tabs first, a folder later.
+    + Skip password-protected files and say so. No reflow views at first.
 - [ ] Text hints: label words or lines like link hints, to select, yank or start caret mode there
-- [ ] CLI / headless control: run commands or Lua in a running instance (e.g. `lektra --eval '...'`), for shell, window manager and editor integration
-- [ ] Per-document persistent state: zoom, fit mode, narrowed region, layout and marks saved per file
+- [ ] Run commands or Lua in a running instance from the shell, e.g. `lektra --eval '...'`
+- [ ] Remember zoom, fit mode, narrowed region, layout and marks for each file
 - [ ] More Lua events: `OnAnnotationChanged` (edits, not just add/remove), `OnKeyPressed`
-- [ ] Command pipelines: chain commands in one binding or at the command prompt (e.g. `zoom_set 150; page_goto 1`)
-- [ ] Zotero Integration & Reference Inspection
+- [ ] Several commands in one binding or at the command prompt, e.g. `zoom_set 150; page_goto 1`
+- [ ] Zotero: look up and open references
 - LLM View
     - [ ] File attachment
-    - [ ] Summarization — when history exceeds a threshold, ask the model to summarize the conversation and replace old messages with the summary
+    - [ ] Summarize old messages when the history gets too long
 
 - [ ] Pin Tabs
-- [ ] Duplicating a tab keep the page, zoom and scroll position of the original tab.
+- [ ] Duplicating a tab should keep the page, zoom and scroll position
 - [ ] OCR for scanned pages
 - [ ] Encryption dialog with owner password and permissions
-- [ ] Toggle PDF layers (optional content)
 - [ ] Validate digital signatures, not just list them
 
 ### Reading and searching
@@ -95,12 +98,11 @@
 ## LOW PRIORITY
 
 - [ ] Reading statistics (time per document, pages read) exposed to Lua, e.g. for status bar widgets
-- [ ] Your reading position is saved as a chapter bookmark, so it survives font-size changes. (For reflowable documents, the bookmark is anchored to the chapter and a y-fraction of the chapter's height, so it survives font-size changes. For fixed-layout documents, the bookmark is anchored to the page number.)
 - [ ] Use `djvudec` for DjVu rendering (https://github.com/kjk/djvudec)
 - [ ] Citation preview for plain-text references
-- [ ] Bookmarks/history/sessions store raw `PageLocation{pageno,x,y}` (`include/PageLocation.hpp`), which an EPUB/reflowable-document relayout invalidates. Short-term (already shipped alongside reflow): clamp to new page count on load (approximately right page, not exact position). Real fix — anchoring EPUB bookmarks to `(chapter, uri-fragment, y-fraction)` like the outline now does (see `Model::resolveOutlineNode`) — is a `PageLocation`/`BookmarkManager` schema change and belongs in its own follow-up.
-- [ ] HDR / high bit depth image support: `rendering.hdr` config option, 16-bit decode (JXL, PNG, TIFF) into `QImage::Format_RGBA64` with its `QColorSpace`, and a wide-gamut/HDR `QSurfaceFormat` (scRGB or Rec.2020 PQ) on the OpenGL backend. Needs `Model::renderImage` checked to keep 16-bit through transform/scale, and real HDR output only works where the platform/compositor supports it.
-- [ ] EPUB/reflowable documents render as discrete book-like pages instead of a genuinely continuous flow (unlike mupdf). Root cause: `fz_layout_document(w, h, em)` chops each chapter's continuous flowed content into pages by dividing total flow height by `h` (`epub-doc.c`'s `ceilf(layout.b / page_h)`) — Lektra always passes a physical-page-sized `h` (`Model::layoutHeightPts()`), so every chapter gets fragmented into many short pages with hard breaks; `layout.spacing = 0` only hides the gap between items, it doesn't remove the underlying pagination. Fix: pass a much larger `h` for reflowable documents so each chapter becomes one continuous page. Tradeoff to resolve first: a chapter then renders as one potentially very tall bitmap — the existing viewport-clipped rendering (0.7.5) only applies above 2.5x zoom, so it may need extending to cover this case (or the height capped at some large-but-bounded value as a middle ground) to avoid rendering a whole long chapter in one shot at normal zoom.
+- [ ] Bookmarks, history and sessions store `PageLocation{pageno,x,y}`, which is wrong after an EPUB relayout. The page is only clamped to the new page count. Store chapter, URI fragment and y fraction instead, as the outline does (`Model::resolveOutlineNode`), so the position survives a new font size.
+- [ ] HDR and 16-bit images: decode JXL, PNG and TIFF to `QImage::Format_RGBA64` with their `QColorSpace`, and use a wide-gamut `QSurfaceFormat` with OpenGL (`rendering.hdr`). Check that `Model::renderImage` keeps 16 bits. Depends on the compositor.
+- [ ] Continuous flow for EPUB. `fz_layout_document` cuts each chapter into pages of the height we pass (`Model::layoutHeightPts()`), and `layout.spacing = 0` only hides the gaps. A much larger height gives one page per chapter, but that can be a very tall bitmap: clipped rendering only starts at 2.5x zoom. Extend it or cap the height.
 - [ ] Add CI: build on Linux and Windows, run the config schema test and `tests/pixmap_post_test.cpp`.
 - [ ] Add tests for saving, encryption, search and annotations, including corrupt, repaired and CMYK files, and run them with ASan and TSan.
 - [ ] Add one RAII-safe wrapper for "lock, `fz_try`, catch" and use it everywhere.
@@ -111,3 +113,22 @@
 
 - [ ] Ship debug information separately. Release builds use `-g`, and most of the 220 MB binary is debug sections; the crash reports need the symbols kept somewhere.
 - [ ] Read CBR and CB7 pages on demand instead of keeping the whole archive in memory
+
+## Lua API
+
+- [ ] `lektra.fs`: list_dir, exists, is_dir, stat, join, dirname, basename, ext
+- [ ] `lektra.json`: encode and decode
+- [ ] `lektra.toml.parse`
+- [ ] `view:add_overlay(pageno, rect, style)` and `view:clear_overlays()`, grouped by namespace: rectangles, lines, text and masks that are only drawn, and do not modify the document. Should work for images too.
+- [ ] `view:is_image()`, `view:is_animated()`, `view:is_reflowable()`, `view:is_encrypted()`
+- [ ] `view:caret_position()`: page, rect, line text, word under the caret
+- [ ] `view:find_text(query, opts)`: list of page, rects and context, without the search bar (`view:search()` uses it)
+- [ ] `view:render_region(pageno, rect, opts)`: PNG/JPEG bytes or a temporary file
+- [ ] `lektra.keymap.set(keys, fn, { desc = ... })` without registering a command first
+- [ ] Keymaps for one mode (caret, image, presentation) or file type, and `lektra.keymap.list()`, e.g. for a which-key picker
+- [ ] Events: `OnRotationChanged`, `OnLayoutChanged`, `OnFitChanged`, `OnLinkClicked` (return `false` to cancel), `OnBeforeCommand`, `OnKeyPress`
+- [ ] `lektra.ui.popover`: Markdown popup at the cursor or a place on the page, e.g. for a dictionary or BibTeX
+- [ ] `on_highlight` callback for pickers, to preview the current row
+- [ ] `on_click` callback for statusbar segments
+- [ ] `lektra.clipboard`: `has_image()`, `get_image()`, `set_image()`
+- [ ] `lektra.window`: list and focus windows, fullscreen, geometry
