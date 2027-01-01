@@ -347,6 +347,7 @@ public:
     void ScrollUp() noexcept;
     void ScrollDown_HalfPage() noexcept;
     void ScrollUp_HalfPage() noexcept;
+    void CenterView() noexcept;
     void ScrollLeft() noexcept;
     void ScrollRight() noexcept;
     void NextHit() noexcept;

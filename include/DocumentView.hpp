@@ -702,6 +702,9 @@ public:
     bool SelectTextRange(const PageLocation &from,
                          const PageLocation &to) noexcept;
     void ScrollUp_HalfPage() noexcept;
+    // Like vim's zz: in caret mode, scrolls the caret's line to the middle of
+    // the view. Otherwise centers the current page.
+    void CenterView() noexcept;
     void RotateClock() noexcept;
     // Turns the pages to `degrees`, a multiple of 90 (e.g. 0, 270 or -90).
     void setRotation(int degrees) noexcept;

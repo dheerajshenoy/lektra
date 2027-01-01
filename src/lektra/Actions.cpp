@@ -231,6 +231,13 @@ Lektra::ScrollUp_HalfPage() noexcept
 }
 
 void
+Lektra::CenterView() noexcept
+{
+    if (m_doc)
+        m_doc->CenterView();
+}
+
+void
 Lektra::RotateClock() noexcept
 {
     if (m_doc)

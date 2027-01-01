@@ -633,6 +633,11 @@ Lektra::initCommands() noexcept
     m_command_manager->reg("scroll_up_half_page", tr("Scroll up"),
                            [this](const QStringList &)
     { ScrollUp_HalfPage(); });
+    m_command_manager->reg(
+        "center_view",
+        tr("Center the current page, or the caret's line in caret mode (like "
+           "vim zz)"),
+        [this](const QStringList &) { CenterView(); });
 
     // Rotation / Flip
     m_command_manager->reg("rotate_clock", tr("Rotate page clockwise"),

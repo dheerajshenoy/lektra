@@ -864,6 +864,7 @@ Lektra::initDefaultKeybinds() noexcept
         {"scroll_right", "l"},
         {"scroll_down_half_page", "Ctrl+d"},
         {"scroll_up_half_page", "Ctrl+u"},
+        {"center_view", "z,z"},
         {"page_next", "Shift+j"},
         {"page_prev", "Shift+k"},
         {"page_first", "g,g"},

@@ -972,6 +972,41 @@ DocumentView::caretReturnToPage(std::function<void()> retry) noexcept
 }
 
 void
+DocumentView::CenterView() noexcept
+{
+    if (!m_caret_mode)
+    {
+        if (GraphicsImageItem *page = m_page_items_hash.value(m_pageno))
+            m_gview->centerOn(page->mapToScene(page->fullRect().center()));
+        return;
+    }
+
+    if (!caretReturnToPage([this] { CenterView(); }))
+        return;
+
+    const QRectF rect
+        = caretSceneRect(m_caret_chars, m_caret_pageno, m_caret_index);
+    if (rect.isEmpty())
+        return;
+
+    // Only scroll sideways if the caret is out of view there: renderCaret()
+    // also does it when the caret is just close to the edge.
+    const QRectF visible
+        = m_gview->mapToScene(m_gview->viewport()->rect()).boundingRect();
+    const bool keepX
+        = rect.left() >= visible.left() && rect.right() <= visible.right();
+    const int x = m_hscroll->value();
+
+    renderCaret();
+    if (keepX)
+        m_hscroll->setValue(x);
+
+    m_vscroll->setValue(m_vscroll->value()
+                        + m_gview->mapFromScene(rect.center()).y()
+                        - m_gview->viewport()->height() / 2);
+}
+
+void
 DocumentView::caretLocate() noexcept
 {
     if (!m_caret_mode)
