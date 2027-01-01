@@ -901,6 +901,7 @@ private:
     void initLuaUtils() noexcept;
     void initLuaClipboard() noexcept;
     void initLuaPaths() noexcept;
+    void initLuaFs() noexcept;
     void initLuaJob() noexcept;
     void initLuaAsync() noexcept;
     void initLuaStatusbar() noexcept;

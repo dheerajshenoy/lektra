@@ -245,9 +245,10 @@ newEnvironment(lua_State *L)
 
     // lektra, without job: the assistant must not be able to run commands
     // (os.execute is not available to it either)
-    // no background commands, and no paths of the user's computer
+    // no background commands, and no paths or files of the user's computer
     static const char *const kNoJob[]
-        = {"job", "paths", "statusbar", "async", "await", "sleep", nullptr};
+        = {"job",   "paths", "fs",    "statusbar",
+           "async", "await", "sleep", nullptr};
     copyGlobalTable(L, copies, "lektra", kNoJob);
 
     lua_pushstring(L, "Lua 5.1");

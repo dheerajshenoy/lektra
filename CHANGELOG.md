@@ -22,6 +22,7 @@
 - Exporting pages no longer freezes the window; a longer export shows its progress and can be cancelled. The `export_pages` command now returns before the files are written
 - Lua: `view:export_pages()` takes a callback to write the files in the background
 - Add `lektra.quit()` to the Lua API
+- Lua: add `lektra.fs` to look at files and folders (`list_dir`, `exists`, `is_dir`, `stat`) and to work with paths (`join`, `dirname`, `basename`, `ext`). `list_dir` takes a callback to read a slow folder in the background
 - Add optional text thickening (`behavior.text_weight`, toggle with `:text_weight`) to keep thin text readable when zoomed out or inverted
 - Add a Window menu (splits and tabs) and many more actions to the menubar: search, copy, rotate/flip, zoom reset, reload, bookmarks, presentation mode and more
 - Add `behavior.max_image_size_mb` to limit the size of images that get loaded (default 4096 MB, 0 for no limit)
