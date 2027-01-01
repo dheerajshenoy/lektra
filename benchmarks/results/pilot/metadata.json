@@ -1,0 +1,213 @@
+{
+  "date": "2027-01-01T12:16:13",
+  "reps": 2,
+  "seed": 1,
+  "system": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "threads": 14,
+    "ram_gib": 15.1,
+    "kernel": "6.18.71-2-lts",
+    "governor": "performance",
+    "ac_power": true,
+    "gpu": "00:02.0 VGA compatible controller: Intel Corporation Meteor Lake-P [Intel Graphics] (rev 08)",
+    "compositor": "sway version 1.12"
+  },
+  "display": {
+    "size": [
+      1600,
+      1000
+    ],
+    "hz": 120,
+    "measured_region": [
+      40,
+      120,
+      1540,
+      940
+    ]
+  },
+  "viewers": {
+    "lektra": {
+      "label": "Lektra",
+      "engine": "MuPDF",
+      "version": "v0.8.2-133-g6452787",
+      "backend": "Wayland",
+      "presses_2x": 3,
+      "presses_8x": 9,
+      "keys": {
+        "next": "shift+j",
+        "goto": "ctrl+g sleep:400 text:{page} sleep:200 Return",
+        "zoom_in": "equal",
+        "zoom_out": "minus",
+        "search": "slash sleep:400 text:{term} sleep:200 Return"
+      },
+      "broken": {}
+    },
+    "okular": {
+      "label": "Okular",
+      "engine": "Poppler",
+      "version": "okular 26.12.0-1",
+      "backend": "Wayland",
+      "presses_2x": 2,
+      "presses_8x": 4,
+      "keys": {
+        "next": "Right",
+        "goto": "ctrl+g sleep:400 text:{page} sleep:200 Return",
+        "zoom_in": "ctrl+equal",
+        "zoom_out": "ctrl+minus",
+        "search": "ctrl+f sleep:400 text:{term} sleep:200 Return"
+      },
+      "broken": {}
+    },
+    "qpdfview": {
+      "label": "qpdfview",
+      "engine": "Poppler",
+      "version": "qpdfview 0.5.0-3",
+      "backend": "Wayland",
+      "presses_2x": 7,
+      "presses_8x": 22,
+      "keys": {
+        "next": "Right",
+        "goto": "ctrl+j sleep:400 text:{page} sleep:200 Return",
+        "zoom_in": "ctrl+Up",
+        "zoom_out": "ctrl+Down",
+        "search": "ctrl+f sleep:400 text:{term} sleep:200 Return"
+      },
+      "broken": {}
+    },
+    "sioyek": {
+      "label": "Sioyek",
+      "engine": "MuPDF",
+      "version": "sioyek3-alpha1-1-geb92653",
+      "backend": "Wayland",
+      "presses_2x": 4,
+      "presses_8x": 11,
+      "keys": {
+        "next": "ctrl+Next",
+        "goto": "Home sleep:400 text:{page} sleep:200 Return",
+        "zoom_in": "plus",
+        "zoom_out": "minus",
+        "search": "slash sleep:400 text:{term} sleep:200 Return"
+      },
+      "broken": {}
+    },
+    "evince": {
+      "label": "Evince",
+      "engine": "Poppler",
+      "version": "evince 1:48.7-1",
+      "backend": "Wayland",
+      "presses_2x": 4,
+      "presses_8x": 11,
+      "keys": {
+        "next": "ctrl+Next",
+        "goto": "ctrl+l sleep:400 text:{page} sleep:200 Return",
+        "zoom_in": "ctrl+equal",
+        "zoom_out": "ctrl+minus",
+        "search": "ctrl+f sleep:400 text:{term} sleep:200 Return"
+      },
+      "broken": {}
+    },
+    "atril": {
+      "label": "Atril",
+      "engine": "Poppler",
+      "version": "atril 1.28.10-1",
+      "backend": "XWayland",
+      "presses_2x": 4,
+      "presses_8x": 11,
+      "keys": {
+        "next": "ctrl+Next",
+        "goto": "ctrl+l sleep:400 text:{page} sleep:200 Return",
+        "zoom_in": "ctrl+equal",
+        "zoom_out": "ctrl+minus",
+        "search": "ctrl+f sleep:400 text:{term} sleep:200 Return"
+      },
+      "broken": {
+        "goto": "the page box of Atril 1.28.10 always goes to page 1"
+      }
+    },
+    "papers": {
+      "label": "Papers",
+      "engine": "Poppler",
+      "version": "papers 51.1-1",
+      "backend": "Wayland",
+      "presses_2x": 4,
+      "presses_8x": 11,
+      "keys": {
+        "next": "ctrl+Next",
+        "goto": "ctrl+l sleep:400 text:{page} sleep:200 Return",
+        "zoom_in": "ctrl+equal",
+        "zoom_out": "ctrl+minus",
+        "search": "ctrl+f sleep:400 text:{term} sleep:200 Return"
+      },
+      "broken": {}
+    },
+    "zathura": {
+      "label": "Zathura",
+      "engine": "MuPDF",
+      "version": "zathura 2026.12.22-1",
+      "backend": "Wayland",
+      "presses_2x": 7,
+      "presses_8x": 22,
+      "keys": {
+        "next": "shift+j",
+        "goto": "text:{page} shift+g",
+        "zoom_in": "plus",
+        "zoom_out": "minus",
+        "search": "slash sleep:400 text:{term} sleep:200 Return"
+      },
+      "broken": {}
+    }
+  },
+  "libraries": [
+    "poppler 26.12.0-1",
+    "libmupdf 1.28.7-2",
+    "zathura-pdf-mupdf 2026.12.23-1",
+    "zathura-djvu 2026.12.22-1",
+    "djvulibre 3.5.30.1-1",
+    "qt6-base 6.12.1-2",
+    "gtk3 1:3.24.52-2",
+    "gtk4 1:4.24.2-1",
+    "mesa 1:26.3.3-1"
+  ],
+  "docs": {
+    "map": {
+      "file": "2025-departmental-map.pdf",
+      "bytes": 10015623,
+      "format": "pdf",
+      "sha256": "17392c9a8114ad75eefcf91f82d994c155c860105469a1b91eb90dec092661f4",
+      "jump_page": null,
+      "search_term": null
+    },
+    "intel": {
+      "file": "intel-big.pdf",
+      "bytes": 32552774,
+      "format": "pdf",
+      "sha256": "aec8451a54f9f8cd5c29419031a865a186eb90c9977f19f0b8348ed2e0ce9e63",
+      "jump_page": 2500,
+      "search_term": "hottest"
+    },
+    "djvu": {
+      "file": "kinginyellow00chamrich.djvu",
+      "bytes": 5351676,
+      "format": "djvu",
+      "sha256": "049f46203b79a3270b373063c6e236b469b67e3587dfbd9412132e7e32086a96",
+      "jump_page": 150,
+      "search_term": null
+    },
+    "epub": {
+      "file": "accessible_epub_3.epub",
+      "bytes": 4051892,
+      "format": "epub",
+      "sha256": "67f75b8e3cd1abe4bb143d91d5424191d5af3115c9d26ff029a38e19f8d16feb",
+      "jump_page": null,
+      "search_term": null
+    },
+    "cbz": {
+      "file": "Hi Flier Kite Catalog 1977.cbz",
+      "bytes": 6147106,
+      "format": "cbz",
+      "sha256": "5e1574a65c2e137616126a27ea8114fbdd9a7c1e06f9b9158299b99e2ffcef19",
+      "jump_page": null,
+      "search_term": null
+    }
+  }
+}

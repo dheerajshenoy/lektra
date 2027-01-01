@@ -1,0 +1,103 @@
+[1/740 12s] (0, 'okular', 'cbz', 'warm') ok
+[2/740 15s] (0, 'papers', 'intel', 'cold') ok
+[3/740 17s] (0, 'qpdfview', 'djvu', 'cold') ok
+[4/740 37s] (0, 'sioyek', 'intel', 'warm') ok
+[5/740 69s] (0, 'qpdfview', 'map', 'warm') ok
+[6/740 82s] (0, 'lektra', 'intel', 'warm') ok
+[7/740 106s] (0, 'okular', 'map', 'warm') ok
+[8/740 108s] (0, 'evince', 'cbz', 'cold') ok
+[9/740 157s] (0, 'atril', 'map', 'warm') ok
+[10/740 165s] (0, 'lektra', 'epub', 'warm') ok
+[11/740 167s] (0, 'atril', 'cbz', 'cold') ok
+[12/740 180s] (0, 'evince', 'cbz', 'warm') ok
+[13/740 183s] (0, 'qpdfview', 'intel', 'cold') ok
+[14/740 197s] (0, 'okular', 'intel', 'warm') ok
+[15/740 210s] (0, 'atril', 'cbz', 'warm') ok
+[16/740 218s] (0, 'lektra', 'intel', 'search') ok
+[17/740 232s] (0, 'qpdfview', 'intel', 'warm') ok
+[18/740 236s] (0, 'qpdfview', 'map', 'cold') ok
+[19/740 245s] (0, 'okular', 'map', 'cold') ok
+[20/740 253s] (0, 'evince', 'intel', 'search') ok
+[21/740 255s] (0, 'evince', 'djvu', 'cold') ok
+[22/740 263s] (0, 'zathura', 'intel', 'search') ok
+[23/740 295s] (0, 'evince', 'map', 'cold') ok
+[24/740 307s] (0, 'lektra', 'djvu', 'warm') ok
+[25/740 316s] (0, 'sioyek', 'epub', 'warm') ok
+[26/740 326s] (0, 'papers', 'intel', 'search') ok
+[27/740 363s] (0, 'okular', 'intel', 'search') ok
+[28/740 366s] (0, 'evince', 'intel', 'cold') ok
+[29/740 383s] (0, 'atril', 'map', 'cold') ok
+[30/740 389s] (0, 'sioyek', 'map', 'cold') ok
+[31/740 402s] (0, 'papers', 'djvu', 'warm') ok
+[32/740 414s] (0, 'lektra', 'cbz', 'warm') ok
+[33/740 416s] (0, 'papers', 'djvu', 'cold') ok
+[34/740 418s] (0, 'lektra', 'epub', 'cold') ok
+[35/740 427s] (0, 'atril', 'intel', 'search') ok
+[36/740 440s] (0, 'okular', 'djvu', 'warm') ok
+[37/740 454s] (0, 'sioyek', 'cbz', 'warm') ok
+[38/740 464s] (0, 'papers', 'map', 'cold') ok
+[39/740 491s] (0, 'atril', 'epub', 'warm') ok
+[40/740 494s] (0, 'atril', 'epub', 'cold') ok
+[41/740 509s] (0, 'papers', 'intel', 'warm') ok
+[42/740 511s] (0, 'lektra', 'djvu', 'cold') ok
+[43/740 513s] (0, 'okular', 'djvu', 'cold') ok
+[44/740 526s] (0, 'zathura', 'djvu', 'warm') ok
+[45/740 528s] (0, 'zathura', 'epub', 'cold') ok
+[46/740 531s] (0, 'okular', 'intel', 'cold') ok
+[47/740 563s] (0, 'sioyek', 'map', 'warm') ok
+[48/740 577s] (0, 'zathura', 'intel', 'warm') ok
+[49/740 605s] (0, 'zathura', 'map', 'warm') ok
+[50/740 617s] (0, 'evince', 'djvu', 'warm') ok
+[51/740 620s] (0, 'papers', 'cbz', 'cold') ok
+[52/740 635s] (0, 'evince', 'intel', 'warm') ok
+[53/740 648s] (0, 'qpdfview', 'djvu', 'warm') ok
+[54/740 663s] (0, 'lektra', 'map', 'warm') ok
+[55/740 665s] (0, 'atril', 'djvu', 'cold') ok
+[56/740 667s] (0, 'okular', 'cbz', 'cold') ok
+[57/740 670s] (0, 'zathura', 'intel', 'cold') ok
+[58/740 679s] (0, 'sioyek', 'intel', 'search') ok
+[59/740 718s] (0, 'qpdfview', 'intel', 'search') ok
+[60/740 720s] (0, 'zathura', 'djvu', 'cold') ok
+[61/740 723s] (0, 'sioyek', 'cbz', 'cold') ok
+[62/740 728s] (0, 'lektra', 'map', 'cold') ok
+[63/740 741s] (0, 'atril', 'intel', 'warm') ok
+[64/740 767s] (0, 'papers', 'map', 'warm') ok
+[65/740 775s] (0, 'sioyek', 'intel', 'cold') ok
+[66/740 786s] (0, 'atril', 'djvu', 'warm') ok
+[67/740 794s] (0, 'zathura', 'epub', 'warm') ok
+[68/740 796s] (0, 'sioyek', 'epub', 'cold') ok
+[69/740 798s] (0, 'lektra', 'cbz', 'cold') ok
+[70/740 802s] (0, 'zathura', 'map', 'cold') wrong_output
+[71/740 804s] (0, 'atril', 'intel', 'cold') ok
+[72/740 864s] (0, 'evince', 'map', 'warm') ok
+[73/740 877s] (0, 'papers', 'cbz', 'warm') ok
+[74/740 879s] (0, 'lektra', 'intel', 'cold') ok
+[75/740 893s] (1, 'lektra', 'map', 'warm') ok
+[76/740 895s] (1, 'zathura', 'intel', 'cold') ok
+[77/740 918s] (1, 'sioyek', 'map', 'warm') ok
+[78/740 926s] (1, 'zathura', 'epub', 'warm') ok
+[79/740 940s] (1, 'qpdfview', 'intel', 'warm') ok
+[80/740 943s] (1, 'atril', 'epub', 'cold') ok
+[81/740 975s] (1, 'evince', 'map', 'cold') ok
+[82/740 976s] (1, 'okular', 'cbz', 'cold') ok
+[83/740 985s] (1, 'lektra', 'cbz', 'warm') ok
+[84/740 994s] (1, 'okular', 'map', 'cold') ok
+Traceback (most recent call last):
+  File "/home/dheeraj/Gits/my/lektra/benchmarks/bench.py", line 288, in <module>
+    main()
+    ~~~~^^
+  File "/home/dheeraj/Gits/my/lektra/benchmarks/bench.py", line 284, in main
+    Bench(a, s).go()
+    ~~~~~~~~~~~~~~^^
+  File "/home/dheeraj/Gits/my/lektra/benchmarks/bench.py", line 224, in go
+    st = self.one(*j)
+  File "/home/dheeraj/Gits/my/lektra/benchmarks/bench.py", line 193, in one
+    res = run.wait(t, shot, timeout=90000, still=still)
+  File "/home/dheeraj/Gits/my/lektra/benchmarks/session.py", line 145, in wait
+    return self.s.cmd(f"wait {t0} {self.cg} {quiet} {timeout} {shot} {still}")
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/dheeraj/Gits/my/lektra/benchmarks/session.py", line 70, in cmd
+    return json.loads(self.probe.stdout.readline())
+                      ~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+KeyboardInterrupt
+'python3' terminated by signal INT.
