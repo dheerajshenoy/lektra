@@ -65,6 +65,7 @@
 
 ### Bug Fixes
 
+- Zooming a document rotated 90° or 270° no longer flickers or shifts the page
 - Selecting text: the last lines of a page or paragraph are no longer left out when the selection goes on to the next page, or ends beside or below a short line. The same goes for highlighting, underlining and commenting a selection
 - Copying a selection always copies the text that is shown as selected; in pages with columns it could be different text
 - The number of splits is shown on the tab that has them; with the tabs at the top or bottom it was always on the first tab

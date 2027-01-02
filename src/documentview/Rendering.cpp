@@ -2487,16 +2487,13 @@ DocumentView::repositionPages()
         {
             // Scale the existing image so its height matches the target
             // physical pixel height for *this* page at the new zoom level.
-            // For images rotated 90°/270° the rendered height corresponds to
+            // When rotated 90°/270° the rendered height corresponds to
             // the original page width, so swap the dimension used.
             const auto pageDimR = m_model->page_dimension_pts(i);
             item->setCrop(pageCropFraction(i));
             const double rot90
                 = std::fmod(std::abs(m_model->rotation()), 360.0);
-            const bool swapped
-                = (rot90 == 90.0 || rot90 == 270.0)
-                  && (m_model->isImage()
-                      || m_model->fileType() == Model::FileType::DJVU);
+            const bool swapped = (rot90 == 90.0 || rot90 == 270.0);
             const double heightPts
                 = swapped ? pageDimR.width_pts : pageDimR.height_pts;
             const double targetPixelHeight = heightPts * m_model->DPR()
