@@ -65,6 +65,7 @@
 
 ### Bug Fixes
 
+- `search`, `search_regex`, `search_below` and `search_above` now search for the full multi-word query, and CLI/IPC `--command` strings support quoting and escaping for arguments with spaces or `;`
 - Toggling None mode no longer turns on visual line mode
 - `behavior.open_last_visited` now opens the last visited file and restores its page when launching Lektra without file or session arguments
 - Zooming a document rotated 90° or 270° no longer flickers or shifts the page

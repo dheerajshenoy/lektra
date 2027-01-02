@@ -298,17 +298,99 @@ Lektra::openRequested(const OpenRequest &request) noexcept
         m_tab_widget->setCurrentIndex(m_tab_widget->indexOf(firstTab));
 }
 
+// Splits a CLI/IPC command string on ';' into commands and on whitespace into
+// arguments, respecting single/double quotes and backslash escapes so
+// arguments can contain spaces and ';'.
+static QList<QStringList>
+parseCommandList(const QString &input)
+{
+    QList<QStringList> result;
+    QStringList currentArgs;
+    QString token;
+    bool hasToken = false;
+    QChar quote;
+
+    auto flushToken = [&]()
+    {
+        if (hasToken)
+        {
+            currentArgs.push_back(std::move(token));
+            token.clear();
+            hasToken = false;
+        }
+    };
+    auto flushCommand = [&]()
+    {
+        flushToken();
+        if (!currentArgs.isEmpty())
+        {
+            result.push_back(std::move(currentArgs));
+            currentArgs.clear();
+        }
+    };
+
+    for (int i = 0; i < input.size(); ++i)
+    {
+        const QChar c = input.at(i);
+        if (!quote.isNull())
+        {
+            if (c == quote)
+            {
+                quote = QChar();
+            }
+            else if (quote == QLatin1Char('"') && c == QLatin1Char('\\')
+                     && i + 1 < input.size()
+                     && (input.at(i + 1) == QLatin1Char('"')
+                         || input.at(i + 1) == QLatin1Char('\\')))
+            {
+                token.append(input.at(++i));
+            }
+            else
+            {
+                token.append(c);
+            }
+            hasToken = true;
+            continue;
+        }
+
+        if (c == QLatin1Char('\'') || c == QLatin1Char('"'))
+        {
+            quote    = c;
+            hasToken = true;
+        }
+        else if (c == QLatin1Char('\\') && i + 1 < input.size())
+        {
+            token.append(input.at(++i));
+            hasToken = true;
+        }
+        else if (c == QLatin1Char(';'))
+        {
+            flushCommand();
+        }
+        else if (c.isSpace())
+        {
+            flushToken();
+        }
+        else
+        {
+            token.append(c);
+            hasToken = true;
+        }
+    }
+
+    flushCommand();
+    return result;
+}
+
 void
 Lektra::runRequestedCommands(const OpenRequest &request) noexcept
 {
     if (request.syncViews)
         SyncViews();
 
-    const QStringList commands
-        = request.commands.split(';', Qt::SkipEmptyParts);
-    for (const QString &command : commands)
+    const QList<QStringList> commands = parseCommandList(request.commands);
+    for (const QStringList &parts : commands)
     {
-        const QStringList parts = command.split(' ', Qt::SkipEmptyParts);
         if (parts.isEmpty())
             continue;
 

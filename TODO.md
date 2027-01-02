@@ -21,9 +21,7 @@ Things I want to add or fix, in no fixed order.
 ### Bugs
 
 - [ ] Searching a narrowed page range misses pages that are not loaded (`filterHitsToNarrow` needs the page item; use the page size from the layout).
-- [ ] `search`, `search_regex`, `search_below` and `search_above` only use their first word. Commands from the CLI and IPC have no quoting, so an argument cannot contain a space or `;`.
 - [ ] "Change Color" for selected annotations cannot be undone, and reads the old colour from the current page rather than the annotation's page. Use `AnnotColorCommand` in an undo macro.
-- [ ] Temporary PNG files from dragging an image out, or opening a region in a viewer, are never deleted.
 
 ### Performance and memory
 

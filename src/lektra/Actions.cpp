@@ -1453,7 +1453,7 @@ Lektra::Search(const QStringList &args) noexcept
     }
     else
     {
-        m_doc->Search(args.at(0), false);
+        m_doc->Search(args.join(' '), false);
     }
 }
 
@@ -1471,7 +1471,7 @@ Lektra::SearchRegex(const QStringList &args) noexcept
     }
     else
     {
-        m_doc->Search(args.at(0), true);
+        m_doc->Search(args.join(' '), true);
     }
 }
 
@@ -1500,7 +1500,7 @@ Lektra::SearchDirectional(const QStringList &args,
     }
     else
     {
-        m_doc->Search(args.at(0), false);
+        m_doc->Search(args.join(' '), false);
     }
 }
 
