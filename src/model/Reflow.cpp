@@ -5,6 +5,10 @@
 #include <QtConcurrent/QtConcurrent>
 #include <algorithm>
 #include <array>
+#include <map>
+#include <mutex>
+#include <string>
+#include <tuple>
 #ifdef HAVE_FONTCONFIG
     #include <fontconfig/fontconfig.h>
 #else
@@ -31,22 +35,22 @@ mupdf_unlock_mutex(void *user, int lock)
 }
 #ifdef HAVE_FONTCONFIG
 
-// Lets documents (EPUB/FB2 text styled with a font-family) use fonts that are
-// installed on the system. Only an exact family match is accepted: otherwise
-// fontconfig would answer every unknown name with its default font and
-// override MuPDF's own built-in font handling.
-static fz_font *
-load_system_font(fz_context *ctx, const char *name, int bold, int italic,
-                 int /*needs_exact_metrics*/)
+struct SystemFont
 {
-    if (!FcInit())
-        return nullptr;
+    std::string file; // empty if there is no such font
+    int index = 0;    // face within a .ttc collection
+};
 
-    fz_font *font   = nullptr;
-    FcPattern *pat  = FcPatternCreate();
-    FcPattern *best = nullptr;
+// Only an exact family match is accepted: otherwise fontconfig would answer
+// every unknown name with its default font and override MuPDF's own built-in
+// font handling.
+static SystemFont
+find_system_font(const char *name, bool bold, bool italic)
+{
+    SystemFont font;
+    FcPattern *pat = FcInit() ? FcPatternCreate() : nullptr;
     if (!pat)
-        return nullptr;
+        return font;
 
     FcPatternAddString(pat, FC_FAMILY, reinterpret_cast<const FcChar8 *>(name));
     FcPatternAddInteger(pat, FC_WEIGHT,
@@ -57,32 +61,58 @@ load_system_font(fz_context *ctx, const char *name, int bold, int italic,
     FcDefaultSubstitute(pat);
 
     FcResult result;
-    best = FcFontMatch(nullptr, pat, &result);
-    if (best)
+    if (FcPattern *best = FcFontMatch(nullptr, pat, &result))
     {
         FcChar8 *family = nullptr;
         FcChar8 *file   = nullptr;
-        int index       = 0;
         if (FcPatternGetString(best, FC_FAMILY, 0, &family) == FcResultMatch
             && FcPatternGetString(best, FC_FILE, 0, &file) == FcResultMatch
-            && qstrnicmp(reinterpret_cast<const char *>(family), name,
-                         strlen(name))
-                   == 0
-            && strlen(reinterpret_cast<const char *>(family)) == strlen(name))
+            && qstricmp(reinterpret_cast<const char *>(family), name) == 0)
         {
-            FcPatternGetInteger(best, FC_INDEX, 0, &index);
-            fz_var(font);
-            fz_try(ctx) font = fz_new_font_from_file(
-                ctx, nullptr, reinterpret_cast<const char *>(file), index, 0);
-            fz_catch(ctx)
-            {
-                font = nullptr;
-                fz_ignore_error(ctx);
-            }
+            font.file = reinterpret_cast<const char *>(file);
+            FcPatternGetInteger(best, FC_INDEX, 0, &font.index);
         }
         FcPatternDestroy(best);
     }
     FcPatternDestroy(pat);
+    return font;
+}
+
+// Lets documents (EPUB/FB2 text styled with a font-family) use fonts that are
+// installed on the system. MuPDF asks for a font that is missing again for
+// every piece of text, thousands of times in a long book, so the answers are
+// kept.
+static fz_font *
+load_system_font(fz_context *ctx, const char *name, int bold, int italic,
+                 int /*needs_exact_metrics*/)
+{
+    static std::mutex mutex;
+    static std::map<std::tuple<std::string, bool, bool>, SystemFont> known;
+
+    SystemFont found;
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        const auto [it, added]
+            = known.try_emplace({name, bold != 0, italic != 0});
+        if (added)
+            it->second = find_system_font(name, bold, italic);
+        found = it->second;
+    }
+    if (found.file.empty())
+        return nullptr;
+
+    fz_font *font = nullptr;
+    fz_var(font);
+    fz_try(ctx)
+    {
+        font = fz_new_font_from_file(ctx, nullptr, found.file.c_str(),
+                                     found.index, 0);
+    }
+    fz_catch(ctx)
+    {
+        font = nullptr;
+        fz_ignore_error(ctx);
+    }
     return font;
 }
 #endif
