@@ -19,14 +19,6 @@
 <a href="https://codeberg.org/lektra/lektra/src/branch/main/LICENSE"><img alt="Static Badge" src="https://img.shields.io/badge/LICENSE-AGPL--3.0-darkgreen?style=for-the-badge"></a>
 </p>
 
-# Screenshots @ Homepage
-
-<a href="https://dheerajshenoy.github.io/lektra/" target="_blank">Check out the homepage</a>
-
-# Documentation
-
-Read the [documentation](https://lektra.readthedocs.io/en/latest/) for more information on how to use Lektra.
-
 # Supported file types
 
 ### Documents
