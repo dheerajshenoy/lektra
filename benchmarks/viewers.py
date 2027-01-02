@@ -145,14 +145,6 @@ class Atril(GnomeStyle):
     env = {"GSETTINGS_BACKEND": "keyfile", "GDK_BACKEND": "x11"}
     broken = {"goto": "the page box of Atril 1.28.10 always goes to page 1"}
 
-
-class Papers(GnomeStyle):
-    name, label, engine = "papers", "Papers", "Poppler"
-    formats = {PDF, DJVU, CBZ}
-    schema = "org/gnome/papers/default"
-    limited = {("map", "zoom_deep"): "stops at about 4.6x"}
-
-
 class Zathura(Viewer):
     name, label, engine = "zathura", "Zathura", "MuPDF"
     # CBZ needs the optional zathura-cb plugin
