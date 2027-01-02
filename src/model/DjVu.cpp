@@ -685,62 +685,71 @@ Model::renderDjvuPage(const RenderJob &job,
 
     if (image.isNull())
     {
-        std::lock_guard<std::mutex> lock(m_doc_mutex);
-
-        // Given up on while it waited for another page
-        if (m_render_cancelled.load(std::memory_order_acquire)
-            || (cancel && cancel->cancelled()))
+        float w_pts = 0.0f;
+        float h_pts = 0.0f;
         {
-            result.cancelled = true;
-            return result;
-        }
+            std::lock_guard<std::mutex> lock(m_doc_mutex);
 
-        const DjvuPage page = djvuPage(pageno);
-        if (!page.page)
-            return result;
-
-        const float w_pts = static_cast<float>(page.width) / page.dpi * 72.0f;
-        const float h_pts = static_cast<float>(page.height) / page.dpi * 72.0f;
-        {
-            std::lock_guard<std::mutex> dimlock(m_page_dim_mutex);
-            m_page_dim_cache.set(pageno, w_pts, h_pts);
-        }
-
-        // job.zoom is zoom * dpi * dpr — same scale logic as the MuPDF path
-        const QSize full = djvuSizeAt(page.width, page.height, page.dpi,
-                                      job.zoom, rotation);
-        if (full.isEmpty())
-            return result;
-
-        const QRect region = job.regionToRender(full.width(), full.height());
-        if (!region.isEmpty())
-        {
-            image = drawDjvuPage(
-                page, rotation, full,
-                unflippedRegion(region, full, job.flip_h, job.flip_v));
-            applyDjvuColors(image);
-            result.partial   = true;
-            result.full_size = full;
-            result.region    = region;
-        }
-        else
-        {
-            image = drawDjvuPage(page, rotation, full, QRect({0, 0}, full));
-            applyDjvuColors(image);
-            if (!image.isNull())
+            // Given up on while it waited for another page
+            if (m_render_cancelled.load(std::memory_order_acquire)
+                || (cancel && cancel->cancelled()))
             {
-                // The image stands in for the display list of other documents.
-                // DjVu has no PDF links or annotations.
-                PageCacheEntry entry;
-                entry.pageno         = pageno;
-                entry.bounds         = {0, 0, w_pts, h_pts};
-                entry.cached_image   = image;
-                entry.image_dpi      = job.zoom;
-                entry.image_rotation = rotation;
-
-                std::lock_guard<std::recursive_mutex> cache(m_page_cache_mutex);
-                m_page_lru_cache.put(pageno, std::move(entry));
+                result.cancelled = true;
+                return result;
             }
+
+            // Must not outlive the lock: letting go of the page may release it
+            // in DjVuLibre
+            const DjvuPage page = djvuPage(pageno);
+            if (!page.page)
+                return result;
+
+            w_pts = static_cast<float>(page.width) / page.dpi * 72.0f;
+            h_pts = static_cast<float>(page.height) / page.dpi * 72.0f;
+            {
+                std::lock_guard<std::mutex> dimlock(m_page_dim_mutex);
+                m_page_dim_cache.set(pageno, w_pts, h_pts);
+            }
+
+            // job.zoom is zoom * dpi * dpr — same scale logic as the MuPDF path
+            const QSize full = djvuSizeAt(page.width, page.height, page.dpi,
+                                          job.zoom, rotation);
+            if (full.isEmpty())
+                return result;
+
+            const QRect region
+                = job.regionToRender(full.width(), full.height());
+            if (!region.isEmpty())
+            {
+                image = drawDjvuPage(
+                    page, rotation, full,
+                    unflippedRegion(region, full, job.flip_h, job.flip_v));
+                result.partial   = true;
+                result.full_size = full;
+                result.region    = region;
+            }
+            else
+            {
+                image = drawDjvuPage(page, rotation, full, QRect({0, 0}, full));
+            }
+        }
+
+        // Without the lock, so that other pages and the text can be read
+        applyDjvuColors(image);
+
+        if (!image.isNull() && !result.partial)
+        {
+            // The image stands in for the display list of other documents.
+            // DjVu has no PDF links or annotations.
+            PageCacheEntry entry;
+            entry.pageno         = pageno;
+            entry.bounds         = {0, 0, w_pts, h_pts};
+            entry.cached_image   = image;
+            entry.image_dpi      = job.zoom;
+            entry.image_rotation = rotation;
+
+            std::lock_guard<std::recursive_mutex> cache(m_page_cache_mutex);
+            m_page_lru_cache.put(pageno, std::move(entry));
         }
     }
 
@@ -806,10 +815,11 @@ Model::renderDjvuPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
         }
         image = drawDjvuPage(page, rotation, full,
                              unflippedRegion(region, full, flip_h, flip_v));
-        applyDjvuColors(image);
     }
     if (image.isNull())
         return {};
+
+    applyDjvuColors(image);
 
     if (m_invert_color)
         image.invertPixels();

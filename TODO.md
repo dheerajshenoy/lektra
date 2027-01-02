@@ -35,7 +35,7 @@ Things I want to add or fix, in no fixed order.
 - [ ] Reuse the fused `pixmap_post` LUT pass in `renderPtsRegion` and `imageAt` (`Render.cpp`) instead of separate `fz_tint_pixmap`, `fz_invert_pixmap`, and `applyHighContrastSamples` passes, and render directly into caller-owned memory in `renderPtsRegion` to avoid `.copy()`.
 - [ ] Fuse `tintQImageRGB` (replacing per-pixel `/ 255` division) and `applyHighContrastQImage` into a single 3x256 LUT pass in `DjVu.cpp`.
 - [ ] Hoist `QRegularExpression` out of `DjvuTextReader::text()` (`DjVu.cpp`) so it is not recompiled on every text node, and use `appendRune` + `reserve()` in `getTextInPage` for DjVu (`Text.cpp`) instead of `QString::fromUcs4(&rune, 1)` per rune.
-- [ ] Release `m_doc_mutex` before calling `applyDjvuColors(image)` in `renderDjvuPage` (`DjVu.cpp`) so per-pixel color post-processing does not block page decoding and text extraction.
+- [x] Release `m_doc_mutex` before calling `applyDjvuColors(image)` in `renderDjvuPage` (`DjVu.cpp`) so per-pixel color post-processing does not block page decoding and text extraction.
 - [ ] Reuse per-worker cloned `fz_context*` instances across band renders (`Render.cpp`, `renderPageWithExtrasAsync`), and evaluate raising `kMinBandPixels` or skipping banding for vector-heavy pages where full display-list replay per band adds overhead.
 - [ ] Replace unconditional 200 µs per-page sleeps in `measurePagesAsync` (`PageCache.cpp`), `checkTextLayer`, and `findTextPage` (`Text.cpp`) with batching or contention-aware yielding so large PDFs do not incur hundreds of ms of artificial delay.
 - [ ] Binary-search the spread row index in `DocumentView::getVisiblePages()` for `BOOK` layout (`Rendering.cpp`), matching `GRID`, instead of scanning linearly from page 0.
