@@ -1,5 +1,6 @@
 #include "PageExport.hpp"
 
+#include "ImageColor.hpp"
 #include "Model.hpp"
 
 #include <QCoreApplication>
@@ -67,12 +68,21 @@ runPageExport(Model *model, const PageExport &plan,
 
         if (plan.kind == PageExport::Kind::Picture)
         {
-            const int p        = file.pages.front();
-            const QImage image = pageImage(model, plan, p, cancel);
+            const int p  = file.pages.front();
+            QImage image = pageImage(model, plan, p, cancel);
             if (stopped())
                 return false;
             if (image.isNull())
                 return fail(tr("Page %1 could not be rendered").arg(p + 1));
+            // The color profile is kept where the file can have it: not in a
+            // BMP, and one for CMYK not in a PNG or WebP, which are RGB
+            const bool cmyk = image.pixelFormat().colorModel()
+                              == QPixelFormat::CMYK;
+            if (plan.format == QLatin1String("bmp")
+                || (cmyk
+                    && (plan.format == QLatin1String("png")
+                        || plan.format == QLatin1String("webp"))))
+                image = toSrgb(std::move(image));
             QImageWriter writer(&out, plan.format.toLatin1());
             if (!writer.write(image))
                 return fail(
@@ -87,7 +97,8 @@ runPageExport(Model *model, const PageExport &plan,
         QPainter painter;
         for (const int p : file.pages)
         {
-            const QImage image = pageImage(model, plan, p, cancel);
+            // The PDF does not get the color profile
+            const QImage image = toSrgb(pageImage(model, plan, p, cancel));
             if (stopped())
                 return false;
             if (image.isNull())

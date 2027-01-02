@@ -1,6 +1,7 @@
 #include "FrameSource.hpp"
 
 #include "ApngDecoder.hpp"
+#include "ImageColor.hpp"
 
 #include <QFile>
 #include <QImageReader>
@@ -59,7 +60,7 @@ public:
 private:
     QImage read()
     {
-        return m_reader->canRead() ? m_reader->read() : QImage();
+        return m_reader->canRead() ? toSrgb(m_reader->read()) : QImage();
     }
 
     bool rewind()

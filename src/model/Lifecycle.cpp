@@ -3,6 +3,7 @@
 #include "DynLib.hpp"
 #include "FrameSource.hpp"
 #include "ImageAnimation.hpp"
+#include "ImageColor.hpp"
 #include "JxlDecoder.hpp"
 #include "Model.hpp"
 #include "SvgSource.hpp"
@@ -557,7 +558,7 @@ Model::decodeImage(const QString &path, FileType type) noexcept
             out.frames.reset();
             QImageReader reader(path);
             reader.setAutoTransform(true);
-            out.image = reader.read();
+            out.image = toSrgb(reader.read());
         }
     }
     out.size = out.image.size();

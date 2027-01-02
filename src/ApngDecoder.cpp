@@ -1,5 +1,7 @@
 #include "ApngDecoder.hpp"
 
+#include "ImageColor.hpp"
+
 #include <QFile>
 #include <QPainter>
 #include <array>
@@ -253,7 +255,8 @@ ApngDecoder::decode(const Frame &frame) const
     image.loadFromData(png, "PNG");
     if (image.isNull())
         return {};
-    return image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    return toSrgb(std::move(image))
+        .convertToFormat(QImage::Format_ARGB32_Premultiplied);
 }
 
 QImage
