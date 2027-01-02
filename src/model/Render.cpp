@@ -671,19 +671,54 @@ Model::cappedImageSize(const QSize &size) noexcept
             std::max(1, static_cast<int>(h * scale))};
 }
 
+// Whether `rotation` is an exact right angle (0, 90, 180 or 270 mod 360).
+static bool
+isRightAngle(float rotation) noexcept
+{
+    const float r = std::fmod(std::fmod(rotation, 360.0f) + 360.0f, 360.0f);
+    return r == 0.0f || r == 90.0f || r == 180.0f || r == 270.0f;
+}
+
+static QImage
+flipImage(QImage image, bool flipH, bool flipV) noexcept
+{
+    if (!flipH && !flipV)
+        return image;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    Qt::Orientations o;
+    o.setFlag(Qt::Horizontal, flipH);
+    o.setFlag(Qt::Vertical, flipV);
+    return image.flipped(o);
+#else
+    return image.mirrored(flipH, flipV);
+#endif
+}
+
 // `image` as the view shows it: turned, mirrored and inverted.
 static QImage
 orientImage(QImage image, float rotation, bool flipH, bool flipV, bool invert,
             float dpr) noexcept
 {
-    QTransform transform;
-    transform.rotate(rotation);
-    if (flipH)
-        transform.scale(-1.0, 1.0);
-    if (flipV)
-        transform.scale(1.0, -1.0);
-    if (!transform.isIdentity())
-        image = image.transformed(transform, Qt::SmoothTransformation);
+    const float normRot
+        = std::fmod(std::fmod(rotation, 360.0f) + 360.0f, 360.0f);
+    if (normRot == 0.0f)
+    {
+        if (flipH || flipV)
+            image = flipImage(std::move(image), flipH, flipV);
+    }
+    else
+    {
+        QTransform transform;
+        transform.rotate(rotation);
+        if (flipH)
+            transform.scale(-1.0, 1.0);
+        if (flipV)
+            transform.scale(1.0, -1.0);
+        const Qt::TransformationMode mode = isRightAngle(rotation)
+                                                ? Qt::FastTransformation
+                                                : Qt::SmoothTransformation;
+        image = image.transformed(transform, mode);
+    }
     if (invert)
         image.invertPixels();
     image.setDevicePixelRatio(dpr);
@@ -751,20 +786,8 @@ Model::requestImageRender(bool highQuality) noexcept
         QImage frame = m_movie->currentImage();
         if (frame.isNull())
             return {};
-        if (m_rotation != 0 || m_flip_h || m_flip_v)
-        {
-            QTransform trans;
-            trans.rotate(m_rotation);
-            if (m_flip_h)
-                trans.scale(-1.0, 1.0);
-            if (m_flip_v)
-                trans.scale(1.0, -1.0);
-            frame = frame.transformed(trans, Qt::SmoothTransformation);
-        }
-        frame.setDevicePixelRatio(m_dpr);
-        if (m_invert_color)
-            frame.invertPixels();
-        return frame;
+        return orientImage(std::move(frame), m_rotation, m_flip_h, m_flip_v,
+                           m_invert_color, m_dpr);
     }
 
     if (m_image_cache.isNull())
@@ -794,27 +817,44 @@ Model::requestImageRender(bool highQuality) noexcept
     rw                 = capped.width();
     rh                 = capped.height();
 
-    // 5. Perform Transformation
+    // 5. Perform transformation in a single pass
+    const double sx = rotatedWidth > 0.0 ? rw / rotatedWidth : 1.0;
+    const double sy = rotatedHeight > 0.0 ? rh / rotatedHeight : 1.0;
+
+    if (qFuzzyCompare(sx, 1.0) && qFuzzyCompare(sy, 1.0))
+        return orientImage(m_image_cache, m_rotation, m_flip_h, m_flip_v,
+                           m_invert_color, m_dpr);
+
     const Qt::TransformationMode mode
         = highQuality ? Qt::SmoothTransformation : Qt::FastTransformation;
 
-    // To prevent double-processing, we combine scale and rotation into one
-    // transform This is more efficient than calling .scaled() then
-    // .transformed()
-    QTransform finalTransform;
-    finalTransform.rotate(m_rotation);
-    if (m_flip_h)
-        finalTransform.scale(-1.0, 1.0);
-    if (m_flip_v)
-        finalTransform.scale(1.0, -1.0);
+    QImage result;
+    // When upscaling at an exact right angle with smooth filtering, Qt's fast
+    // orthogonal rotate/flip + specialized bilinear scaler is much faster than
+    // combining rotation and scale > 1.0 in QImage::transformed().
+    if (highQuality && isRightAngle(m_rotation) && (sx > 1.0 || sy > 1.0))
+    {
+        result = orientImage(m_image_cache, m_rotation, m_flip_h, m_flip_v,
+                             false, m_dpr)
+                     .scaled(rw, rh, Qt::IgnoreAspectRatio, mode);
+    }
+    else
+    {
+        QTransform finalTransform;
+        finalTransform.scale(sx, sy);
+        finalTransform.rotate(m_rotation);
+        if (m_flip_h)
+            finalTransform.scale(-1.0, 1.0);
+        if (m_flip_v)
+            finalTransform.scale(1.0, -1.0);
 
-    // Calculate the actual scale needed to reach our capped rw/rh from the
-    // original source We scale the original cache pixels to fit the
-    // calculated bounding box
-    QImage result = m_image_cache.transformed(finalTransform, mode)
-                        .scaled(rw, rh, Qt::IgnoreAspectRatio, mode);
-
-    result.setDevicePixelRatio(m_dpr);
+        result = m_image_cache.transformed(finalTransform, mode);
+        // Floating-point rounding in QImage::transformed can occasionally differ
+        // by a pixel; only rescale in that rare case.
+        if (result.width() != rw || result.height() != rh)
+            result = result.scaled(rw, rh, Qt::IgnoreAspectRatio, mode);
+        result.setDevicePixelRatio(m_dpr);
+    }
 
     if (m_invert_color)
         result.invertPixels();
