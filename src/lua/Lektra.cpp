@@ -116,6 +116,7 @@ Lektra::initLua() noexcept
     initLuaClipboard();
     initLuaPaths();
     initLuaFs();
+    initLuaJson();
     initLuaJob();
     initLuaStatusbar();
     initLuaAsync();

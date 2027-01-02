@@ -118,7 +118,6 @@ Things I want to add or fix, in no fixed order.
 
 ## Lua API
 
-- [ ] `lektra.json`: encode and decode
 - [ ] `lektra.toml.parse`
 - [ ] `view:add_overlay(pageno, rect, style)` and `view:clear_overlays()`, grouped by namespace: rectangles, lines, text and masks that are only drawn, and do not modify the document. Should work for images too.
 - [ ] `view:caret_position()`: page, rect, line text, word under the caret

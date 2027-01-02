@@ -54,6 +54,7 @@
 - "Save As" suggests the path of the current file and goes on with the new one: later saves go there, and the original stays as it was last saved
 - `file_save_as` takes a path, e.g. `file_save_as ~/copy.pdf`; it asks before replacing another file
 - Lua: add `view:save_as(path)`
+- Lua: add `lektra.json` with `encode` and `decode`
 - Lua: add the events `OnRotationChanged`, `OnLayoutChanged` and `OnFitChanged`
 - Lua: `lektra.keymap.set(keys, fn, { desc = ... })` binds keys to a function, without registering a command first
 - Lua: add `view:render_region(pageno, rect, opts, callback)`: a part of a page (or all of it) as PNG or JPEG, as bytes or a temporary file. Takes `dpi`, `format`, `quality` and `file`, and draws in the background if it gets a callback

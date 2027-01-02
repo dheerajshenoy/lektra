@@ -247,6 +247,7 @@ STUB_ORDER = [
     "async.lua",
     "paths.lua",
     "fs.lua",
+    "json.lua",
     "statusbar.lua",
     "capabilities.lua",
     "version.lua",

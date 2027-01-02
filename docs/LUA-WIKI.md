@@ -803,6 +803,39 @@ local region = lektra.await(function(resume) view:region_select(resume) end)
 
 ---
 
+## lektra.json
+
+Reading and writing JSON text.
+
+### Functions
+
+- `lektra.json.decode(text, { keep_null = false }) -> value | nil, err`
+  A field that is `null` is left out, unless `keep_null` is set. In an array it
+  becomes `lektra.json.null`.
+
+- `lektra.json.encode(value, { pretty = false }) -> string | nil, err`
+  An empty table is written as `{}`.
+
+- `lektra.json.array(table?) -> table`
+  Marks a table as an array, so that it is written as `[]` when it is empty.
+
+- `lektra.json.null`
+  Stands for `null`.
+
+### Example
+
+```lua
+local data, err = lektra.json.decode('{"title": "Notes", "pages": [1, 2]}')
+if not data then
+    lektra.ui.message("Not valid: " .. err, 3)
+    return
+end
+print(data.pages[2])  -- 2
+print(lektra.json.encode(data, { pretty = true }))
+```
+
+---
+
 ## lektra.utils
 
 General utilities.
