@@ -42,6 +42,36 @@ applyHighContrastSamples(unsigned char *samples, size_t n_bytes,
         samples[i] = lut[samples[i]];
 }
 
+// Tints, inverts and stretches the colours of a render, in this order: in one
+// pass over the pixels, or one after the other for a pixmap that cannot do.
+// `highContrast` is the table for the stretch, or null for none.
+static void
+applyPageColors(fz_context *ctx, fz_pixmap *pix, int fg, int bg, bool tint,
+                bool invert, const unsigned char *highContrast)
+{
+    if (!tint && !invert && !highContrast)
+        return;
+
+    unsigned char lut[3][256];
+    if (pixmap_post::buildLuts(ctx, pix, tint, fg, bg, invert, highContrast,
+                               lut))
+    {
+        pixmap_post::apply(pix, lut);
+        return;
+    }
+
+    if (tint)
+        fz_tint_pixmap(ctx, pix, fg, bg);
+    if (invert)
+        fz_invert_pixmap(ctx, pix);
+    if (highContrast)
+        applyHighContrastSamples(
+            fz_pixmap_samples(ctx, pix),
+            static_cast<size_t>(fz_pixmap_stride(ctx, pix))
+                * static_cast<size_t>(fz_pixmap_height(ctx, pix)),
+            highContrast);
+}
+
 // ============================================================================
 // Image Tracking Device for Selective Inversion
 // ============================================================================
@@ -1091,31 +1121,8 @@ renderBandToPixmap(fz_context *ctx, const BandRenderParams &p) noexcept
             savedImages = save_image_regions(
                 ctx, pix, reinterpret_cast<fz_image_tracker_device *>(tracker));
 
-        if (p.tint_active || p.invert_color || p.high_contrast_active)
-        {
-            unsigned char post[3][256];
-            if (pixmap_post::buildLuts(
-                    ctx, pix, p.tint_active, p.fg, p.bg, p.invert_color,
-                    p.high_contrast_active ? p.hc_lut : nullptr, post))
-            {
-                pixmap_post::apply(pix, post);
-            }
-            else
-            {
-                if (p.tint_active)
-                    fz_tint_pixmap(ctx, pix, p.fg, p.bg);
-                if (p.invert_color)
-                    fz_invert_pixmap(ctx, pix);
-                if (p.high_contrast_active)
-                {
-                    const size_t nbytes
-                        = static_cast<size_t>(fz_pixmap_stride(ctx, pix))
-                          * static_cast<size_t>(fz_pixmap_height(ctx, pix));
-                    applyHighContrastSamples(fz_pixmap_samples(ctx, pix),
-                                             nbytes, p.hc_lut);
-                }
-            }
-        }
+        applyPageColors(ctx, pix, p.fg, p.bg, p.tint_active, p.invert_color,
+                        p.high_contrast_active ? p.hc_lut : nullptr);
 
         if (savedImages)
             restore_image_regions(
@@ -1661,35 +1668,8 @@ Model::renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
     fz_var(result);
     fz_try(ctx)
     {
-        pix = fz_new_pixmap_with_bbox(ctx, m_colorspace, target_bbox, nullptr,
-                                      0);
-        fz_clear_pixmap_with_value(ctx, pix, 255);
-
-        preload_shared_images(ctx, dlist, target_ctm,
-                              fz_rect_from_irect(target_bbox), cookie,
-                              maxSharedImageBytes());
-        dev = fz_new_draw_device(ctx, fz_identity, pix);
-        fz_run_display_list(ctx, dlist, dev, target_ctm,
-                            fz_rect_from_irect(target_bbox), cookie);
-        fz_close_device(ctx, dev);
-        fz_drop_device(ctx, dev);
-        dev = nullptr;
-
-        const int fg = (m_fg_color >> 8) & 0xFFFFFF;
-        const int bg = (m_bg_color >> 8) & 0xFFFFFF;
-        if (needsTint(fg, bg))
-            fz_tint_pixmap(ctx, pix, fg, bg);
-
-        if (m_invert_color)
-            fz_invert_pixmap(ctx, pix);
-
-        const int width  = fz_pixmap_width(ctx, pix);
-        const int height = fz_pixmap_height(ctx, pix);
-        const int n      = fz_pixmap_components(ctx, pix);
-        const int stride = fz_pixmap_stride(ctx, pix);
-
-        QImage::Format fmt;
-        switch (n)
+        QImage::Format fmt = QImage::Format_Invalid;
+        switch (fz_colorspace_n(ctx, m_colorspace))
         {
             case 1:
                 fmt = QImage::Format_Grayscale8;
@@ -1704,8 +1684,35 @@ Model::renderPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
                 fz_throw(ctx, FZ_ERROR_GENERIC, "Unsupported component count");
         }
 
-        result = QImage(fz_pixmap_samples(ctx, pix), width, height, stride, fmt)
-                     .copy();
+        // MuPDF draws into the memory of the image, so there is no second copy
+        const int width  = target_bbox.x1 - target_bbox.x0;
+        const int height = target_bbox.y1 - target_bbox.y0;
+        result           = QImage(width, height, fmt);
+        if (result.isNull())
+            fz_throw(ctx, FZ_ERROR_GENERIC, "No memory for a %d x %d image",
+                     width, height);
+        pix    = fz_new_pixmap_with_data(
+            ctx, m_colorspace, width, height, nullptr, 0,
+            static_cast<int>(result.bytesPerLine()), result.bits());
+        pix->x = target_bbox.x0;
+        pix->y = target_bbox.y0;
+        fz_clear_pixmap_with_value(ctx, pix, 255);
+
+        preload_shared_images(ctx, dlist, target_ctm,
+                              fz_rect_from_irect(target_bbox), cookie,
+                              maxSharedImageBytes());
+        dev = fz_new_draw_device(ctx, fz_identity, pix);
+        fz_run_display_list(ctx, dlist, dev, target_ctm,
+                            fz_rect_from_irect(target_bbox), cookie);
+        fz_close_device(ctx, dev);
+        fz_drop_device(ctx, dev);
+        dev = nullptr;
+
+        const int fg = (m_fg_color >> 8) & 0xFFFFFF;
+        const int bg = (m_bg_color >> 8) & 0xFFFFFF;
+        applyPageColors(ctx, pix, fg, bg, needsTint(fg, bg), m_invert_color,
+                        nullptr);
+
         result.setDotsPerMeterX(
             static_cast<int>((targetDPI * 1000.0f) / 25.4f));
         result.setDotsPerMeterY(
@@ -2313,22 +2320,13 @@ Model::imageAt(int pageno, QPointF logicalPt) noexcept
             {
                 const int fg = (m_fg_color >> 8) & 0xFFFFFF;
                 const int bg = (m_bg_color >> 8) & 0xFFFFFF;
-                if (needsTint(fg, bg))
-                    fz_tint_pixmap(ctx, pix, fg, bg);
-                if (m_invert_color)
-                    fz_invert_pixmap(ctx, pix);
-                if (m_config.behavior.high_contrast.enabled)
-                {
-                    unsigned char lut[256];
-                    pixmap_post::buildHighContrastLUT(
-                        lut, m_config.behavior.high_contrast.black_point,
-                        m_config.behavior.high_contrast.white_point);
-                    const size_t nbytes
-                        = static_cast<size_t>(fz_pixmap_stride(ctx, pix))
-                          * static_cast<size_t>(fz_pixmap_height(ctx, pix));
-                    applyHighContrastSamples(fz_pixmap_samples(ctx, pix),
-                                             nbytes, lut);
-                }
+                const auto &hc = m_config.behavior.high_contrast;
+                unsigned char lut[256];
+                if (hc.enabled)
+                    pixmap_post::buildHighContrastLUT(lut, hc.black_point,
+                                                      hc.white_point);
+                applyPageColors(ctx, pix, fg, bg, needsTint(fg, bg),
+                                m_invert_color, hc.enabled ? lut : nullptr);
             }
 
             const int width  = fz_pixmap_width(ctx, pix);
