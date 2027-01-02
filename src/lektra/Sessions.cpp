@@ -443,6 +443,7 @@ Lektra::openSessionFromArray(const QJsonArray &sessionArray) noexcept
             DocumentView *view = OpenFileInNewTab(filePath, {});
             if (!view)
                 continue;
+            view->disableEarlyFirstPage();
 
             connect(view, &DocumentView::openFileFinished, this,
                     [view, page, zoom, fitMode, invert](DocumentView *,
@@ -485,6 +486,7 @@ Lektra::openSessionFromArray(const QJsonArray &sessionArray) noexcept
         DocumentView *view = OpenFileInNewTab(startFile, {});
         if (!view)
             continue;
+        view->disableEarlyFirstPage();
 
         connect(view, &DocumentView::openFileFinished, this,
                 [this, view, splitsNode](DocumentView *, Model::FileType)

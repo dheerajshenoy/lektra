@@ -943,6 +943,9 @@ DocumentView::startSearch(const QString &term, bool useRegex) noexcept
     if (!m_model->supports_text_search())
         return;
 
+    if (waitForPageCount([this, term, useRegex] { startSearch(term, useRegex); }))
+        return;
+
     // If it is not known yet, handleSearchResults() finds out when needed
     if (m_model->textLayer() == Model::TextLayer::No)
     {

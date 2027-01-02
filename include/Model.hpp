@@ -946,14 +946,27 @@ public:
     // Makes `path` the file of this document, of a type not known yet. Call
     // openAsync() with what probeFile() finds out.
     void prepareOpen(const QString &path) noexcept;
-    QFuture<void> openAsync(const FileProbe &file) noexcept;
+    // With `first_page_early`, a document with chapters (EPUB) can be shown as
+    // soon as its first chapter is laid out: countingPages() is true then, and
+    // numPages() only has that chapter until pagesCounted().
+    QFuture<void> openAsync(const FileProbe &file,
+                            bool first_page_early = false) noexcept;
+    bool countingPages() const noexcept
+    {
+        return m_counting_pages;
+    }
+    // Counts the rest. It holds up rendering, so call it after the first page
+    // is on screen. Does nothing unless countingPages().
+    void countPagesAsync() noexcept;
 
-    QFuture<void> openAsync_mupdf(const QString &canonicalPath) noexcept;
+    QFuture<void> openAsync_mupdf(const QString &canonicalPath,
+                                  bool first_page_early) noexcept;
     QFuture<void> openAsync_djvu(const QString &canonicalPath) noexcept;
     QFuture<void> openAsync_image(const QString &canonicalPath) noexcept;
     void cleanup_image() noexcept;
     void _continueOpen(fz_context *ctx, fz_document *doc, bool needsPassword,
-                       quint64 open_id) noexcept;
+                       quint64 open_id,
+                       bool first_page_early = false) noexcept;
 
     QFuture<void> submitPassword(const QString &password) noexcept;
     void close() noexcept;
@@ -1113,6 +1126,8 @@ signals:
     // Pages measured in the background turned out not to have the size that
     // page_dimension_pts() gave for them until now.
     void pageSizesChanged();
+    // numPages() is complete now, see countPagesAsync()
+    void pagesCounted();
     void reloadRequested(int pageno);
     // `id` is the one given to search() or searchInPage()
     void
@@ -1657,6 +1672,9 @@ private:
     // The open going on: what an earlier one, or one that was closed, still
     // posts is dropped. GUI thread only.
     quint64 m_open_id = 0;
+    // GUI thread only
+    bool m_counting_pages        = false;
+    bool m_page_count_running    = false;
     quint64 m_reload_id = 0; // the same for reloadAsync()
     QRegularExpression m_url_link_re;
     // The URLs found so far by page, and the running searches (page, id); the

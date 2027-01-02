@@ -749,6 +749,11 @@ DocumentView::GotoLocation(const PageLocation &targetLocation,
     if (m_model->numPages() == 0)
         return;
 
+    if (targetLocation.pageno >= m_model->numPages()
+        && waitForPageCount([this, targetLocation, showMarker]
+    { GotoLocation(targetLocation, showMarker); }))
+        return;
+
     // Sanitize NaN coordinates - default to center of page
     PageLocation sanitized = targetLocation;
     if (std::isnan(sanitized.x) || std::isnan(sanitized.y))
@@ -829,6 +834,10 @@ DocumentView::GotoLocationWithHistory(
 void
 DocumentView::GotoPageWithHistory(int pageno) noexcept
 {
+    if (pageno >= m_model->numPages()
+        && waitForPageCount([this, pageno] { GotoPageWithHistory(pageno); }))
+        return;
+
     const PageLocation current = CurrentLocation();
     if (current.pageno != -1)
         addToHistory(current);
@@ -849,6 +858,10 @@ DocumentView::GotoPageWithHistory(int pageno) noexcept
 void
 DocumentView::GotoPage(int pageno) noexcept
 {
+    if (pageno >= m_model->numPages()
+        && waitForPageCount([this, pageno] { GotoPage(pageno); }))
+        return;
+
     if (pageno < 0 || pageno >= m_model->numPages())
         return;
 
@@ -934,6 +947,9 @@ DocumentView::gotoPageKeepingView(int pageno) noexcept
 void
 DocumentView::GotoNextPage(int count) noexcept
 {
+    if (waitForPageCount([this, count] { GotoNextPage(count); }))
+        return;
+
     const int last = m_model->numPages() - 1;
     int page       = m_pageno;
     for (int i = 0; i < count && page < last; ++i)
@@ -1179,6 +1195,9 @@ DocumentView::GotoFirstPage() noexcept
 void
 DocumentView::GotoLastPage() noexcept
 {
+    if (waitForPageCount([this] { GotoLastPage(); }))
+        return;
+
     GotoPageWithHistory(m_model->numPages() - 1);
     m_vscroll->setValue(m_vscroll->maximum());
 }

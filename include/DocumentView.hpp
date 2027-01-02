@@ -579,6 +579,10 @@ public:
     {
         std::optional<FitMode> fit;
         std::optional<double> zoom;
+        // Show the first page before all pages of a document with chapters
+        // (EPUB) are counted. Only if nothing asks for another page or zoom
+        // as soon as the file is open.
+        bool first_page_early = false;
     };
     void openAsync(const QString &filePath) noexcept
     {
@@ -589,6 +593,14 @@ public:
     // Page to jump to once the file's first layout and render are done (see
     // handleOpenFileFinished()). GotoPage() can't be used earlier: on large
     // documents the page offsets it depends on are not cached yet.
+    // For a file that was just given to openAsync(), see OpenOptions
+    void disableEarlyFirstPage() noexcept
+    {
+        m_open_options.first_page_early = false;
+    }
+    // While the pages are still being counted, runs `fn` once they are and
+    // returns true.
+    bool waitForPageCount(std::function<void()> fn) noexcept;
     void setPendingPage(int pageno) noexcept
     {
         m_pending_page = pageno;
@@ -869,6 +881,9 @@ signals:
     void requestFocus(DocumentView *view);
     void openFileFailed(DocumentView *doc);
     void openFileFinished(DocumentView *doc, Model::FileType filetype);
+    // The first page is about to be shown, but openFileFinished() has to wait
+    // until all pages are counted, see OpenOptions::first_page_early
+    void openFileStarted(DocumentView *doc);
     void searchBarSpinnerShow(bool state);
     void pageChanged(int pageno);
     void zoomChanged(double factor);
@@ -943,6 +958,8 @@ private slots:
     void handleSynctexJumpRequested(QPointF scenePos) noexcept;
 #endif
     void handleOpenFileFinished() noexcept;
+    void handlePagesCounted() noexcept;
+    void finishOpening() noexcept;
     void handleOpenFileFailed() noexcept;
 
 protected:
@@ -1363,6 +1380,7 @@ private:
     OpenOptions m_open_options; // of the file being opened
     void applyInitialZoom() noexcept;
     bool m_awaiting_first_render = false;
+    std::vector<std::function<void()>> m_after_page_count;
     // Zooming moves the scrollbars several times until the view is in place.
     // Their handlers wait for finishZoomScroll().
     bool m_zoom_settling = false;

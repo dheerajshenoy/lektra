@@ -946,6 +946,8 @@ DocumentView::startNextRenderJob() noexcept
                 {
                     view->m_awaiting_first_render = false;
                     view->stopSpinner();
+                    // After this page is painted
+                    QTimer::singleShot(0, model, &Model::countPagesAsync);
                 }
 
                 if (view->m_layout_mode == LayoutMode::SINGLE

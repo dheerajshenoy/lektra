@@ -185,7 +185,13 @@ DocumentView::openProbed(const Model::FileProbe &file) noexcept
     m_open_future_watcher.disconnect(this);
     connect(&m_open_future_watcher, &QFutureWatcher<void>::finished, this,
             &DocumentView::handleOpenFileFinished, Qt::SingleShotConnection);
-    QFuture<void> future = m_model->openAsync(file);
+    // Another font size lays the document out again right away, and a jump to a
+    // later page needs all of them.
+    const bool early = m_open_options.first_page_early && !m_thumbnail_mode
+                       && m_pending_page <= 0
+                       && qFuzzyCompare(m_config.reflow.font_size,
+                                        kReflowFontSizeDefault);
+    QFuture<void> future = m_model->openAsync(file, early);
     m_open_future_watcher.setFuture(future);
 }
 
@@ -335,6 +341,46 @@ DocumentView::handleOpenFileFinished() noexcept
 #endif
     }
 
+    if (m_model->countingPages())
+    {
+        // Started when the first page is on screen, but do not rely on that
+        QTimer::singleShot(500, m_model, &Model::countPagesAsync);
+        emit openFileStarted(this);
+        return; // handlePagesCounted() goes on
+    }
+    finishOpening();
+}
+
+// All pages of a document that was shown early are known.
+void
+DocumentView::handlePagesCounted() noexcept
+{
+    if (m_asleep)
+        handlePageSizesChanged(); // laid out when it wakes up
+    else
+        relayoutKeepingView();
+    emit totalPageCountChanged(m_model->numPages());
+
+    finishOpening();
+
+    for (const auto &fn : std::exchange(m_after_page_count, {}))
+        fn();
+}
+
+bool
+DocumentView::waitForPageCount(std::function<void()> fn) noexcept
+{
+    if (!m_model->countingPages())
+        return false;
+    m_after_page_count.push_back(std::move(fn));
+    m_model->countPagesAsync();
+    return true;
+}
+
+// The part of opening that needs the whole document.
+void
+DocumentView::finishOpening() noexcept
+{
     setAutoReload(m_config.behavior.auto_reload);
 
     // Prepare the outline in the background, so that opening the outline
@@ -537,6 +583,9 @@ DocumentView::initConnections() noexcept
 
     connect(m_model, &Model::pageSizesChanged, this,
             &DocumentView::handlePageSizesChanged, Qt::UniqueConnection);
+
+    connect(m_model, &Model::pagesCounted, this,
+            &DocumentView::handlePagesCounted, Qt::UniqueConnection);
 
     // A deeply zoomed page is only rendered around the visible part, so
     // panning along the axis the layout does not scroll in (sideways in a
@@ -1167,6 +1216,7 @@ DocumentView::CloseFile() noexcept
     // firing for the old future
     m_open_future_watcher.cancel();
     m_probing = false;
+    m_after_page_count.clear();
     stopSpinner(); // it may still have been loading
 
     // A reload still waiting for the old file must not hit the next one
@@ -1227,6 +1277,9 @@ void
 DocumentView::applyReflow(float em) noexcept
 {
     if (!m_model || !m_model->supports_reflow())
+        return;
+
+    if (waitForPageCount([this, em] { applyReflow(em); }))
         return;
 
     const int pageCount = m_model->numPages();
@@ -1545,6 +1598,9 @@ DocumentView::onFileReloadRequested(const QString &path) noexcept
 void
 DocumentView::reloadFile() noexcept
 {
+    if (waitForPageCount([this] { reloadFile(); }))
+        return;
+
     const QString path = m_model->filePath();
     if (path.isEmpty())
         return;

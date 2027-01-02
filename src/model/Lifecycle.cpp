@@ -8,6 +8,7 @@
 #include "Model.hpp"
 #include "SvgSource.hpp"
 
+#include <thread>
 #include <QElapsedTimer>
 #include <QImageReader>
 #include <QLibrary>
@@ -651,6 +652,8 @@ void
 Model::prepareOpen(const QString &path) noexcept
 {
     ++m_open_id;
+    m_counting_pages     = false;
+    m_page_count_running = false;
     cancelReload();
     m_filepath = path;
     m_success  = false;
@@ -664,7 +667,7 @@ Model::prepareOpen(const QString &path) noexcept
 // background thread, and results are posted back to the main thread when done.
 // If the file cannot be opened, openFileFailed() is emitted.
 QFuture<void>
-Model::openAsync(const FileProbe &file) noexcept
+Model::openAsync(const FileProbe &file, bool first_page_early) noexcept
 {
     const quint64 id = ++m_open_id;
     m_filepath       = file.path;
@@ -685,7 +688,7 @@ Model::openAsync(const FileProbe &file) noexcept
     else if (m_is_image)
         future = openAsync_image(file.path);
     else
-        future = openAsync_mupdf(file.path);
+        future = openAsync_mupdf(file.path, first_page_early);
 
     trackOpen(future);
     return future;
@@ -864,7 +867,8 @@ struct OpenedDoc
 } // namespace
 
 QFuture<void>
-Model::openAsync_mupdf(const QString &canonPath) noexcept
+Model::openAsync_mupdf(const QString &canonPath,
+                       bool first_page_early) noexcept
 {
     const quint64 id   = m_open_id;
     fz_context *bg_ctx = cloneContext();
@@ -875,7 +879,7 @@ Model::openAsync_mupdf(const QString &canonPath) noexcept
     }
 
     return QtConcurrent::run([this, canonPath, bg_ctx, id, type = m_filetype,
-                              css = m_reflow_css]
+                              css = m_reflow_css, first_page_early]
     {
         struct Guard
         {
@@ -985,7 +989,7 @@ Model::openAsync_mupdf(const QString &canonPath) noexcept
 
         // --- normal path ---
         g.committed = true;
-        _continueOpen(bg_ctx, doc, false, id);
+        _continueOpen(bg_ctx, doc, false, id, first_page_early);
     });
 }
 
@@ -1108,17 +1112,27 @@ Model::initialPageSizes(fz_context *ctx, fz_document *doc, int page_count,
 
 void
 Model::_continueOpen(fz_context *ctx, fz_document *doc,
-                     bool needsPassword, quint64 id) noexcept
+                     bool needsPassword, quint64 id,
+                     bool first_page_early) noexcept
 {
     int page_count = 0;
     float w = 0, h = 0;
+    bool partial = false; // only the pages of the first chapter are counted
 
+    fz_var(partial);
     fz_var(h);
     fz_var(page_count);
     fz_var(w);
     fz_try(ctx)
     {
-        page_count = fz_count_pages(ctx, doc);
+        // Counting all pages lays out every chapter
+        if (first_page_early && fz_count_chapters(ctx, doc) > 1)
+        {
+            page_count = fz_count_chapter_pages(ctx, doc, 0);
+            partial    = page_count > 0;
+        }
+        if (!partial)
+            page_count = fz_count_pages(ctx, doc);
         if (page_count > 0)
         {
             fz_page *p = fz_load_page(ctx, doc, 0);
@@ -1152,7 +1166,7 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc,
 
     auto owned = std::make_shared<OpenedDoc>(m_base_ctx, ctx, doc);
     QMetaObject::invokeMethod(
-        this, [this, owned, page_count, sizes, needsPassword, id]
+        this, [this, owned, page_count, sizes, needsPassword, id, partial]
     {
         if (id != m_open_id)
             return;
@@ -1173,6 +1187,7 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc,
         m_success    = true;
 
         m_needs_password = needsPassword;
+        m_counting_pages = partial;
 
         setPageSizes(sizes);
         measurePagesAsync();
@@ -1182,9 +1197,78 @@ Model::_continueOpen(fz_context *ctx, fz_document *doc,
 }
 
 void
+Model::countPagesAsync() noexcept
+{
+    if (!m_counting_pages || m_page_count_running)
+        return;
+    m_page_count_running = true;
+
+    trackWork(QtConcurrent::run(
+        [this, id = m_open_id](QPromise<void> &promise)
+    {
+        int total       = 0;
+        fz_context *ctx = cloneContext();
+        if (ctx)
+        {
+            int chapters = 1;
+            // One chapter at a time, so that pages can be rendered in between
+            for (int chapter = 0; chapter < chapters; ++chapter)
+            {
+                if (promise.isCanceled())
+                    break;
+
+                bool failed = false;
+                {
+                    std::lock_guard<std::mutex> lock(m_doc_mutex);
+                    fz_var(total);
+                    fz_var(chapters);
+                    fz_try(ctx)
+                    {
+                        chapters = fz_count_chapters(ctx, m_doc);
+                        total += fz_count_chapter_pages(ctx, m_doc, chapter);
+                    }
+                    fz_catch(ctx)
+                    {
+                        fz_warn(ctx, "Failed to count the pages: %s",
+                                fz_caught_message(ctx));
+                        fz_ignore_error(ctx);
+                        failed = true;
+                    }
+                }
+                // The pages before a broken chapter can still be read
+                if (failed)
+                    break;
+                std::this_thread::yield();
+            }
+            fz_drop_context(ctx);
+        }
+        if (promise.isCanceled())
+            return; // the document is being closed
+
+        QMetaObject::invokeMethod(this, [this, id, total]
+        {
+            if (id != m_open_id || !m_counting_pages)
+                return;
+            m_counting_pages     = false;
+            m_page_count_running = false;
+            if (total > m_page_count)
+            {
+                std::lock_guard<std::mutex> lock(m_page_dim_mutex);
+                m_page_dim_cache.dimensions.resize(total, m_default_page_dim);
+                m_page_dim_cache.known.resize(total, false);
+                m_page_count = total;
+            }
+            emit pagesCounted();
+        }, Qt::QueuedConnection);
+    }));
+}
+
+void
 Model::close() noexcept
 {
     ++m_open_id;
+    m_counting_pages     = false;
+    m_page_count_running = false;
     cancelReload();
     m_reload_password.clear();
     m_filepath.clear();

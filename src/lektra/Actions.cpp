@@ -89,6 +89,13 @@ Lektra::Goto_page(const QStringList &args) noexcept
     if (!m_doc || !m_doc->model())
         return;
 
+    if (m_doc->waitForPageCount([this, args, view = m_doc]
+    {
+        if (view == m_doc)
+            Goto_page(args);
+    }))
+        return;
+
     int pageno;
     bool ok;
     int total = m_doc->model()->numPages();
@@ -122,6 +129,13 @@ void
 Lektra::gotoPageNumber(int pageno) noexcept
 {
     if (!m_doc || !m_doc->model())
+        return;
+
+    if (m_doc->waitForPageCount([this, pageno, view = m_doc]
+    {
+        if (view == m_doc)
+            gotoPageNumber(pageno);
+    }))
         return;
 
     const int total = m_doc->model()->numPages();

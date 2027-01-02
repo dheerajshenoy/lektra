@@ -118,7 +118,10 @@ Lektra::OpenFileInContainer(DocumentContainer *container,
         if (savedPage > 0)
             view->setPendingPage(savedPage - 1);
     }
-    view->openAsync(filename);
+    // A callback may go to another page as soon as the file is open
+    DocumentView::OpenOptions options;
+    options.first_page_early = !callback;
+    view->openAsync(filename, options);
     setCurrentDocumentView(view);
     m_tab_widget->tabBar()->set_split_count(tabIndex,
                                             container->getViewCount());
@@ -385,7 +388,10 @@ Lektra::OpenFileInNewTab(const QString &filename, const CallbackFn &callback,
         if (savedPage > 0)
             view->setPendingPage(savedPage - 1);
     }
-    view->openAsync(filename);
+    // A callback may go to another page as soon as the file is open
+    DocumentView::OpenOptions options;
+    options.first_page_early = !callback;
+    view->openAsync(filename, options);
 
     // Add the container as a tab. Block signals so QTabBar's insertTab does
     // not fire currentChanged reentrantly — handleCurrentTabChanged would

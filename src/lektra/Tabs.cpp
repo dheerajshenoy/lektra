@@ -503,6 +503,7 @@ Lektra::duplicateTab(int index) noexcept
     if (!view || !container)
         return;
 
+    view->disableEarlyFirstPage(); // it goes to the page of the other tab
     connect(view, &DocumentView::openFileFinished, view, [view, tab]()
     {
         // After the jump to the saved page, see OpenFileInNewTab()
@@ -768,8 +769,7 @@ Lektra::syncTabModified(DocumentContainer *container) noexcept
 void
 Lektra::initTabConnections(DocumentView *docwidget) noexcept
 {
-    connect(docwidget, &DocumentView::openFileFinished, this,
-            [this](DocumentView *doc, Model::FileType /* ft */)
+    const auto showOpened = [this](DocumentView *doc)
     {
         // Only update the statusbar if this view is the currently active
         // one. If it's a background split, don't clobber the active view's
@@ -797,7 +797,10 @@ Lektra::initTabConnections(DocumentView *docwidget) noexcept
             // this same tab (e.g. retried with a different file).
             m_tab_widget->tabBar()->setTabFailed(index, false);
         }
-    });
+    };
+    // Early too, or the status bar would grow and move the page
+    connect(docwidget, &DocumentView::openFileStarted, this, showOpened);
+    connect(docwidget, &DocumentView::openFileFinished, this, showOpened);
 
     connect(docwidget, &DocumentView::modifiedChanged, this,
             [this, docwidget](bool)
@@ -1764,6 +1767,7 @@ Lektra::handleLinkOpenInNewTab(DocumentView *view,
     DocumentView *newView = OpenFileInNewTab(view->filePath());
     if (!newView)
         return;
+    newView->disableEarlyFirstPage();
 
     connect(newView, &DocumentView::openFileFinished, this,
             [newView, target](DocumentView *, Model::FileType)
