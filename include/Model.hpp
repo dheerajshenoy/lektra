@@ -15,6 +15,7 @@
 #include <memory>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <unordered_map>
 #include <vector>
@@ -990,8 +991,11 @@ public:
     QPointF toPixelSpace(int pageno, fz_point pt) const noexcept;
     fz_point toPDFSpace(int pageno, QPointF pt) const noexcept;
 
-    std::vector<QPolygonF> computeTextSelectionQuad(int pageno, QPointF start,
-                                                    QPointF end) noexcept;
+    // The selection functions take a part of a page: without a start, from the
+    // beginning of its text, and without an end, to the end of it.
+    std::vector<QPolygonF>
+    computeTextSelectionQuad(int pageno, std::optional<QPointF> start,
+                             std::optional<QPointF> end) noexcept;
     std::vector<QPolygonF> selectWordAt(int pageno, fz_point pt) noexcept;
     // Whether there is text at a point of the page (in logical pixels, as for
     // imageAt()). Unlike selectWordAt(), does not go to the nearest word.
@@ -999,7 +1003,8 @@ public:
     std::vector<QPolygonF> selectLineAt(int pageno, fz_point pt) noexcept;
     std::vector<QPolygonF> selectParagraphAt(int pageno, fz_point pt) noexcept;
 
-    QString get_selected_text(int pageno, QPointF a, QPointF b,
+    QString get_selected_text(int pageno, std::optional<QPointF> start,
+                              std::optional<QPointF> end,
                               bool formatted) noexcept;
     // What text selection markup annotations are made of.
     enum class TextMarkup
@@ -1009,7 +1014,8 @@ public:
         Squiggly,
         StrikeOut
     };
-    void highlight_text_selection(int pageno, QPointF start, QPointF end,
+    void highlight_text_selection(int pageno, std::optional<QPointF> start,
+                                  std::optional<QPointF> end,
                                   const QString &comment = {},
                                   TextMarkup kind
                                   = TextMarkup::Highlight) noexcept;

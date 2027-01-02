@@ -466,35 +466,11 @@ DocumentView::markSelectedText(Model::TextMarkup kind) noexcept
 
     for (int p = startP; p <= endP; ++p)
     {
-        GraphicsImageItem *item = m_page_items_hash.value(p, nullptr);
-        if (!item)
+        if (!m_page_items_hash.value(p, nullptr))
             continue;
 
-        if (p == startP && p == endP)
-        {
-            m_model->highlight_text_selection(p, item->mapFromScene(start),
-                                              item->mapFromScene(end), {}, kind);
-        }
-        else if (p == startP)
-        {
-            // From start point to END of page
-            m_model->highlight_text_selection(
-                p, item->mapFromScene(start),
-                QPointF(item->fullRect().bottomRight()), {}, kind);
-        }
-        else if (p == endP)
-        {
-            // From START of page to end point
-            m_model->highlight_text_selection(p, QPointF(0, 0),
-                                              item->mapFromScene(end), {}, kind);
-        }
-        else
-        {
-            // Full page
-            m_model->highlight_text_selection(
-                p, QPointF(0, 0), QPointF(item->fullRect().bottomRight()),
-                {}, kind);
-        }
+        const auto [from, to] = selectionEnds(p, start, end, startP, endP);
+        m_model->highlight_text_selection(p, from, to, {}, kind);
     }
 
     ClearTextSelection();
@@ -521,40 +497,19 @@ DocumentView::handleTextCommentRequested() noexcept
 
     for (int p = startP; p <= endP; ++p)
     {
-        GraphicsImageItem *item = m_page_items_hash.value(p, nullptr);
-        if (!item)
+        if (!m_page_items_hash.value(p, nullptr))
             continue;
 
-        if (p == startP && p == endP)
-        {
-            m_model->highlight_text_selection(p, item->mapFromScene(start),
-                                              item->mapFromScene(end), comment);
-        }
-        else if (p == startP)
-        {
-            m_model->highlight_text_selection(
-                p, item->mapFromScene(start),
-                QPointF(item->fullRect().bottomRight()), comment);
-        }
-        else if (p == endP)
-        {
-            m_model->highlight_text_selection(p, QPointF(0, 0),
-                                              item->mapFromScene(end), comment);
-        }
-        else
-        {
-            m_model->highlight_text_selection(
-                p, QPointF(0, 0), QPointF(item->fullRect().bottomRight()),
-                comment);
-        }
+        const auto [from, to] = selectionEnds(p, start, end, startP, endP);
+        m_model->highlight_text_selection(p, from, to, comment);
     }
 
     ClearTextSelection();
 }
 
-std::vector<QPolygonF>
-DocumentView::selectionQuads(int p, QPointF start, QPointF end, int startPage,
-                             int endPage) const noexcept
+std::pair<std::optional<QPointF>, std::optional<QPointF>>
+DocumentView::selectionEnds(int p, QPointF start, QPointF end, int startPage,
+                            int endPage) const noexcept
 {
     // The item of a page is dropped when it is scrolled far away, so its
     // place then comes from the layout.
@@ -564,43 +519,21 @@ DocumentView::selectionQuads(int p, QPointF start, QPointF end, int startPage,
         return item ? item->mapFromScene(scenePos)
                     : scenePos - pageScenePos(p) + pageCropOffset(p);
     };
-    QSizeF size;
-    if (item)
-        size = item->fullRect().size();
-    else
-    {
-        const QSizeF shown  = pageSceneSize(p);
-        const QPointF crop = pageCropOffset(p);
-        size = QSizeF(crop.x() + shown.width(), crop.y() + shown.height());
-    }
 
-    // Where the text of the page begins and ends, as it is rotated now
-    QPointF docStart, docEnd;
-    switch (static_cast<int>(m_model->rotation()))
-    {
-        case 90:
-            docStart = QPointF(size.width(), 0);  // Top-right
-            docEnd   = QPointF(0, size.height()); // Bottom-left
-            break;
-        case 180:
-            docStart = QPointF(size.width(), size.height()); // Bottom-right
-            docEnd   = QPointF(0, 0);                        // Top-left
-            break;
-        case 270:
-            docStart = QPointF(0, size.height()); // Bottom-left
-            docEnd   = QPointF(size.width(), 0);  // Top-right
-            break;
-        default:                                             // 0
-            docStart = QPointF(0, 0);                        // Top-left
-            docEnd   = QPointF(size.width(), size.height()); // Bottom-right
-            break;
-    }
+    std::pair<std::optional<QPointF>, std::optional<QPointF>> ends;
+    if (p == startPage)
+        ends.first = toPage(start);
+    if (p == endPage)
+        ends.second = toPage(end);
+    return ends;
+}
 
-    // From the click to the end of the page, whole pages, and from the start
-    // of the last page to the cursor
-    return m_model->computeTextSelectionQuad(
-        p, p == startPage ? toPage(start) : docStart,
-        p == endPage ? toPage(end) : docEnd);
+std::vector<QPolygonF>
+DocumentView::selectionQuads(int p, QPointF start, QPointF end, int startPage,
+                             int endPage) const noexcept
+{
+    const auto [from, to] = selectionEnds(p, start, end, startPage, endPage);
+    return m_model->computeTextSelectionQuad(p, from, to);
 }
 
 // Shows the text between two scene positions, on these pages, as selected.
@@ -2310,44 +2243,9 @@ DocumentView::selectionText(bool formatted,
 
     for (int p = startP; p <= endP; ++p)
     {
-        // The item of a page is dropped when it is scrolled far away, so its
-        // place then comes from the layout.
-        const GraphicsImageItem *item = m_page_items_hash.value(p, nullptr);
-        const auto toPage             = [&](QPointF scenePos)
-        {
-            return item ? item->mapFromScene(scenePos)
-                        : scenePos - pageScenePos(p) + pageCropOffset(p);
-        };
-        const QSizeF shown = pageSceneSize(p);
-        const QPointF pageEnd
-            = item ? item->fullRect().bottomRight()
-                   : pageCropOffset(p)
-                         + QPointF(shown.width(), shown.height());
-
-        QString text;
-        if (p == startP && p == endP)
-        {
-            text = m_model->get_selected_text(p, toPage(start), toPage(end),
-                                              formatted);
-        }
-        else if (p == startP)
-        {
-            // From start point to END of page
-            text = m_model->get_selected_text(p, toPage(start), pageEnd,
-                                              formatted);
-        }
-        else if (p == endP)
-        {
-            // From START of page to end point
-            text = m_model->get_selected_text(p, QPointF(0, 0), toPage(end),
-                                              formatted);
-        }
-        else
-        {
-            // Full page
-            text = m_model->get_selected_text(p, QPointF(0, 0), pageEnd,
-                                              formatted);
-        }
+        const auto [from, to] = selectionEnds(p, start, end, startP, endP);
+        const QString text
+            = m_model->get_selected_text(p, from, to, formatted);
 
         fullText += text;
 

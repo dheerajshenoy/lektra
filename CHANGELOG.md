@@ -65,6 +65,8 @@
 
 ### Bug Fixes
 
+- Selecting text: the last lines of a page or paragraph are no longer left out when the selection goes on to the next page, or ends beside or below a short line. The same goes for highlighting, underlining and commenting a selection
+- Copying a selection always copies the text that is shown as selected; in pages with columns it could be different text
 - The number of splits is shown on the tab that has them; with the tabs at the top or bottom it was always on the first tab
 - Caret mode: `caret_doc_start`, `caret_doc_end` and `caret_locate` no longer scroll to the wrong place, such as the last page, when the caret's page is not drawn yet
 - Caret mode: selecting text from the edge of a page works with trimmed margins (`trim_margins`); nothing was selected before

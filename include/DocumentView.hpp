@@ -1302,6 +1302,12 @@ private:
     // the zoom).
     // What is in the middle of the view stays there.
     void relayoutKeepingView() noexcept;
+    // Where a selection between two scene positions starts and ends on page
+    // `p`, in the coordinates of the page's item. Nothing if that is on an
+    // earlier or a later page: then it is the start or end of this page.
+    std::pair<std::optional<QPointF>, std::optional<QPointF>>
+    selectionEnds(int p, QPointF start, QPointF end, int startPage,
+                  int endPage) const noexcept;
     // The lines selected between two scene positions on page `p`, which is one
     // of these pages, in the coordinates of the page's item
     std::vector<QPolygonF> selectionQuads(int p, QPointF start, QPointF end,

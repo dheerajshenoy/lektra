@@ -95,6 +95,60 @@ find_closest_in_line(fz_stext_line *line, int idx, fz_point q)
     return closest_idx;
 }
 
+// Helper: how far the lines of each text block reach to the left and right, for
+// telling which line a point beside or below the text belongs to. A short last
+// paragraph reaches as far as the wider text it stands under (or over), but not
+// into the column next to it.
+static std::vector<std::pair<float, float>>
+block_extents(fz_stext_page *page)
+{
+    std::vector<fz_rect> boxes;
+    for (fz_stext_block *block = page->first_block; block; block = block->next)
+        if (block->type == FZ_STEXT_BLOCK_TEXT)
+            boxes.push_back(block->bbox);
+
+    constexpr int reach = 5; // blocks to look at in each direction
+    const int count     = static_cast<int>(boxes.size());
+    std::vector<std::pair<float, float>> extents;
+    extents.reserve(boxes.size());
+    for (int i = 0; i < count; ++i)
+    {
+        const fz_rect &box = boxes[i];
+        float left         = box.x0;
+        float right        = box.x1;
+        for (const int step : {-1, 1})
+        {
+            for (int j = i + step;
+                 j >= 0 && j < count && std::abs(j - i) <= reach; j += step)
+            {
+                const fz_rect &other = boxes[j];
+                // Another column
+                if (other.x1 <= box.x0 || other.x0 >= box.x1)
+                    break;
+                left  = std::min(left, other.x0);
+                right = std::max(right, other.x1);
+                if (other.x0 <= box.x0 && other.x1 > box.x1)
+                    break; // the wider text
+            }
+        }
+
+        if (left < box.x0 || right > box.x1)
+        {
+            for (const fz_rect &other : boxes)
+            {
+                if (other.y1 <= box.y0 || other.y0 >= box.y1)
+                    continue;
+                if (other.x0 >= box.x1)
+                    right = std::min(right, other.x0);
+                else if (other.x1 <= box.x0)
+                    left = std::max(left, other.x1);
+            }
+        }
+        extents.emplace_back(left, right);
+    }
+    return extents;
+}
+
 // Helper: find the closest character index in the page to point q
 // This is column-aware because it considers both horizontal and vertical
 // distance to find the geometrically closest line
@@ -105,11 +159,14 @@ find_closest_in_page(fz_stext_page *page, fz_point q)
     int closest_idx             = 0;
     float closest_dist          = 1e30f;
     int idx                     = 0;
+    const auto extents          = block_extents(page);
+    size_t block_no             = 0;
 
     for (fz_stext_block *block = page->first_block; block; block = block->next)
     {
         if (block->type != FZ_STEXT_BLOCK_TEXT)
             continue;
+        const auto [left, right] = extents[block_no++];
 
         for (fz_stext_line *line = block->u.t.first_line; line;
              line                = line->next)
@@ -175,6 +232,11 @@ find_closest_in_page(fz_stext_page *page, fz_point q)
                 }
                 else
                 {
+                    // A short line is not further away than a long one: go
+                    // by the width of the text it belongs to
+                    if (line->dir.x > 0.99f)
+                        ahdist = std::max({0.0f, left - q.x, q.x - right});
+
                     // Outside vertical band - use weighted Euclidean distance
                     // Weight horizontal distance more to prefer staying in
                     // the same column
@@ -218,21 +280,73 @@ is_near(float hfuzz, float vfuzz, const fz_point &hdir, const fz_point &end,
     return (v < vfuzz && d1 < hfuzz && d1 < d2);
 }
 
-// Main selection function - uses character index-based selection
-// which properly handles multi-column layouts
+// Helper: the characters [start, end) between two points. Works with the index
+// of the characters, which properly handles multi-column layouts.
+static std::pair<int, int>
+selection_range(fz_stext_page *page, std::optional<fz_point> a,
+                std::optional<fz_point> b)
+{
+    int start = a ? find_closest_in_page(page, *a) : 0;
+    int end   = 0;
+    if (b)
+        end = find_closest_in_page(page, *b);
+    else
+        for (fz_stext_block *block = page->first_block; block;
+             block                 = block->next)
+            if (block->type == FZ_STEXT_BLOCK_TEXT)
+                for (fz_stext_line *line = block->u.t.first_line; line;
+                     line                = line->next)
+                    end += line_length(line);
+
+    if (start > end)
+        std::swap(start, end);
+    return {start, end};
+}
+
+std::string
+copy_selection(fz_stext_page *stext_page, std::optional<fz_point> a,
+               std::optional<fz_point> b)
+{
+    std::string text;
+    const auto [start, end] = selection_range(stext_page, a, b);
+    if (start == end)
+        return text;
+
+    int idx = 0;
+    for (fz_stext_block *block = stext_page->first_block; block;
+         block                 = block->next)
+    {
+        if (block->type != FZ_STEXT_BLOCK_TEXT)
+            continue;
+
+        for (fz_stext_line *line = block->u.t.first_line; line;
+             line                = line->next)
+        {
+            for (fz_stext_char *ch = line->first_char; ch; ch = ch->next)
+            {
+                if (idx >= start)
+                {
+                    char utf8[FZ_UTFMAX];
+                    const int c = ch->c < 32 ? FZ_REPLACEMENT_CHARACTER : ch->c;
+                    text.append(utf8, fz_runetochar(utf8, c));
+                }
+                if (++idx == end)
+                    return text;
+            }
+            if (idx > start)
+                text += '\n';
+        }
+    }
+    return text;
+}
+
 std::vector<fz_quad>
-highlight_selection(fz_stext_page *stext_page, fz_point a, fz_point b)
+highlight_selection(fz_stext_page *stext_page, std::optional<fz_point> a,
+                    std::optional<fz_point> b)
 {
     std::vector<fz_quad> quads;
 
-    // Find character indices closest to points a and b
-    int start = find_closest_in_page(stext_page, a);
-    int end   = find_closest_in_page(stext_page, b);
-
-    // Swap if needed to ensure start <= end
-    if (start > end)
-        std::swap(start, end);
-
+    const auto [start, end] = selection_range(stext_page, a, b);
     if (start == end)
         return quads;
 
@@ -299,9 +413,18 @@ highlight_selection(fz_stext_page *stext_page, fz_point a, fz_point b)
     return quads;
 }
 
+// Helper: an end of a selection, from view to page space
+static std::optional<fz_point>
+selectionEnd(const std::optional<QPointF> &pos, const fz_matrix &dev_to_page)
+{
+    if (!pos)
+        return std::nullopt;
+    return fz_transform_point({float(pos->x()), float(pos->y())}, dev_to_page);
+}
+
 std::vector<QPolygonF>
-Model::computeTextSelectionQuad(int pageno, QPointF devStart,
-                                QPointF devEnd) noexcept
+Model::computeTextSelectionQuad(int pageno, std::optional<QPointF> devStart,
+                                std::optional<QPointF> devEnd) noexcept
 {
     if (m_is_image)
         return {};
@@ -329,18 +452,9 @@ Model::computeTextSelectionQuad(int pageno, QPointF devStart,
 
         const fz_matrix dev_to_page = fz_invert_matrix(page_to_dev);
 
-        fz_point a = {float(devStart.x()), float(devStart.y())};
-        fz_point b = {float(devEnd.x()), float(devEnd.y())};
-
-        a = fz_transform_point(a, dev_to_page);
-        b = fz_transform_point(b, dev_to_page);
-
-        if (a.y > b.y || (qFuzzyCompare(a.y, b.y) && a.x > b.x))
-        {
-            std::swap(a, b);
-        }
-
-        hits = highlight_selection(stext_page, a, b);
+        hits = highlight_selection(stext_page,
+                                   selectionEnd(devStart, dev_to_page),
+                                   selectionEnd(devEnd, dev_to_page));
     }
     fz_always(m_ctx)
     {
@@ -373,16 +487,15 @@ Model::computeTextSelectionQuad(int pageno, QPointF devStart,
 }
 
 QString
-Model::get_selected_text(int pageno, QPointF start, QPointF end,
-                         bool formatted) noexcept
+Model::get_selected_text(int pageno, std::optional<QPointF> start,
+                         std::optional<QPointF> end, bool formatted) noexcept
 {
     std::string result;
-    char *selection_text = nullptr;
-    const float scale    = logicalScale();
+    const float scale = logicalScale();
 
     fz_stext_page *stext_page = nullptr;
     fz_var(stext_page);
-    fz_var(selection_text);
+    fz_var(result);
     fz_try(m_ctx)
     {
         const fz_rect bounds = pageBoundsPts(m_ctx, pageno);
@@ -392,27 +505,18 @@ Model::get_selected_text(int pageno, QPointF start, QPointF end,
 
         const fz_matrix dev_to_page = fz_invert_matrix(page_to_dev);
 
-        fz_point a = {float(start.x()), float(start.y())};
-        fz_point b = {float(end.x()), float(end.y())};
-        a          = fz_transform_point(a, dev_to_page);
-        b          = fz_transform_point(b, dev_to_page);
-
         stext_page = get_or_build_stext_page(m_ctx, pageno);
         if (!stext_page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "Failed to build text page");
 
-        selection_text = fz_copy_selection(m_ctx, stext_page, a, b, 0);
+        result = copy_selection(stext_page, selectionEnd(start, dev_to_page),
+                                selectionEnd(end, dev_to_page));
+        if (!formatted)
+            clean_pdf_text(result);
     }
     fz_always(m_ctx)
     {
         fz_drop_stext_page(m_ctx, stext_page);
-        if (selection_text)
-        {
-            result = std::string(selection_text);
-            fz_free(m_ctx, selection_text);
-            if (!formatted)
-                clean_pdf_text(result);
-        }
     }
     fz_catch(m_ctx)
     {

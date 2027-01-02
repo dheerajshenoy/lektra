@@ -787,7 +787,8 @@ Model::loadOutlineFromFile(const QString &path) noexcept
 }
 
 void
-Model::highlight_text_selection(int pageno, QPointF start, QPointF end,
+Model::highlight_text_selection(int pageno, std::optional<QPointF> start,
+                                std::optional<QPointF> end,
                                 const QString &comment,
                                 TextMarkup kind) noexcept
 {
@@ -806,16 +807,20 @@ Model::highlight_text_selection(int pageno, QPointF start, QPointF end,
 
         const fz_matrix dev_to_page = fz_invert_matrix(page_to_dev);
 
-        fz_point a = {float(start.x()), float(start.y())};
-        fz_point b = {float(end.x()), float(end.y())};
+        const auto toPage = [&](const std::optional<QPointF> &pos)
+            -> std::optional<fz_point>
+        {
+            if (!pos)
+                return std::nullopt;
+            return fz_transform_point({float(pos->x()), float(pos->y())},
+                                      dev_to_page);
+        };
 
-        a                         = fz_transform_point(a, dev_to_page);
-        b                         = fz_transform_point(b, dev_to_page);
-        stext_page                = get_or_build_stext_page(m_ctx, pageno);
+        stext_page = get_or_build_stext_page(m_ctx, pageno);
         if (!stext_page)
             fz_throw(m_ctx, FZ_ERROR_GENERIC, "failed to load stext page");
 
-        quads = highlight_selection(stext_page, a, b);
+        quads = highlight_selection(stext_page, toPage(start), toPage(end));
     }
     fz_always(m_ctx)
     {
