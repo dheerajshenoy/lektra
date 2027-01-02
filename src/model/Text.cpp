@@ -1729,13 +1729,11 @@ Model::getTextInPage(const int pageno, bool formatted) noexcept
         // The lines can be stored in any order, and a selection from corner to
         // corner would leave out those before the first and after the last.
         QString text;
-        const PageChars chars = textCharsForPage(pageno);
-        for (const CachedTextChar &c :
-             static_cast<const std::vector<CachedTextChar> &>(chars))
-        {
-            const char32_t rune = c.rune;
-            text += QString::fromUcs4(&rune, 1);
-        }
+        const PageChars page                     = textCharsForPage(pageno);
+        const std::vector<CachedTextChar> &chars = page;
+        text.reserve(static_cast<qsizetype>(chars.size()));
+        for (const CachedTextChar &c : chars)
+            appendRune(text, c.rune);
         if (text.endsWith(u'\n'))
             text.chop(1);
         result = text.toStdString();

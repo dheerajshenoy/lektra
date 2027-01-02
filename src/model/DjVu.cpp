@@ -198,9 +198,10 @@ private:
         }
         // The text of a whole line or more, which only has one box: give each
         // of its lines the same part of it.
+        static const QRegularExpression lineBreaks(
+            QStringLiteral("[\\n\\r\\f\\v]+"));
         QStringList rows;
-        for (const QString &row :
-             str.split(QRegularExpression(QStringLiteral("[\\n\\r\\f\\v]+"))))
+        for (const QString &row : str.split(lineBreaks))
             if (const QString clean = row.simplified(); !clean.isEmpty())
                 rows.push_back(clean);
         const float height = (box.y1 - box.y0) / std::max<int>(1, rows.size());
