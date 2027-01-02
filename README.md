@@ -19,6 +19,14 @@
 <a href="https://codeberg.org/lektra/lektra/src/branch/main/LICENSE"><img alt="Static Badge" src="https://img.shields.io/badge/LICENSE-AGPL--3.0-darkgreen?style=for-the-badge"></a>
 </p>
 
+# Support
+
+I develop LEKTRA in my free time. If you find it useful, I would appreciate a donation to support its development.
+
+<a href="https://github.com/sponsors/dheerajshenoy"><img alt="GitHub Sponsors" src="https://img.shields.io/badge/GitHub_Sponsors-FF5F5F?style=for-the-badge&logo=github-sponsors&logoColor=white"></a>
+<a href="https://liberapay.com/dheerajshenoy"><img alt="Liberapay" src="https://img.shields.io/badge/Liberapay-F6C915?style=for-the-badge&logo=liberapay&logoColor=black"></a>
+<a href="https://ko-fi.com/dheerajshenoy"><img alt="Ko-fi" src="https://img.shields.io/badge/Ko--fi-29ABE0?style=for-the-badge&logo=kofi&logoColor=white"></a>
+
 # Supported file types
 
 ### Documents
@@ -45,11 +53,6 @@ Check out [CONTRIBUTING.md](CONTRIBUTING.md)
 - [douglarek](https://github.com/douglarek) - For packaging lektra to [gentoo-zh](https://github.com/microcai/gentoo-zh).
 - [Zou Yonghe](https://codeberg.org/budingZou) - For creating macOS app bundle.
 - [fraterlinux](https://github.com/fraterlinux) - For testing and reporting bugs.
-
-## If you want to support me
-<a href="https://github.com/sponsors/dheerajshenoy"><img alt="GitHub Sponsors" src="https://img.shields.io/badge/GitHub_Sponsors-FF5F5F?style=for-the-badge&logo=github-sponsors&logoColor=white"></a>
-<a href="https://liberapay.com/dheerajshenoy"><img alt="Liberapay" src="https://img.shields.io/badge/Liberapay-F6C915?style=for-the-badge&logo=liberapay&logoColor=black"></a>
-<a href="https://ko-fi.com/dheerajshenoy"><img alt="Ko-fi" src="https://img.shields.io/badge/Ko--fi-29ABE0?style=for-the-badge&logo=kofi&logoColor=white"></a>
 
 <!-- Note -->
 > [!NOTE]
