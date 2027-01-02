@@ -572,6 +572,7 @@ lektra.opt.reflow = {}
 ---@field page_shadow? OptRenderingPageShadow The soft shadow under each page.
 ---@field text_antialiasing? boolean Enable text-specific antialiasing.
 ---@field smooth_pixmap_transform? boolean Use smooth (bilinear) scaling for pixmaps.
+---@field checkerboard? boolean Draw a checkerboard behind the transparent parts of an image file (default true). Copies, exports and prints do not have it.
 ---@field backend? Backend Rendering backend
 ---@field dpr? number|table<string, number> Device pixel ratio: a single number for every screen, or a table keyed by screen name (e.g. `{ ["eDP-1"] = 1.5, ["HDMI-A-1"] = 1.0 }`). 0 (the default) uses the ratio the screen reports.
 lektra.opt.rendering = {

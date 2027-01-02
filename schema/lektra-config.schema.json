@@ -3137,6 +3137,11 @@
           "default": true,
           "description": "Smooth pixmap transform (since 0.6.3)"
         },
+        "checkerboard": {
+          "type": "boolean",
+          "default": true,
+          "description": "Draw a checkerboard behind the transparent parts of an image file, instead of the background of the window. It is only shown: copies, exports and prints do not have it (since 0.9.0)"
+        },
         "backend": {
           "type": "string",
           "enum": [

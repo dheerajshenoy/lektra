@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Checkerboard.hpp"
+
 #include <QColor>
 #include <QGraphicsItem>
 #include <QImage>
@@ -200,6 +202,21 @@ public:
         return m_bounding_rect;
     }
 
+    // Drawn behind the image if it has transparent parts; not part of image().
+    void setCheckerboard(Checkerboard board) noexcept
+    {
+        if (m_checkerboard == board)
+            return;
+        m_checkerboard = board;
+        update();
+    }
+
+    // None if the image is opaque.
+    [[nodiscard]] Checkerboard checkerboard() const noexcept
+    {
+        return m_image.hasAlphaChannel() ? m_checkerboard : Checkerboard::None;
+    }
+
     void setHighlighted(bool highlighted) noexcept
     {
         if (m_highlighted == highlighted)
@@ -237,7 +254,11 @@ public:
             painter->drawImage(imageRect(), m_image);
         }
         else
+        {
+            paintCheckerboard(painter, exposed, m_full_rect.topLeft(),
+                              checkerboard());
             painter->drawImage(m_full_rect, m_image);
+        }
         painter->restore();
 
         if (m_highlighted)
@@ -313,5 +334,6 @@ private:
     QRectF m_crop;          // what is shown, as fractions; null: everything
     QRectF m_full_rect;     // the whole page
     QRectF m_bounding_rect; // the part that is shown
-    bool m_highlighted = false;
+    bool m_highlighted          = false;
+    Checkerboard m_checkerboard = Checkerboard::None;
 };

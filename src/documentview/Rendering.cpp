@@ -596,6 +596,7 @@ DocumentView::renderImage() noexcept
             createAndAddPageItem(0, frame);
             m_page_items_hash[0]->setScale(m_current_zoom);
         }
+        updateCheckerboard();
         updateSceneRect();
         repositionPages();
         return;
@@ -626,8 +627,22 @@ DocumentView::renderImage() noexcept
         createAndAddPageItem(0, img);
     }
     m_image_rendered_zoom = m_current_zoom;
+    updateCheckerboard();
     updateSceneRect();
     repositionPages();
+}
+
+// Behind the transparent parts of an image file
+void
+DocumentView::updateCheckerboard() noexcept
+{
+    GraphicsImageItem *item = m_page_items_hash.value(0, nullptr);
+    if (!item || !m_model->isImage() || m_thumbnail_mode)
+        return;
+    item->setCheckerboard(!m_config.rendering.checkerboard
+                              ? Checkerboard::None
+                          : m_model->invertColor() ? Checkerboard::Dark
+                                                   : Checkerboard::Light);
 }
 
 // Whether the SVG on screen was drawn for the current zoom, rotation, ...
@@ -669,6 +684,7 @@ DocumentView::renderSvg() noexcept
         m_svg_key.zoom = 0.0;
         m_page_render_keys.remove(0);
     }
+    updateCheckerboard();
     updateSceneRect();
     repositionPages();
 

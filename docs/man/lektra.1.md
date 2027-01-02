@@ -163,6 +163,13 @@ The `behavior.max_image_size_mb` option sets the maximum size, in megabytes, of
 an image that lektra will load. Larger images are not loaded, which avoids
 running out of memory. The default is `4096` (4 GB); `0` means no limit.
 
+## TRANSPARENT IMAGES
+
+With `rendering.checkerboard` enabled (default `true`), a checkerboard is drawn
+behind the transparent parts of an image file. It is dark while colors are
+inverted. Copies, exports and prints do not have it. Disable the option to see
+the background of the window instead.
+
 ## ADAPTIVE ANTIALIASING
 
 Very large or complex pages can be slow to redraw while zooming or scrolling.

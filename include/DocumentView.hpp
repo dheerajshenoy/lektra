@@ -1147,6 +1147,7 @@ private:
     void sleep() noexcept;
     void endSleep() noexcept;
     void shrinkHiddenStore() noexcept;
+    void updateCheckerboard() noexcept;
     int pageAtAxisCoord(double coord) const noexcept;
     void updatePageLabels(int pageno, qreal xPos, qreal yPos, qreal pageW,
                           qreal pageH) noexcept;

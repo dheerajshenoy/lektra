@@ -571,6 +571,7 @@ build()
     r.section("rendering", PerView);
     r.boolean("text_antialiasing", F(rendering.text_antialiasing));
     r.boolean("smooth_pixmap_transform", F(rendering.smooth_pixmap_transform));
+    r.boolean("checkerboard", F(rendering.checkerboard));
     r.boolean("antialiasing.enabled", F(rendering.antialiasing.enabled));
     r.integer("antialiasing.bits", F(rendering.antialiasing.bits));
     r.boolean("antialiasing.adaptive", F(rendering.antialiasing.adaptive));

@@ -1755,6 +1755,16 @@ struct Config
         // @added 0.6.3
         bool smooth_pixmap_transform = true;
 
+        // @desc {
+        // Draw a checkerboard behind the transparent parts of an image file,
+        // instead of the background of the window. It is only shown: copies,
+        // exports and prints do not have it
+        // }
+        // @type bool
+        // @default true
+        // @added 0.9.0
+        bool checkerboard = true;
+
         // @section rendering.antialiasing
         // @section_desc Antialiasing of the rendered pages
         // @section_type struct

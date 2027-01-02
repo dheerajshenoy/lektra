@@ -73,7 +73,10 @@ Minimap::rebuildThumbnail(const GraphicsImageItem *page, const QImage &whole,
         p.drawImage(dest, shrunk(src, dest.size()));
     }
     else
+    {
+        paintCheckerboard(&p, target, target.topLeft(), page->checkerboard());
         p.drawImage(target, shrunk(src, target.size()));
+    }
     p.end();
 
     m_thumb = std::move(thumb);
@@ -93,11 +96,13 @@ Minimap::setPage(const GraphicsImageItem *page, int pageno,
 {
     const qint64 image_key = whole.isNull() ? refreshKey : whole.cacheKey();
     if (pageno != m_page_key || image_key != m_image_key
-        || optionsKey() != m_size_key || m_thumb.isNull())
+        || optionsKey() != m_size_key || page->checkerboard() != m_board
+        || m_thumb.isNull())
     {
         m_page_key  = pageno;
         m_image_key = image_key;
         m_size_key  = optionsKey();
+        m_board     = page->checkerboard();
         rebuildThumbnail(page, whole, pageSize);
         reposition();
     }

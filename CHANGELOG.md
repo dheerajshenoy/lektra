@@ -37,6 +37,7 @@
 - LLM panel: a request now fails after 5 minutes without any data from the server instead of waiting forever; change it with `llm_view.timeout` (seconds, 0 for no limit)
 - Very large images now stay sharp at any zoom and no longer lag or run out of memory: only the visible part is rendered
 - Large and high-DPI pages render faster by drawing horizontal bands in parallel across CPU cores
+- Images with transparent parts are shown on a checkerboard; `rendering.checkerboard = false` turns it off
 - SVGs stay sharp when zooming in and when printed: they are drawn again for each zoom, in the background
 - List the files attached to a PDF and save one or all of them: `picker_attachments`, or File > Attachments
 - List the open tabs and switch to one of them: `picker_tabs` (default `Shift+T`), or Window > Tabs > List Tabs

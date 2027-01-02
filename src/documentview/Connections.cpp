@@ -1909,6 +1909,8 @@ DocumentView::applyLocalConfigChanges() noexcept
     {
         if (m_model)
             m_model->applyAntialiasing();
+        updateCheckerboard();
+        updateMinimap();
         m_gview->viewport()->update();
         m_gview->setRenderHint(QPainter::Antialiasing,
                                m_config.rendering.antialiasing.enabled);

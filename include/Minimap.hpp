@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Checkerboard.hpp"
 #include "Config.hpp"
 
 #include <QImage>
@@ -63,4 +64,5 @@ private:
     int m_page_key         = -1;
     qint64 m_image_key     = 0;
     int m_size_key         = 0;
+    Checkerboard m_board   = Checkerboard::None;
 };
