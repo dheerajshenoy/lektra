@@ -926,6 +926,14 @@ Model::addSearchHit(std::vector<SearchHit> &hits, int pageno,
                     last});
 }
 
+static inline uint
+foldRune(uint32_t rune) noexcept
+{
+    if (rune < 128)
+        return (rune >= 'A' && rune <= 'Z') ? (rune + 32) : rune;
+    return static_cast<uint>(fz_tolower(static_cast<int>(rune)));
+}
+
 std::vector<Model::SearchHit>
 Model::searchHelper(int pageno, const std::vector<CachedTextChar> &text,
                     const QString &term, bool caseSensitive) noexcept
@@ -935,31 +943,58 @@ Model::searchHelper(int pageno, const std::vector<CachedTextChar> &text,
         return results;
 
     // The page has whole characters, not UTF-16 halves
-    const QList<uint> pattern = term.toUcs4();
+    QList<uint> pattern = term.toUcs4();
 
     const int n = static_cast<int>(text.size());
     const int m = static_cast<int>(pattern.size());
 
-    if (n < m)
+    if (m <= 0 || n < m)
         return results;
 
+    // Linear scan beats skip-table searches (e.g. BMH) here because
+    // CachedTextChar is 36 bytes: skipping defeats sequential prefetching and
+    // adds a loop-carried skip-table dependency.
+    if (caseSensitive)
+    {
+        const uint p0 = pattern[0];
+        for (int i = 0; i <= n - m; ++i)
+        {
+            if (text[i].rune != p0)
+                continue;
+            bool match = true;
+            for (int j = 1; j < m; ++j)
+            {
+                if (text[i + j].rune != pattern[j])
+                {
+                    match = false;
+                    break;
+                }
+            }
+            if (match)
+                addSearchHit(results, pageno, text, i, i + m - 1);
+        }
+        return results;
+    }
+
+    for (uint &cp : pattern)
+        cp = foldRune(cp);
+
+    const uint p0 = pattern[0];
     for (int i = 0; i <= n - m; ++i)
     {
+        if (foldRune(text[i].rune) != p0)
+            continue;
         bool match = true;
-
-        for (int j = 0; j < m; ++j)
+        for (int j = 1; j < m; ++j)
         {
-            if (!charEqual(text[i + j].rune, pattern[j], caseSensitive))
+            if (foldRune(text[i + j].rune) != pattern[j])
             {
                 match = false;
                 break;
             }
         }
-
-        if (!match)
-            continue;
-
-        addSearchHit(results, pageno, text, i, i + m - 1);
+        if (match)
+            addSearchHit(results, pageno, text, i, i + m - 1);
     }
 
     return results;
