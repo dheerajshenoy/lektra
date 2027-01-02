@@ -1799,7 +1799,9 @@ DocumentView::NarrowToRegion() noexcept
         WidenRegion();
         return;
     }
-    startRegionSelect([this](QRectF area) { applyNarrow(area); });
+    startRegionSelect([this](QRectF area) { applyNarrow(area); },
+                      tr("Drag to select the region to narrow to "
+                         "(Esc to cancel)"));
 }
 
 void
@@ -1849,7 +1851,9 @@ DocumentView::ZoomToRegion(QRectF sceneRect) noexcept
 void
 DocumentView::ZoomToSelection() noexcept
 {
-    startRegionSelect([this](QRectF area) { ZoomToRegion(area); });
+    startRegionSelect([this](QRectF area) { ZoomToRegion(area); },
+                      tr("Drag to select the region to zoom to "
+                         "(Esc to cancel)"));
 }
 
 void

@@ -152,6 +152,13 @@ GraphicsView::isRubberBandAnnotMode() const noexcept
            || m_mode == Mode::AnnotNote || m_mode == Mode::AnnotRedact;
 }
 
+bool
+GraphicsView::isPlacingMode() const noexcept
+{
+    return m_mode == Mode::RegionSelection || m_mode == Mode::AnnotPolygon
+           || m_mode == Mode::AnnotPopup || isRubberBandAnnotMode();
+}
+
 void
 GraphicsView::addPolygonPoint(const QPointF &scenePos) noexcept
 {
@@ -194,15 +201,29 @@ GraphicsView::updateCursorForMode() noexcept
     qDebug() << "GraphicsView::updateCursorForMode(): Updating cursor for "
              << "mode:" << static_cast<int>(m_mode);
 #endif
-    if (m_selecting
-        && (m_mode == Mode::TextSelection || isTextMarkupMode()))
-    {
+    if (isPlacingMode())
+        setCursor(Qt::CrossCursor);
+    else if (isTextMarkupMode()
+             || (m_selecting && m_mode == Mode::TextSelection))
         setCursor(Qt::IBeamCursor);
-    }
     else
-    {
         unsetCursor();
-    }
+}
+
+// Qt sets the cursor of a link on the viewport, and when the pointer leaves it
+// again, the one from before. That may belong to a mode that has ended since.
+void
+GraphicsView::dropStaleCursor() noexcept
+{
+    if (m_panning || m_mode == Mode::AnnotSelect
+        || !viewport()->testAttribute(Qt::WA_SetCursor))
+        return;
+
+    // Links cannot be clicked while placing something
+    const Qt::CursorShape shape = viewport()->cursor().shape();
+    if (isPlacingMode() || shape == Qt::ArrowCursor || shape == Qt::CrossCursor
+        || shape == Qt::IBeamCursor)
+        viewport()->unsetCursor();
 }
 
 void
@@ -856,6 +877,10 @@ GraphicsView::setAutoHideScrollbars(bool enabled)
 bool
 GraphicsView::viewportEvent(QEvent *event)
 {
+    // Also without a mouse move, e.g. when the view is resized
+    if (event->type() == QEvent::CursorChange)
+        dropStaleCursor();
+
     if (m_autoHide)
     {
         switch (event->type())

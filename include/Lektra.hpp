@@ -473,6 +473,9 @@ protected:
     void closeEvent(QCloseEvent *e) override;
     bool eventFilter(QObject *object, QEvent *event) override;
     bool dismissMessageWithEscape() noexcept;
+    // Shows what the user is asked to do now, if anything, in the message bar.
+    // To be called when one of the things that wait for the user starts or ends.
+    void updatePrompt() noexcept;
     void dropEvent(QDropEvent *event) noexcept override;
     void dragEnterEvent(QDragEnterEvent *event) noexcept override;
 

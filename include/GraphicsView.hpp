@@ -391,6 +391,7 @@ private:
     }
 
     void updateCursorForMode() noexcept;
+    void dropStaleCursor() noexcept;
     void onScrollbarActivity() noexcept;
     void updateScrollbars();
     void layoutScrollbars();
@@ -430,6 +431,8 @@ private:
     void cancelPolygon() noexcept;
     bool isRubberBandAnnotMode() const noexcept;
     bool isTextMarkupMode() const noexcept;
+    // Modes that wait for a click or a drag to say where something goes
+    bool isPlacingMode() const noexcept;
     int m_drag_threshold       = 50;
 
     // Drag-image-out state: set in mousePressEvent() when the press landed

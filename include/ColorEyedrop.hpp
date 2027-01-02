@@ -21,6 +21,7 @@ public:
     }
 
 signals:
+    void activeChanged(bool active);
     // The user clicked; the eyedropper is already off.
     void picked(const QColor &color);
 

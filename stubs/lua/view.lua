@@ -327,7 +327,7 @@ function View:set_dpr(dpr) end
 ---@field h number
 local PageRegion = {}
 
----Lets the user drag out a rectangle, once: then `callback` is called with the region, and the interaction mode goes back to normal (no context menu is shown for this selection). The region is on the page under the middle of the rectangle, and cut off at the edge of that page; it is nil if no page is there.
+---Lets the user drag out a rectangle, once: then `callback` is called with the region, and the interaction mode goes back to what it was (no context menu is shown for this selection). The message bar asks for the region meanwhile. `callback` is not called if the user cancels with `Esc` or changes the mode. The region is on the page under the middle of the rectangle, and cut off at the edge of that page; it is nil if no page is there.
 ---It can be given to `View:render_region()` and `View:add_highlight()` as it is: `view:region_select(function(region) if region then view:render_region(region.page, region, { dpi = 300 }, done) end end)`
 ---@param callback fun(region?: PageRegion)
 function View:region_select(callback) end

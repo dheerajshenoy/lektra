@@ -41,6 +41,7 @@ ColorEyedrop::setActive(bool active)
         QGuiApplication::restoreOverrideCursor();
         hide();
     }
+    emit activeChanged(active);
 }
 
 QColor

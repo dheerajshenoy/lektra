@@ -51,6 +51,8 @@
 - The file picker starts in the folder of the current document instead of the home folder, and hides files that Lektra does not support; `Ctrl+H` shows them, and so does `file_picker.show_unsupported = true` from the start
 - `F1` opens the tutorial, which is now a short starter guide: how to get around, the everyday features, first steps with the configuration, and all important keys on one page. If it is open already, `F1` and `show_tutorial_file` go to it
 - Messages are now shown in a small popup with a close button at the bottom left of the document, which no longer moves when one appears. `message_bar.position` puts it in another corner, and `message_bar.style = "bar"` brings back the line above the status bar
+- Commands that wait for you now say what to do in the message bar until you have done it: selecting a region (`narrow_to_region`, `zoom_to_selection`, attaching a region to the chat, `view:region_select()`), picking a color, link hints, and `f`/`F` in caret mode. The drawing and markup modes show a short hint when they start, and the mouse pointer is a crosshair where something is drawn or selected, and a text cursor where text is marked
+- `Esc` cancels a region selection that a command asked for, and the mode from before comes back after it
 - `Esc` closes the message in the message bar; the new `message_dismiss` command does the same and can be bound to another key
 - A new message no longer waits until all earlier ones have had their full time: they are cut short, and the oldest are dropped when several queue up. All of them can still be read in the Messages tab (`messages`), which now also lists messages it left out before
 - "Save As" suggests the path of the current file and goes on with the new one: later saves go there, and the original stays as it was last saved
@@ -105,6 +107,7 @@
 - Search hits are searched again when a document is reloaded, without moving the page, instead of staying where they were in the old file
 - `search` turns off the regex mode that `search_regex` turned on
 - A search match over several lines is highlighted line by line instead of as one large box
+- A region selection that a command asked for no longer stays waiting after the mode is changed, when the next selected region was used for it
 - Searching a narrowed page range or section now also finds matches on pages that have not been shown yet
 - Tabs that were not loaded yet (`tabs.lazy_load`) are no longer lost when a session is saved, or when tabs are moved to a new window or merged into a split; the splits of those tabs are kept too
 - Cancelling "Load Session", "Goto Mark" or "Delete Mark" no longer loads the first session, or goes to or deletes the first mark, and cancelling "Set Mark" or "Set DPR" no longer shows an error

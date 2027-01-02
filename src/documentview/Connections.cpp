@@ -441,6 +441,14 @@ DocumentView::initConnections() noexcept
             &DocumentView::handleSynctexJumpRequested);
 #endif
 
+    // Another mode ends a selection that is waiting
+    connect(m_gview, &GraphicsView::modeChanged, this,
+            [this](GraphicsView::Mode mode)
+    {
+        if (mode != GraphicsView::Mode::RegionSelection)
+            dropRegionSelect();
+    });
+
 #ifdef WITH_LUA
     connect(m_gview, &GraphicsView::modeChanged, this,
             [this](GraphicsView::Mode)

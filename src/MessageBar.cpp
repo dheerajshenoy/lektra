@@ -183,7 +183,6 @@ MessageBar::setStyle(QWidget *area,
     const bool floating = m_area != nullptr;
     m_label->setVisible(!floating);
     m_popup_label->setVisible(floating);
-    m_close->setVisible(floating);
     m_layout->setSpacing(8);
     if (floating)
         m_layout->setContentsMargins(12, 6, 6, 6);
@@ -202,12 +201,34 @@ MessageBar::setPendingInput(const QString &text) noexcept
 }
 
 void
+MessageBar::setPrompt(const QString &text) noexcept
+{
+    if (m_prompt == text)
+        return;
+    m_prompt = text;
+    if (!text.isEmpty())
+    {
+        // Older messages must not hide what is asked for now
+        m_timer.stop();
+        m_queue.clear();
+        m_showing = false;
+        m_current = {};
+    }
+    display();
+}
+
+void
 MessageBar::display() noexcept
 {
+    const bool prompt = isPromptShown();
+    setAttribute(Qt::WA_TransparentForMouseEvents, prompt);
+    m_close->setVisible(m_area && !prompt);
+
     if (hasText())
     {
-        applyLevel(m_pending_input.isEmpty() ? m_current.level
-                                             : MessageLog::Level::Info);
+        applyLevel(m_showing && m_pending_input.isEmpty()
+                       ? m_current.level
+                       : MessageLog::Level::Info);
         setToolTip(QStringLiteral("<span>%1</span>")
                        .arg(text().toHtmlEscaped()));
     }

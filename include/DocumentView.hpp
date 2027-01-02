@@ -716,7 +716,20 @@ public:
     void RotateAnticlock() noexcept;
     void FlipH() noexcept;
     void FlipV() noexcept;
-    void startRegionSelect(std::function<void(QRectF)> cb) noexcept;
+    // Lets the user drag out a rectangle, once, and gives it to `cb`; the mode
+    // from before comes back. `prompt` says what the rectangle is for, and is
+    // shown until then. `cancelled` is called instead of `cb` if the user
+    // cancels, changes the mode or starts another selection.
+    void startRegionSelect(std::function<void(QRectF)> cb,
+                           const QString &prompt           = {},
+                           std::function<void()> cancelled = {}) noexcept;
+    // Returns whether a selection was waiting.
+    bool cancelRegionSelect() noexcept;
+    // What the user is asked to select now, or empty.
+    QString regionPrompt() const noexcept
+    {
+        return m_region_select_cb ? m_region_prompt : QString();
+    }
     // The page under the middle of a scene rectangle, and the part of the
     // rectangle that is on it in page points. False if no page is there.
     bool regionToPage(QRectF area, int &pageno, QRectF &rect) const noexcept;
@@ -862,6 +875,7 @@ signals:
     void fitModeChanged(FitMode mode);
     void rotationChanged(float angle);
     void selectionModeChanged(GraphicsView::Mode mode);
+    void regionPromptChanged();
     void statusbarNameChanged(const QString &name);
     void fileNameChanged(const QString &name);
     void searchCountChanged(int count);
@@ -1256,6 +1270,12 @@ private:
     Model *m_model        = nullptr;
     GraphicsView *m_gview = nullptr;
     std::function<void(QRectF)> m_region_select_cb;
+    std::function<void()> m_region_cancelled_cb;
+    QString m_region_prompt;
+    GraphicsView::Mode m_region_previous_mode = GraphicsView::Mode::None;
+    bool dropRegionSelect() noexcept;
+    void changeMode(GraphicsView::Mode mode) noexcept;
+    void showModeHint(GraphicsView::Mode mode) noexcept;
     GraphicsScene *m_gscene      = nullptr;
     Minimap *m_minimap           = nullptr;
     QTimer *m_minimap_timer      = nullptr;

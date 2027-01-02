@@ -193,7 +193,8 @@ Lektra::initLLMView() noexcept
         {
             if (view)
                 done(view->regionImage(area));
-        });
+        }, tr("Drag to select the region to attach (Esc to cancel)"));
+        m_doc->graphicsView()->setFocus(); // for Escape
     };
     m_llm_view->setImageSources(std::move(sources));
     Qt::DockWidgetArea area = Qt::RightDockWidgetArea;
@@ -425,8 +426,9 @@ Lektra::closeEvent(QCloseEvent *e)
 #endif
 }
 
-// Closes the message on screen, unless Escape is for something on top of the
-// document. Returns whether a message was closed.
+// Cancels the region selection that is waiting, or else closes the message on
+// screen, unless Escape is for something on top of the document. Returns
+// whether there was any.
 bool
 Lektra::dismissMessageWithEscape() noexcept
 {
@@ -438,7 +440,31 @@ Lektra::dismissMessageWithEscape() noexcept
         if (picker->isVisible())
             return false;
 
+    if (m_doc && m_doc->cancelRegionSelect())
+        return true;
+
     return m_message_bar->dismiss();
+}
+
+void
+Lektra::updatePrompt() noexcept
+{
+    QString prompt;
+    if (m_color_eyedrop && m_color_eyedrop->isActive())
+        prompt = tr("Click a color to copy it (Esc to cancel)");
+    else if (m_link_hint_mode)
+        prompt = m_link_hint_current_mode == LinkHintMode::Copy
+                     ? tr("Type the letters of the link to copy "
+                          "(Esc to cancel)")
+                     : tr("Type the letters of a link (Esc to cancel)");
+    else if (m_caret_find_pending)
+        prompt = m_caret_find_forward
+                     ? tr("f: type a character to go to (Esc to cancel)")
+                     : tr("F: type a character to go back to "
+                          "(Esc to cancel)");
+    else if (m_doc)
+        prompt = m_doc->regionPrompt();
+    m_message_bar->setPrompt(prompt);
 }
 
 // The key events that arrive here are those that neither a text field nor
@@ -749,6 +775,7 @@ Lektra::handleEscapeKeyPressed() noexcept
         m_doc->ClearKBHintsOverlay();
         m_link_hint_map.clear();
         m_link_hint_mode = false;
+        updatePrompt();
         cancelLinkHintPick();
     }
 }
@@ -770,6 +797,7 @@ Lektra::setCurrentDocumentView(DocumentView *view) noexcept
         m_outline_picker->clearOutline();
 
     m_doc = view;
+    updatePrompt();
 
     if (!view)
     {

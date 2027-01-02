@@ -298,7 +298,10 @@ Lektra::VisitLinkKB() noexcept
             m_link_hint_current_mode = LinkHintMode::Visit;
             m_link_hint_mode         = true;
             m_doc->UpdateKBHintsOverlay(m_lockedInputBuffer);
+            updatePrompt();
         }
+        else
+            showMessage(tr("No links are visible"));
     }
 }
 
@@ -317,7 +320,10 @@ Lektra::CopyLinkKB() noexcept
             m_link_hint_current_mode = LinkHintMode::Copy;
             m_link_hint_mode         = true;
             m_doc->UpdateKBHintsOverlay(m_lockedInputBuffer);
+            updatePrompt();
         }
+        else
+            showMessage(tr("No links are visible"));
     }
 }
 
@@ -339,6 +345,7 @@ Lektra::PickLinkKB(
     m_link_hint_pick_cb      = std::move(callback);
     m_link_hint_mode         = true;
     m_doc->UpdateKBHintsOverlay(m_lockedInputBuffer);
+    updatePrompt();
     return true;
 }
 
@@ -1391,6 +1398,7 @@ Lektra::handleLinkHintEvent(QEvent *event) noexcept
                 m_link_hint_map.clear();
                 m_doc->ClearKBHintsOverlay();
                 m_link_hint_mode = false;
+                updatePrompt();
                 if (pick_cb)
                     pick_cb(&info);
                 return true;
@@ -2052,6 +2060,8 @@ Lektra::ToggleColorEyedrop() noexcept
     if (!m_color_eyedrop)
     {
         m_color_eyedrop = new ColorEyedrop(this);
+        connect(m_color_eyedrop, &ColorEyedrop::activeChanged, this,
+                &Lektra::updatePrompt);
         connect(m_color_eyedrop, &ColorEyedrop::picked, this,
                 [this](const QColor &color)
         {
@@ -2258,7 +2268,7 @@ Lektra::CaretFindChar() noexcept
 
     m_caret_find_pending = true;
     m_caret_find_forward = true;
-    showMessage(tr("f: type a character"));
+    updatePrompt();
 }
 
 void
@@ -2269,7 +2279,7 @@ Lektra::CaretFindCharBack() noexcept
 
     m_caret_find_pending = true;
     m_caret_find_forward = false;
-    showMessage(tr("F: type a character"));
+    updatePrompt();
 }
 
 void
@@ -2313,6 +2323,7 @@ Lektra::handleCaretFindEvent(QEvent *event) noexcept
             }
 
             m_caret_find_pending = false;
+            updatePrompt();
 
             const QString text = keyEvent->text();
             if (m_doc && m_doc->caretMode() && text.size() == 1

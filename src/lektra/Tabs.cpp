@@ -943,6 +943,9 @@ Lektra::initTabConnections(DocumentView *docwidget) noexcept
     connect(docwidget, &DocumentView::selectionModeChanged, this,
             ifCurrent(m_statusbar, &Statusbar::setMode));
 
+    connect(docwidget, &DocumentView::regionPromptChanged, this,
+            &Lektra::updatePrompt);
+
     connect(docwidget, &DocumentView::narrowModeChanged, this,
             ifCurrent(m_statusbar, &Statusbar::setNarrowMode));
 

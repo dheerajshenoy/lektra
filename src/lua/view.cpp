@@ -2951,7 +2951,8 @@ static const luaL_Reg DocumentViewMethods[] = {
                     logError(QStringLiteral("Lua error in region_select callback: %1").arg(QString::fromUtf8(lua_tostring(L, -1))));
                     lua_pop(L, 1);
                 }
-            });
+            }, {}, [L = luaMainState(), cb_ref]()
+            { luaL_unref(L, LUA_REGISTRYINDEX, cb_ref); });
             return 0;
         }),
 
@@ -3034,7 +3035,8 @@ static const luaL_Reg DocumentViewMethods[] = {
                                     lua_tostring(L, -1));
                             lua_pop(L, 1);
                         }
-                    });
+                    }, {}, [L = luaMainState(), cb_ref]()
+                    { luaL_unref(L, LUA_REGISTRYINDEX, cb_ref); });
                     return 0;
                 }),
 

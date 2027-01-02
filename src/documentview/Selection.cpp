@@ -25,6 +25,7 @@
 #include <qpoint.h>
 #include <qpolygon.h>
 #include <utility>
+#include <utility>
 
 static bool
 mapRegionToPageRects(QRectF area, GraphicsImageItem *pageItem,
@@ -687,6 +688,7 @@ DocumentView::NextSelectionMode() noexcept
         m_gview->setMode(nextMode);
     }
     emit selectionModeChanged(nextMode);
+    showModeHint(nextMode);
 }
 
 void
@@ -1427,14 +1429,69 @@ DocumentView::SelectTextRange(const PageLocation &from,
 }
 
 void
+DocumentView::changeMode(GraphicsView::Mode mode) noexcept
+{
+    m_gview->setMode(mode);
+    emit selectionModeChanged(mode);
+    showModeHint(mode);
+}
+
+// Says what to do in a mode that waits for the mouse.
+void
+DocumentView::showModeHint(GraphicsView::Mode mode) noexcept
+{
+    using Mode = GraphicsView::Mode;
+    QString hint;
+    switch (mode)
+    {
+        case Mode::RegionSelection:
+            hint = tr("Drag to select a region");
+            break;
+        case Mode::TextHighlight:
+            hint = tr("Drag over text to highlight it");
+            break;
+        case Mode::TextUnderline:
+        case Mode::TextSquiggly:
+            hint = tr("Drag over text to underline it");
+            break;
+        case Mode::TextStrikeOut:
+            hint = tr("Drag over text to strike it out");
+            break;
+        case Mode::AnnotSelect:
+            hint = tr("Click an annotation, or drag around several");
+            break;
+        case Mode::AnnotRect:
+            hint = tr("Drag to draw a rectangle");
+            break;
+        case Mode::AnnotEllipse:
+            hint = tr("Drag to draw an ellipse");
+            break;
+        case Mode::AnnotPolygon:
+            hint = tr("Click the corners, double-click to finish");
+            break;
+        case Mode::AnnotNote:
+            hint = tr("Drag out the area for the note");
+            break;
+        case Mode::AnnotPopup:
+            hint = tr("Click where the note goes");
+            break;
+        case Mode::AnnotRedact:
+            hint = tr("Drag to mark an area for redaction");
+            break;
+        default:
+            return;
+    }
+    showNotice(hint, 4.0f);
+}
+
+void
 DocumentView::ToggleTextHighlight() noexcept
 {
     const auto newMode = (m_gview->mode() == GraphicsView::Mode::TextHighlight)
                              ? m_gview->getDefaultMode()
                              : GraphicsView::Mode::TextHighlight;
 
-    m_gview->setMode(newMode);
-    emit selectionModeChanged(newMode);
+    changeMode(newMode);
 }
 
 void
@@ -1444,8 +1501,7 @@ DocumentView::ToggleTextSquiggly() noexcept
                              ? m_gview->getDefaultMode()
                              : GraphicsView::Mode::TextSquiggly;
 
-    m_gview->setMode(newMode);
-    emit selectionModeChanged(newMode);
+    changeMode(newMode);
 }
 
 void
@@ -1455,8 +1511,7 @@ DocumentView::ToggleTextStrikeOut() noexcept
                              ? m_gview->getDefaultMode()
                              : GraphicsView::Mode::TextStrikeOut;
 
-    m_gview->setMode(newMode);
-    emit selectionModeChanged(newMode);
+    changeMode(newMode);
 }
 
 void
@@ -1466,8 +1521,7 @@ DocumentView::ToggleTextUnderline() noexcept
                              ? m_gview->getDefaultMode()
                              : GraphicsView::Mode::TextUnderline;
 
-    m_gview->setMode(newMode);
-    emit selectionModeChanged(newMode);
+    changeMode(newMode);
 }
 
 void
@@ -1477,8 +1531,7 @@ DocumentView::ToggleTextSelection() noexcept
                              ? m_gview->getDefaultMode()
                              : GraphicsView::Mode::TextSelection;
 
-    m_gview->setMode(newMode);
-    emit selectionModeChanged(newMode);
+    changeMode(newMode);
 }
 
 void
@@ -1489,8 +1542,7 @@ DocumentView::ToggleRegionSelect() noexcept
               ? m_gview->getDefaultMode()
               : GraphicsView::Mode::RegionSelection;
 
-    m_gview->setMode(newMode);
-    emit selectionModeChanged(newMode);
+    changeMode(newMode);
 }
 
 void
@@ -1500,8 +1552,7 @@ DocumentView::ToggleAnnotRect() noexcept
                              ? m_gview->getDefaultMode()
                              : GraphicsView::Mode::AnnotRect;
 
-    m_gview->setMode(newMode);
-    emit selectionModeChanged(newMode);
+    changeMode(newMode);
 }
 
 void
@@ -1511,8 +1562,7 @@ DocumentView::ToggleAnnotRedact() noexcept
                              ? m_gview->getDefaultMode()
                              : GraphicsView::Mode::AnnotRedact;
 
-    m_gview->setMode(newMode);
-    emit selectionModeChanged(newMode);
+    changeMode(newMode);
 }
 
 void
@@ -1522,8 +1572,7 @@ DocumentView::ToggleAnnotEllipse() noexcept
                              ? m_gview->getDefaultMode()
                              : GraphicsView::Mode::AnnotEllipse;
 
-    m_gview->setMode(newMode);
-    emit selectionModeChanged(newMode);
+    changeMode(newMode);
 }
 
 void
@@ -1533,8 +1582,7 @@ DocumentView::ToggleAnnotPolygon() noexcept
                              ? m_gview->getDefaultMode()
                              : GraphicsView::Mode::AnnotPolygon;
 
-    m_gview->setMode(newMode);
-    emit selectionModeChanged(newMode);
+    changeMode(newMode);
 }
 
 void
@@ -1544,8 +1592,7 @@ DocumentView::ToggleAnnotNote() noexcept
                              ? m_gview->getDefaultMode()
                              : GraphicsView::Mode::AnnotNote;
 
-    m_gview->setMode(newMode);
-    emit selectionModeChanged(newMode);
+    changeMode(newMode);
 }
 
 void
@@ -1555,8 +1602,7 @@ DocumentView::ToggleAnnotSelect() noexcept
                              ? m_gview->getDefaultMode()
                              : GraphicsView::Mode::AnnotSelect;
 
-    m_gview->setMode(newMode);
-    emit selectionModeChanged(newMode);
+    changeMode(newMode);
 }
 
 void
@@ -1566,8 +1612,7 @@ DocumentView::ToggleAnnotPopup() noexcept
                              ? m_gview->getDefaultMode()
                              : GraphicsView::Mode::AnnotPopup;
 
-    m_gview->setMode(newMode);
-    emit selectionModeChanged(newMode);
+    changeMode(newMode);
 }
 
 void
@@ -2156,10 +2201,48 @@ DocumentView::OpenRegionInViewer(QRectF area, bool withDefaultViewer) noexcept
 }
 
 void
-DocumentView::startRegionSelect(std::function<void(QRectF)> cb) noexcept
+DocumentView::startRegionSelect(std::function<void(QRectF)> cb,
+                                const QString &prompt,
+                                std::function<void()> cancelled) noexcept
 {
-    m_region_select_cb = std::move(cb);
+    cancelRegionSelect();
+
+    m_region_previous_mode = m_gview->mode();
     m_gview->setMode(GraphicsView::Mode::RegionSelection);
+    emit selectionModeChanged(GraphicsView::Mode::RegionSelection);
+
+    m_region_select_cb    = std::move(cb);
+    m_region_cancelled_cb = std::move(cancelled);
+    m_region_prompt
+        = prompt.isEmpty() ? tr("Drag to select a region (Esc to cancel)")
+                           : prompt;
+    emit regionPromptChanged();
+}
+
+// Forgets the selection that is waiting, in whatever mode the view is now.
+bool
+DocumentView::dropRegionSelect() noexcept
+{
+    if (!m_region_select_cb)
+        return false;
+    m_region_select_cb   = nullptr;
+    const auto cancelled = std::exchange(m_region_cancelled_cb, nullptr);
+    m_gview->clearRubberBand();
+    emit regionPromptChanged();
+    if (cancelled)
+        cancelled();
+    return true;
+}
+
+bool
+DocumentView::cancelRegionSelect() noexcept
+{
+    const auto mode = m_region_previous_mode;
+    if (!dropRegionSelect())
+        return false;
+    m_gview->setMode(mode);
+    emit selectionModeChanged(mode);
+    return true;
 }
 
 void
@@ -2167,9 +2250,13 @@ DocumentView::handleRegionSelectRequested(QRectF area) noexcept
 {
     if (m_region_select_cb)
     {
-        auto cb            = std::move(m_region_select_cb);
-        m_region_select_cb = nullptr;
+        // All of it before the callback, which may start another selection
+        const auto cb         = std::exchange(m_region_select_cb, nullptr);
+        m_region_cancelled_cb = nullptr;
         m_gview->clearRubberBand();
+        m_gview->setMode(m_region_previous_mode);
+        emit selectionModeChanged(m_region_previous_mode);
+        emit regionPromptChanged();
         cb(area);
         return;
     }

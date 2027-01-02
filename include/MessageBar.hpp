@@ -34,6 +34,10 @@ public:
     // Shown in place of the messages until it is set to an empty text. It is
     // for what is being typed, and neither waits nor ends by itself.
     void setPendingInput(const QString &text) noexcept;
+    // Tells the user what the running command waits for. It stays until it is
+    // set to an empty text; messages are shown over it for their time. Mouse
+    // events go through it, as the document below may be what is asked for.
+    void setPrompt(const QString &text) noexcept;
     bool isShowing() const noexcept
     {
         return m_showing;
@@ -66,15 +70,22 @@ private:
     // The text to show now
     const QString &text() const noexcept
     {
-        return m_pending_input.isEmpty() ? m_current.message : m_pending_input;
+        if (!m_pending_input.isEmpty())
+            return m_pending_input;
+        return m_showing ? m_current.message : m_prompt;
     }
     bool hasText() const noexcept
     {
-        return m_showing || !m_pending_input.isEmpty();
+        return m_showing || !m_pending_input.isEmpty() || !m_prompt.isEmpty();
+    }
+    bool isPromptShown() const noexcept
+    {
+        return !m_showing && m_pending_input.isEmpty() && !m_prompt.isEmpty();
     }
 
     bool m_showing = false;
     QString m_pending_input;
+    QString m_prompt;
     MessageItem m_current{};
     QQueue<MessageItem> m_queue;
     QTimer m_timer;        // ends the message on screen
