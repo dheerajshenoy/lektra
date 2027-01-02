@@ -895,8 +895,25 @@ DocumentView::renderAnnotations(
         {
             const QString text
                 = m_model->getHighlightText(pageno, annot_item->index());
-            if (!text.isEmpty())
-                QGuiApplication::clipboard()->setText(text);
+            if (text.isEmpty())
+                return;
+            QGuiApplication::clipboard()->setText(text);
+            reportYank(text, "annotation", [&]
+            {
+                PageRects rects;
+                for (const auto &info : m_model->annotationInfos(pageno))
+                {
+                    if (info.objNum != annot_item->index())
+                        continue;
+                    for (const fz_quad &quad : info.quads)
+                    {
+                        const fz_rect r = fz_rect_from_quad(quad);
+                        rects.emplace_back(pageno, QRectF(QPointF(r.x0, r.y0),
+                                                          QPointF(r.x1, r.y1)));
+                    }
+                }
+                return rects;
+            });
         });
 
         connect(annot_item, &Annotation::annotDeleteRequested, this,

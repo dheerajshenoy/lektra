@@ -446,6 +446,9 @@ public:
         m_lua_event_dispatcher[type].clear();
     }
 
+    // Whether a script listens, to this view or to all
+    [[nodiscard]] bool hasEventListener(DispatchType type) const noexcept;
+
     enum class ContextMenuType
     {
         TextSelection = 0,
@@ -1299,6 +1302,20 @@ private:
     // the zoom).
     // What is in the middle of the view stays there.
     void relayoutKeepingView() noexcept;
+    // The lines selected between two scene positions on page `p`, which is one
+    // of these pages, in the coordinates of the page's item
+    std::vector<QPolygonF> selectionQuads(int p, QPointF start, QPointF end,
+                                          int startPage,
+                                          int endPage) const noexcept;
+    // Document text was copied: fires OnTextYank. `rects` are the places it
+    // came from, by page in page points; only called if a script listens.
+    using PageRects = std::vector<std::pair<int, QRectF>>;
+    void reportYank(const QString &text, const char *source,
+                    const std::function<PageRects()> &rects) noexcept;
+    void reportSelectionYank(const QString &text) noexcept;
+    // selection.copy_on_select copies all the time while the mouse selects,
+    // which is reported once at the end
+    bool m_yank_pending = false;
     void updateSelectionPath(QPointF start, QPointF end, int startPage,
                              int endPage) noexcept;
     int m_pending_page           = -1;
@@ -1650,6 +1667,15 @@ private:
 };
 
 #ifdef WITH_LUA
+// The payload of OnTextYank.
+struct TextYankEvent
+{
+    DocumentView *view = nullptr;
+    QString text;
+    const char *source = "";
+    std::vector<std::pair<int, QRectF>> rects; // page and page points
+};
+
 // The payload of OnLinkClicked.
 struct LinkClickedEvent
 {

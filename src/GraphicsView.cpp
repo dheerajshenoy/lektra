@@ -715,6 +715,7 @@ GraphicsView::mouseReleaseEvent(QMouseEvent *event)
         {
             if (isDrag && m_selection_start != scenePos)
                 emit textSelectionRequested(m_selection_start, scenePos);
+            emit textSelectionFinished();
         }
         else // Mode::TextHighlight or Mode::TextUnderline
         {
@@ -724,6 +725,7 @@ GraphicsView::mouseReleaseEvent(QMouseEvent *event)
             // adjacent-line selections whose screen distance falls below the
             // threshold.
             emit textSelectionRequested(m_selection_start, scenePos);
+            emit textSelectionFinished();
             if (m_mode == Mode::TextUnderline)
                 emit textUnderlineRequested(m_selection_start, scenePos);
             else if (m_mode == Mode::TextSquiggly)

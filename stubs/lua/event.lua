@@ -37,6 +37,7 @@ lektra.event.EventType = {
     OnRotationChanged = 30,
     OnLayoutChanged = 31,
     OnFitChanged = 32,
+    OnTextYank = 33,
 }
 
 -- Event payloads ----------------------------------------------------
@@ -51,6 +52,11 @@ lektra.event.EventType = {
 
 ---@class LinkClickedEvent : ViewEvent
 ---@field link PageLink The link that was followed (without `index` and `rect`).
+
+---@class TextYankEvent : ViewEvent
+---@field text string The text, as it is on the clipboard.
+---@field source "selection"|"region"|"annotation" What it was copied from: the selection, an area ("Copy Text from Region") or a highlight.
+---@field rects PageRegion[] Where the text is: one per line of a selection or highlight, or the area.
 
 ---@class SynctexJumpEvent : ViewEvent
 ---@field source_file string The source file, as SyncTeX recorded it.
@@ -95,6 +101,7 @@ lektra.event.EventType = {
 ---@field OnRegionSelectionContextMenuRequested ViewEvent
 ---@field OnTextSelectionContextMenuRequested ViewEvent
 ---@field OnLinkClicked LinkClickedEvent
+---@field OnTextYank TextYankEvent
 ---@field OnSynctexJumpRequested SynctexJumpEvent
 ---@field OnTabChanged TabEvent
 ---@field OnTabAdded TabEvent

@@ -1,3 +1,4 @@
+#include "Lektra.hpp"
 #include "Commands/DeleteAnnotationsCommand.hpp"
 #include "Config.hpp"
 #include "DispatchType.hpp"
@@ -551,6 +552,57 @@ DocumentView::handleTextCommentRequested() noexcept
     ClearTextSelection();
 }
 
+std::vector<QPolygonF>
+DocumentView::selectionQuads(int p, QPointF start, QPointF end, int startPage,
+                             int endPage) const noexcept
+{
+    // The item of a page is dropped when it is scrolled far away, so its
+    // place then comes from the layout.
+    const GraphicsImageItem *item = m_page_items_hash.value(p, nullptr);
+    const auto toPage             = [&](QPointF scenePos)
+    {
+        return item ? item->mapFromScene(scenePos)
+                    : scenePos - pageScenePos(p) + pageCropOffset(p);
+    };
+    QSizeF size;
+    if (item)
+        size = item->fullRect().size();
+    else
+    {
+        const QSizeF shown  = pageSceneSize(p);
+        const QPointF crop = pageCropOffset(p);
+        size = QSizeF(crop.x() + shown.width(), crop.y() + shown.height());
+    }
+
+    // Where the text of the page begins and ends, as it is rotated now
+    QPointF docStart, docEnd;
+    switch (static_cast<int>(m_model->rotation()))
+    {
+        case 90:
+            docStart = QPointF(size.width(), 0);  // Top-right
+            docEnd   = QPointF(0, size.height()); // Bottom-left
+            break;
+        case 180:
+            docStart = QPointF(size.width(), size.height()); // Bottom-right
+            docEnd   = QPointF(0, 0);                        // Top-left
+            break;
+        case 270:
+            docStart = QPointF(0, size.height()); // Bottom-left
+            docEnd   = QPointF(size.width(), 0);  // Top-right
+            break;
+        default:                                             // 0
+            docStart = QPointF(0, 0);                        // Top-left
+            docEnd   = QPointF(size.width(), size.height()); // Bottom-right
+            break;
+    }
+
+    // From the click to the end of the page, whole pages, and from the start
+    // of the last page to the cursor
+    return m_model->computeTextSelectionQuad(
+        p, p == startPage ? toPage(start) : docStart,
+        p == endPage ? toPage(end) : docEnd);
+}
+
 // Shows the text between two scene positions, on these pages, as selected.
 void
 DocumentView::updateSelectionPath(QPointF start, QPointF end, int startPage,
@@ -565,68 +617,70 @@ DocumentView::updateSelectionPath(QPointF start, QPointF end, int startPage,
 
     for (int p = startPage; p <= endPage; ++p)
     {
-        GraphicsImageItem *item = m_page_items_hash.value(p, nullptr);
+        const GraphicsImageItem *item = m_page_items_hash.value(p, nullptr);
         if (!item)
             continue;
-        QRectF bounds = item->fullRect();
 
-        // Define logical anchors based on the current visual rotation
-        QPointF docStart, docEnd;
-        switch (static_cast<int>(m_model->rotation()))
-        {
-            case 90:
-                docStart = QPointF(bounds.width(), 0);  // Top-right
-                docEnd   = QPointF(0, bounds.height()); // Bottom-left
-                break;
-            case 180:
-                docStart = QPointF(bounds.width(),
-                                   bounds.height()); // Bottom-right
-                docEnd   = QPointF(0, 0);            // Top-left
-                break;
-            case 270:
-                docStart = QPointF(0, bounds.height()); // Bottom-left
-                docEnd   = QPointF(bounds.width(), 0);  // Top-right
-                break;
-            default:                      // 0
-                docStart = QPointF(0, 0); // Top-left
-                docEnd   = QPointF(bounds.width(),
-                                   bounds.height()); // Bottom-right
-                break;
-        }
-
-        std::vector<QPolygonF> quads;
-        QPointF localStart = item->mapFromScene(start);
-        QPointF localEnd   = item->mapFromScene(end);
-
-        if (p == startPage && p == endPage)
-        {
-            quads = m_model->computeTextSelectionQuad(p, localStart, localEnd);
-        }
-        else if (p == startPage)
-        {
-            // From click point to the end of the document flow
-            quads = m_model->computeTextSelectionQuad(p, localStart, docEnd);
-        }
-        else if (p == endPage)
-        {
-            // From the start of the document flow to the current cursor
-            quads = m_model->computeTextSelectionQuad(p, docStart, localEnd);
-        }
-        else
-        {
-            // Full page selection
-            quads = m_model->computeTextSelectionQuad(p, docStart, docEnd);
-        }
-
-        QTransform toPrimary = item->sceneTransform()
-                               * startPageItem->sceneTransform().inverted();
-        for (const QPolygonF &poly : quads)
-        {
+        const QTransform toPrimary
+            = item->sceneTransform()
+              * startPageItem->sceneTransform().inverted();
+        for (const QPolygonF &poly :
+             selectionQuads(p, start, end, startPage, endPage))
             totalPath.addPolygon(toPrimary.map(poly));
-        }
     }
 
     placeSelectionPath(m_selection_path_item, totalPath, startPageItem);
+}
+
+#ifdef WITH_LUA
+bool
+DocumentView::hasEventListener(DispatchType type) const noexcept
+{
+    const auto it = m_lua_event_dispatcher.find(type);
+    if (it != m_lua_event_dispatcher.end() && !it->second.empty())
+        return true;
+    const auto *lektra = qobject_cast<Lektra *>(window());
+    return lektra && lektra->hasEventListener(type);
+}
+#endif
+
+void
+DocumentView::reportYank([[maybe_unused]] const QString &text,
+                         [[maybe_unused]] const char *source,
+                         [[maybe_unused]] const std::function<PageRects()>
+                             &rects) noexcept
+{
+#ifdef WITH_LUA
+    if (text.isEmpty() || !hasEventListener(DispatchType::OnTextYank))
+        return;
+    TextYankEvent event{this, text, source, rects()};
+    dispatchLuaEvent(DispatchType::OnTextYank, &event);
+#endif
+}
+
+void
+DocumentView::reportSelectionYank(const QString &text) noexcept
+{
+    reportYank(text, "selection", [this]
+    {
+        PageRects rects;
+        for (int p = m_selection_start_page; p <= m_selection_end_page; ++p)
+        {
+            for (const QPolygonF &quad :
+                 selectionQuads(p, m_selection_start, m_selection_end,
+                                m_selection_start_page, m_selection_end_page))
+            {
+                // Rotating and flipping the page swaps the corners
+                const QRectF box = quad.boundingRect();
+                const fz_point a = m_model->toPDFSpace(p, box.topLeft());
+                const fz_point b = m_model->toPDFSpace(p, box.bottomRight());
+                rects.emplace_back(
+                    p, QRectF(QPointF(a.x, a.y), QPointF(b.x, b.y))
+                           .normalized());
+            }
+        }
+        return rects;
+    });
 }
 
 void
@@ -669,7 +723,13 @@ DocumentView::handleTextSelection(QPointF start, QPointF end) noexcept
     m_selection_path_item->show();
 
     if (m_config.selection.copy_on_select)
-        YankSelection();
+    {
+        const QString text = selectionText(true);
+        QGuiApplication::clipboard()->setText(text);
+        m_yank_pending = m_gview->isSelecting();
+        if (!m_yank_pending)
+            reportSelectionYank(text);
+    }
 
 #ifdef WITH_LUA
     dispatchLuaEvent(DispatchType::OnTextSelected);
@@ -1582,6 +1642,7 @@ DocumentView::ClearTextSelection() noexcept
         m_selection_path_item->hide();
     }
 
+    m_yank_pending         = false;
     m_last_selection_start = m_selection_start;
     m_last_selection_end   = m_selection_end;
 
@@ -1602,7 +1663,9 @@ DocumentView::YankSelection(bool formatted) noexcept
     if (!hasTextSelection())
         return;
 
-    QGuiApplication::clipboard()->setText(selectionText(formatted));
+    const QString text = selectionText(formatted);
+    QGuiApplication::clipboard()->setText(text);
+    reportSelectionYank(text);
 }
 
 void
@@ -1936,10 +1999,17 @@ DocumentView::CopyTextFromRegion(QRectF area) noexcept
     const QPointF pageStart = pageItem->mapFromScene(area.topLeft());
     const QPointF pageEnd   = pageItem->mapFromScene(area.bottomRight());
 
-    const std::string text = m_model->getTextInArea(pageno, pageStart, pageEnd);
+    const QString text = QString::fromStdString(
+        m_model->getTextInArea(pageno, pageStart, pageEnd));
 
-    QClipboard *clip = QGuiApplication::clipboard();
-    clip->setText(QString::fromStdString(text));
+    QGuiApplication::clipboard()->setText(text);
+    reportYank(text, "region", [&]
+    {
+        int page = -1;
+        QRectF rect;
+        return regionToPage(area, page, rect) ? PageRects{{page, rect}}
+                                              : PageRects{};
+    });
 }
 
 QImage

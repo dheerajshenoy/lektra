@@ -51,6 +51,7 @@ enum class DispatchType
     OnRotationChanged                     = 30,
     OnLayoutChanged                       = 31,
     OnFitChanged                          = 32,
+    OnTextYank                            = 33,
     COUNT
 };
 
@@ -90,6 +91,7 @@ static const QHash<QString, DispatchType> s_dispatchEventMap = {
     {"OnRotationChanged", DispatchType::OnRotationChanged},
     {"OnLayoutChanged", DispatchType::OnLayoutChanged},
     {"OnFitChanged", DispatchType::OnFitChanged},
+    {"OnTextYank", DispatchType::OnTextYank},
 };
 
 inline static DispatchType

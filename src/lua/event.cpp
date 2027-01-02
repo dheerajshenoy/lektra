@@ -148,6 +148,38 @@ pushLuaEvent(lua_State *L, DispatchType type, void *data)
             break;
         }
 
+        case DispatchType::OnTextYank:
+        {
+            auto *event = static_cast<TextYankEvent *>(data);
+            push_view(L, event->view);
+            lua_setfield(L, -2, "view");
+            const QByteArray text = event->text.toUtf8();
+            lua_pushlstring(L, text.constData(),
+                            static_cast<size_t>(text.size()));
+            lua_setfield(L, -2, "text");
+            lua_pushstring(L, event->source);
+            lua_setfield(L, -2, "source");
+            lua_newtable(L);
+            int i = 1;
+            for (const auto &[page, rect] : event->rects)
+            {
+                lua_createtable(L, 0, 5);
+                lua_pushinteger(L, page + 1);
+                lua_setfield(L, -2, "page");
+                lua_pushnumber(L, rect.x());
+                lua_setfield(L, -2, "x");
+                lua_pushnumber(L, rect.y());
+                lua_setfield(L, -2, "y");
+                lua_pushnumber(L, rect.width());
+                lua_setfield(L, -2, "w");
+                lua_pushnumber(L, rect.height());
+                lua_setfield(L, -2, "h");
+                lua_rawseti(L, -2, i++);
+            }
+            lua_setfield(L, -2, "rects");
+            break;
+        }
+
         case DispatchType::OnSynctexJumpRequested:
         {
             auto *request = static_cast<SynctexJumpRequest *>(data);

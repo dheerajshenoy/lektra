@@ -225,6 +225,11 @@ public:
     void bindScrollbarActivity(QScrollBar *vertical,
                                QScrollBar *horizontal) noexcept;
     void clearRubberBand() noexcept;
+    // Whether the mouse button that selects is held down
+    [[nodiscard]] bool isSelecting() const noexcept
+    {
+        return m_selecting;
+    }
     void applyBackend() noexcept;
 
     // Lets a finger drag and flick the page (`behavior.kinetic_scroll`) in the
@@ -234,6 +239,8 @@ public:
 signals:
     void modeChanged(Mode mode);
     void textSelectionRequested(QPointF a, QPointF b);
+    // The button was released: no textSelectionRequested() of this drag follows
+    void textSelectionFinished();
     void textHighlightRequested(QPointF a, QPointF b);
     void textUnderlineRequested(QPointF a, QPointF b);
     void textSquigglyRequested(QPointF a, QPointF b);

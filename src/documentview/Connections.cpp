@@ -634,6 +634,12 @@ DocumentView::initConnections() noexcept
         connect(m_gview, &GraphicsView::textSelectionRequested, this,
                 &DocumentView::handleTextSelection);
 
+        connect(m_gview, &GraphicsView::textSelectionFinished, this, [this]
+        {
+            if (std::exchange(m_yank_pending, false) && hasTextSelection())
+                reportSelectionYank(selectionText(true));
+        });
+
         connect(m_gview, &GraphicsView::textSelectionDeletionRequested, this,
                 &DocumentView::ClearTextSelection);
 

@@ -363,6 +363,7 @@ lektra.event.EventType.OnFileReloaded
 lektra.event.EventType.OnRotationChanged
 lektra.event.EventType.OnLayoutChanged
 lektra.event.EventType.OnFitChanged
+lektra.event.EventType.OnTextYank
 ```
 
 ### Functions
@@ -897,6 +898,7 @@ end)
 | `OnLinkClicked` | A link in the document is followed. | `view`, `link` (a `PageLink`) | yes |
 | `OnTextSelected` | Text is selected (fires again while the selection is dragged). | `view` | yes |
 | `OnSelectionChanged` | The text selection changes: a new selection, a changed one, or cleared. Use `view:has_selection()` to tell which. | `view` | yes |
+| `OnTextYank` | Text of the document is copied (see below). | `view`, `text`, `source`, `rects` | yes |
 | `OnSearchStarted` | A search is started. | `view` | yes |
 | `OnSearchFinished` | A search completes. | `view` | yes |
 | `OnSearchCancelled` | A search is cancelled. | `view` | yes |
@@ -916,6 +918,37 @@ end)
 `OnRotationChanged`, `OnLayoutChanged` and `OnFitChanged` are not fired for what a file opens with.
 
 `OnAnnotationAdded` and `OnAnnotationRemoved` exist as names but are not fired yet.
+
+### `OnTextYank`
+
+Fired when text of the document has been copied to the clipboard, before the selection is
+cleared. Not fired for `lektra.clipboard.set()`, nor for links, images and other things that are
+copied. With `selection.copy_on_select` it is fired once, when the mouse button is released.
+In the visual mode of the caret, copying clears the selection right after the event.
+
+| Field | Description |
+|---|---|
+| `view` | The view the text is from. |
+| `text` | The text. |
+| `source` | `"selection"`, `"region"` ("Copy Text from Region") or `"annotation"` (the text of a highlight). |
+| `rects` | Where the text is: a list of `{ page, x, y, w, h }` in page points, one per line. |
+
+```lua
+-- Flash the selection when it is copied
+local flashing = false
+lektra.event.register("OnTextYank", function(e)
+    if flashing or e.source ~= "selection" then return end
+    flashing = true
+    local selection = e.view:opt().selection
+    local color = selection.color
+    selection.color = "#FF990099"
+    lektra.async(function()
+        lektra.sleep(0.15)
+        selection.color = color
+        flashing = false
+    end)
+end)
+```
 
 ### `OnSynctexJumpRequested`
 

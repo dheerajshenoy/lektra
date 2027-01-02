@@ -133,6 +133,11 @@ public:
     // listeners (e.g. OnFileOpen) for a view that isn't necessarily
     // m_doc — mirrors the DocumentView::dispatchLuaEvent per-view path.
     void dispatchLuaEvent(DispatchType type, void *arg = nullptr) noexcept;
+    [[nodiscard]] bool hasEventListener(DispatchType type) const noexcept
+    {
+        const auto it = m_lua_event_dispatcher.find(type);
+        return it != m_lua_event_dispatcher.end() && !it->second.empty();
+    }
 
     // Shows a message in the message bar and adds it to the messages tab.
     void showMessage(const QString &message, float duration = 2.0f,
