@@ -67,6 +67,7 @@ public:
     void paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
                QWidget *widget) override
     {
+        // The rectangle itself is part of the rendered page.
         // Outer glow — drawn first, underneath everything.
         if (m_hovered && isGlowEnabled())
         {
@@ -74,13 +75,6 @@ public:
             drawGlow(painter, m_rect, m_glow_width);
             painter->restore();
         }
-
-        // Outline only.
-        QPen outline(m_brush.color(), 2.0);
-        outline.setCosmetic(true);
-        painter->setPen(outline);
-        painter->setBrush(Qt::NoBrush);
-        painter->drawRect(m_rect);
 
         if (option->state & QStyle::State_Selected)
         {

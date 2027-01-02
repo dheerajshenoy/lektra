@@ -194,6 +194,7 @@
 - The comment picker no longer keeps showing the comments of the first document it was opened on, and lists new comments without pressing Refresh
 - Generating an outline no longer ends the program when a page is damaged; that page is skipped
 - Fix a crash when an annotation's colour or comment is changed while a page is being drawn
+- Rectangle annotations no longer have a second outline around them on screen, which made them look thicker than they are in the file
 - Undoing the deletion of a rectangle, ellipse, polygon or note now restores its own colour and opacity, not the configured ones
 - Fix wrong colours, and a possible crash, with annotations whose colour is stored as gray or CMYK
 - Fit width, fit height and fit window no longer scroll the page; the view stays where you were
