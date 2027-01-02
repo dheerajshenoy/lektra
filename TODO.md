@@ -30,7 +30,7 @@ Things I want to add or fix, in no fixed order.
 - [ ] Defer full-resolution image extraction in `drag_image_out` (`GraphicsView.cpp`, `Model::imageAt`). A left-click synchronously replays the display list twice on the GUI thread and rasterizes the image at native pixel size before a drag starts; defer rasterization until drag threshold is crossed.
 - [ ] Reuse a single `thread_local` (or per-device) `fz_stroke_state` in `text_weight::fill_text` (`Render.cpp`) instead of calling `fz_new_stroke_state` / `fz_drop_stroke_state` on every `fill_text` call.
 - [ ] Cache shared-image detection in `PageCacheEntry` during `buildPageCache` instead of running `preload_shared_images` (`Render.cpp`) as an extra display-list replay on every render, `renderPtsRegion`, and `renderPageForPrint`.
-- [ ] Fuse `tintQImageRGB` (replacing per-pixel `/ 255` division) and `applyHighContrastQImage` into a single 3x256 LUT pass in `DjVu.cpp`.
+- [x] Fuse `tintQImageRGB` (replacing per-pixel `/ 255` division) and `applyHighContrastQImage` into a single 3x256 LUT pass in `DjVu.cpp`.
 - [ ] Reuse per-worker cloned `fz_context*` instances across band renders (`Render.cpp`, `renderPageWithExtrasAsync`), and evaluate raising `kMinBandPixels` or skipping banding for vector-heavy pages where full display-list replay per band adds overhead.
 - [ ] Binary-search the spread row index in `DocumentView::getVisiblePages()` for `BOOK` layout (`Rendering.cpp`), matching `GRID`, instead of scanning linearly from page 0.
 - [ ] Optimize `LRUCache` (`LRUCache.hpp`): eliminate double hashing in `put()` (use `emplace` directly) and the extra lookup in `evict()` (store the map iterator in the list node), or consider a flat index structure for small capacities.

@@ -13,44 +13,34 @@
 #include <utility>
 #include <vector>
 
-// The high-contrast tone stretch for the DjVu / QImage render path.
+// The page colours and the high-contrast stretch for a DjVu page, in one pass.
+// Each maps a colour channel byte by byte, so together they are one table per
+// channel.
+//
+// The tint is the linear remap of fz_tint_pixmap, so that DjVu pages honour the
+// same page.bg / page.fg colours as the MuPDF path: 0 becomes `fg_rgb`, 255
+// becomes `bg_rgb`. `highContrast` is the table applied after it, or null.
 static void
-applyHighContrastQImage(QImage &img, int black, int white) noexcept
+recolorQImage(QImage &img, uint32_t fg_rgb, uint32_t bg_rgb,
+              const unsigned char *highContrast) noexcept
 {
-    if (black == 0 && white == 255)
+    // Default colours don't pay any per-pixel cost
+    if (fg_rgb == 0x000000 && bg_rgb == 0xFFFFFF && !highContrast)
         return;
-    unsigned char lut[256];
-    pixmap_post::buildHighContrastLUT(lut, black, white);
-    const int h = img.height();
-    const int w = img.width();
-    for (int y = 0; y < h; ++y)
+
+    unsigned char lut[3][256]; // red, green, blue
+    for (int c = 0; c < 3; ++c)
     {
-        QRgb *row = reinterpret_cast<QRgb *>(img.scanLine(y));
-        for (int x = 0; x < w; ++x)
+        const int shift = 16 - 8 * c;
+        const int fg    = (fg_rgb >> shift) & 0xFF;
+        const int delta = static_cast<int>((bg_rgb >> shift) & 0xFF) - fg;
+        for (int v = 0; v < 256; ++v)
         {
-            const QRgb px = row[x];
-            row[x] = qRgb(lut[qRed(px)], lut[qGreen(px)], lut[qBlue(px)]);
+            const int t = (v * delta) / 255 + fg;
+            lut[c][v]
+                = highContrast ? highContrast[t] : static_cast<unsigned char>(t);
         }
     }
-}
-
-// Match fz_tint_pixmap's linear remap so DjVu-rendered pages honour the
-// same page.bg / page.fg colours the MuPDF path already applies. Each
-// channel maps 0 → fg, 255 → bg, with linear interpolation in between.
-// The identity case (fg=black, bg=white) is short-circuited so default
-// colours don't pay any per-pixel cost.
-static void
-tintQImageRGB(QImage &img, uint32_t fg_rgb, uint32_t bg_rgb) noexcept
-{
-    if (fg_rgb == 0x000000 && bg_rgb == 0xFFFFFF)
-        return; // identity — no change
-
-    const int fg_r = (fg_rgb >> 16) & 0xFF;
-    const int fg_g = (fg_rgb >> 8) & 0xFF;
-    const int fg_b = fg_rgb & 0xFF;
-    const int dr   = static_cast<int>((bg_rgb >> 16) & 0xFF) - fg_r;
-    const int dg   = static_cast<int>((bg_rgb >> 8) & 0xFF) - fg_g;
-    const int db   = static_cast<int>(bg_rgb & 0xFF) - fg_b;
 
     const int h = img.height();
     const int w = img.width();
@@ -60,13 +50,12 @@ tintQImageRGB(QImage &img, uint32_t fg_rgb, uint32_t bg_rgb) noexcept
         for (int x = 0; x < w; ++x)
         {
             const QRgb px = row[x];
-            const int r   = (qRed(px) * dr) / 255 + fg_r;
-            const int g   = (qGreen(px) * dg) / 255 + fg_g;
-            const int b   = (qBlue(px) * db) / 255 + fg_b;
-            row[x]        = qRgb(r, g, b);
+            row[x]
+                = qRgb(lut[0][qRed(px)], lut[1][qGreen(px)], lut[2][qBlue(px)]);
         }
     }
 }
+
 namespace
 {
 
@@ -644,22 +633,18 @@ Model::applyDjvuColors(QImage &image) const noexcept
     if (image.isNull())
         return;
 
-    // Apply the same page.bg / page.fg tint the MuPDF path applies via
-    // fz_tint_pixmap so DjVu pages honour the config colours too. Drop
-    // the alpha byte to match the MuPDF path's `>> 8` convention, so
-    // identity colours (0x000000FF / 0xFFFFFFFF) short-circuit inside
-    // tintQImageRGB.
-    tintQImageRGB(image, (m_fg_color >> 8) & 0xFFFFFF,
-                  (m_bg_color >> 8) & 0xFFFFFF);
-
     // DjVu is overwhelmingly used for scanned documents, where the
-    // high-contrast stretch does its best work — apply it here too.
-    if (m_config.behavior.high_contrast.enabled)
-    {
-        applyHighContrastQImage(image,
-                                m_config.behavior.high_contrast.black_point,
-                                m_config.behavior.high_contrast.white_point);
-    }
+    // high-contrast stretch does its best work, so it is applied here too.
+    const auto &hc = m_config.behavior.high_contrast;
+    const bool stretch
+        = hc.enabled && !(hc.black_point == 0 && hc.white_point == 255);
+    unsigned char lut[256];
+    if (stretch)
+        pixmap_post::buildHighContrastLUT(lut, hc.black_point, hc.white_point);
+
+    // Without the alpha byte, as in the MuPDF path
+    recolorQImage(image, (m_fg_color >> 8) & 0xFFFFFF,
+                  (m_bg_color >> 8) & 0xFFFFFF, stretch ? lut : nullptr);
 }
 
 // Draws the page for a render job. Takes the scale and rotation from the job:
