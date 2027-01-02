@@ -1,8 +1,8 @@
 # Document viewer benchmark
 
-Compares Lektra with Okular, qpdfview, Sioyek, Evince, Atril, Papers and
-Zathura. All viewers are timed from the outside, by looking at the screen:
-none of them, Lektra included, reports its own numbers.
+Compares Lektra with Okular, qpdfview, Sioyek, Evince and Zathura. All viewers
+are timed from the outside, by looking at the screen: none of them, Lektra
+included, reports its own numbers.
 
 This benchmark is written by the Lektra project. The raw data and everything
 needed to repeat it are here so that you can check it.
@@ -30,7 +30,8 @@ check that an adapter in `viewers.py` does what it should.
 A private headless sway session (1600x1000, 120 Hz) shows one viewer at a
 time. `wlprobe` sends the input and receives every frame the compositor draws,
 on the same clock. Each frame is reduced to one hash per 20x20 pixel tile of
-the document area; toolbars and scroll bars are left out.
+the document area; toolbars, scroll bars, search bars and side panels are left
+out.
 
 - `first_ms`: input to the first frame in which 0.5% of the tiles changed.
   When a file is opened, this is when the window appears.
@@ -88,8 +89,5 @@ while you type and others wait for Return.
 - EPUB text is laid out by each viewer, so pages are not the same.
 - "Cold" evicts files without root, so libraries that the running desktop
   uses stay in memory.
-- Atril runs through XWayland: its zoom does nothing on native Wayland. Its
-  page box always goes to page 1, so `goto` is `failed` and its `next` starts
-  from the first page.
 - Sioyek is a development build, the others are distribution packages.
 - Results are for one machine.

@@ -171,6 +171,12 @@ class Bench:
         run = Run(self.s, v, path, home)
         try:
             res = run.wait(run.t0, shot)
+            # A viewer can idle for over 1 s before its window appears
+            while (res["changed"] < 0.005 and not res["died"] and not res["timed_out"]
+                   and time.monotonic_ns() - run.t0 < 60e9):
+                cpu = res["cpu_ms"]
+                res = run.wait(run.t0, shot)
+                res["cpu_ms"] += cpu
             st = self.row(base, "open", 0, res, run.memory(), shot)
             if scenario == "cold" or st not in ("ok", "wrong_output"):
                 return st

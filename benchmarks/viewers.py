@@ -137,14 +137,6 @@ class Evince(GnomeStyle):
     limited = {("map", "zoom_deep"): "stops at about 2.3x"}
 
 
-class Atril(GnomeStyle):
-    name, label, engine = "atril", "Atril", "Poppler"
-    formats = {PDF, DJVU, EPUB, CBZ}
-    schema = "org/mate/atril/default"
-    # Zooming does nothing in Atril 1.28.10 on native Wayland.
-    env = {"GSETTINGS_BACKEND": "keyfile", "GDK_BACKEND": "x11"}
-    broken = {"goto": "the page box of Atril 1.28.10 always goes to page 1"}
-
 class Zathura(Viewer):
     name, label, engine = "zathura", "Zathura", "MuPDF"
     # CBZ needs the optional zathura-cb plugin
@@ -160,4 +152,4 @@ class Zathura(Viewer):
 
 
 VIEWERS = {v.name: v for v in
-           (Lektra(), Okular(), Qpdfview(), Sioyek(), Evince(), Atril(), Papers(), Zathura())}
+           (Lektra(), Okular(), Qpdfview(), Sioyek(), Evince(), Zathura())}

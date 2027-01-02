@@ -16,9 +16,9 @@ WORK = BUILD / f"work-{ID}"
 RUNTIME = Path(f"/run/user/{os.getuid()}/viewer-bench-{ID}")
 SIZE = (1600, 1000)
 HZ = 120
-# Measured region: free of title bars, toolbars, status bars and scroll bars
-# in all viewers.
-CROP = (40, 120, 1540, 940)
+# Measured region: free of title bars, toolbars, status bars, scroll bars, search
+# bars and the side panel Evince opens for a search, in all viewers.
+CROP = (160, 120, 1540, 900)
 CGROOT = Path("/sys/fs/cgroup")
 
 

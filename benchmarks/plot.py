@@ -8,6 +8,8 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from viewers import VIEWERS
+
 DOC = {"intel": "Intel manual (PDF, 5057 pages)", "map": "Texas map (PDF, one huge page)",
        "djvu": "Scanned book (DjVu, 324 pages)", "epub": "EPUB book", "cbz": "CBZ comic"}
 # title, [(panel title, doc, scenario, action, metric, note)]
@@ -33,13 +35,11 @@ SECTIONS = [
     ("Memory and CPU time", "Lower is better here too.", [
         ("Peak memory, Intel manual session", "intel", "warm", None, "peak_rss_mib", ""),
         ("Peak memory, Texas map session", "map", "warm", None, "peak_rss_mib",
-         "Evince and Papers stop zooming early, which saves memory."),
+         "Evince stops zooming early, which saves memory."),
         ("CPU time to open the Intel manual", "intel", "warm", "open", "cpu_ms", "")]),
 ]
 OPTIONAL = {("okular", "epub"): "not tested, needs the optional ebook-tools package",
             ("zathura", "cbz"): "not tested, needs the optional zathura-cb package"}
-ATRIL = {("intel", a) for a in ("next", "zoom_in", "zoom_2x", "zoom_out", "scroll", None)} | \
-        {("djvu", a) for a in ("next", "zoom_in", "zoom_2x", "zoom_out")}
 
 
 def num(x):
@@ -57,10 +57,14 @@ def fmt(v, metric):
 def main():
     d = Path(sys.argv[1])
     meta = json.loads((d / "metadata.json").read_text())
-    rows = list(csv.DictReader(open(d / "results.csv")))
+    # older results may hold viewers that are no longer compared
+    meta["viewers"] = {v: x for v, x in meta["viewers"].items() if v in VIEWERS}
     names = list(meta["viewers"])
+    rows = [r for r in csv.DictReader(open(d / "results.csv")) if r["viewer"] in names]
     data, status = defaultdict(list), {}
     for r in rows:
+        if r["status"] == "no_change":  # nothing was drawn, so the times mean nothing
+            r.update(first_ms="", done_ms="", exact_ms="", cpu_ms="")
         k = (r["doc"], r["scenario"], r["action"], r["viewer"])
         status[k] = r["status"]
         data[k].append(r)
@@ -69,14 +73,17 @@ def main():
     runs = Counter((r["doc"], r["scenario"], r["viewer"]) for r in rows
                    if r["action"] == "open" and r["status"] != "unsupported")
     lo, hi = min(runs.values()), max(runs.values())
+    # unsupported files get no entry in the charts and the table, only the reason
+    why_not = {(doc, v): OPTIONAL.get((v, doc), "does not support this format")
+               for doc in DOC for v in names if status.get((doc, v)) == "unsupported"}
     e = html.escape
 
     def panel(title, doc, sc, act, metric, note):
-        bars, out, star = [], [], False
+        bars, out = [], []
         for v in names:
             label = meta["viewers"][v]["label"]
-            if status.get((doc, v)) == "unsupported":
-                out.append((label, OPTIONAL.get((v, doc), "does not support this format")))
+            if (doc, v) in why_not:
+                out.append((label, why_not[doc, v]))
                 continue
             if act is None:  # whole session: the largest value of each run
                 by = defaultdict(float)
@@ -98,16 +105,16 @@ def main():
                 out.append((label, "zoom " + meta["viewers"][v]["limited"][f"{doc} {act}"]))
             elif vals:
                 first = [num(r["first_ms"]) for r in rs if (num(r["first_ms"]) or -1) >= 0]
-                mark = v == "atril" and (doc, act) in ATRIL
-                star |= mark
-                bars.append((st.median(vals), v, label + ("*" if mark else ""), vals, first))
+                bars.append((st.median(vals), v, label, vals, first))
             else:
-                out.append((label, "no data yet"))
+                blank = "no_change" in (s, status.get((doc, sc, "open", v)))
+                out.append((label, "no result, the screen did not change when it opened the file"
+                            if blank else "no data yet"))
         bars.sort()
         top = max(b[0] for b in bars)
         h = [f'<section class="panel"><h3>{e(title)}</h3><div class="bars" role="list">']
         for m, v, label, vals, first in bars:
-            tip = [fmt(m, metric), label.rstrip("*")]
+            tip = [fmt(m, metric), label]
             tip.append(f"{len(vals)} measurement{'s' if len(vals) > 1 else ''}"
                        + (f", {fmt(min(vals), metric)} to {fmt(max(vals), metric)}" if len(vals) > 1 else ""))
             if metric == "done_ms" and first:
@@ -122,8 +129,6 @@ def main():
         h.append("</div>")
         for label, why in out:
             h.append(f'<p class="out"><b>{e(label)}</b>: {e(why)}</p>')
-        if star:
-            h.append('<p class="out">* Different pages: Atril cannot jump to a page.</p>')
         if note:
             h.append(f'<p class="out">{e(note)}</p>')
         return "".join(h) + "</section>"
@@ -141,12 +146,21 @@ def main():
     for k in keys:
         cells = []
         for v in names:
-            s = status.get((*k, v)) or status.get((k[0], v)) or "–"
+            s = status.get((*k, v), "–")
+            if (k[0], v) in why_not:
+                s = "–"
             vals = [num(r["done_ms"]) for r in data.get((*k, v), []) if num(r["done_ms"]) is not None]
             tag = {"wrong_output": " (wrong output)", "limited": " (limited)"}.get(s, "")
+            s = "–" if s == "no_change" else s
             cells.append(f"<td>{f'{st.median(vals):.0f}{tag}' if vals else e(s)}</td>")
         t.append(f"<tr><td>{k[0]}</td><td>{k[1]}</td><td>{k[2]}</td>{''.join(cells)}</tr>")
     t.append("</tbody></table>")
+    t += [f'<p class="out"><b>{e(meta["viewers"][v]["label"])}</b>, {e(DOC[doc])}: {e(why)}</p>'
+          for (doc, v), why in why_not.items()]
+    t += [f'<p class="out"><b>{e(meta["viewers"][v]["label"])}</b>, {e(DOC[doc])}: '
+          "no result, the screen did not change when it opened the file</p>"
+          for (doc, sc, act, v) in data if (sc, act) == ("warm", "open")
+          and status[doc, sc, act, v] == "no_change"]
 
     n_txt = f"{lo}" if lo == hi else f"{lo} to {hi}"
     warn = ""
@@ -159,7 +173,7 @@ def main():
                    f"{' for PDF' if v != 'sioyek' else ''}, {e(x['backend'])}</li>"
                    for v, x in meta["viewers"].items())
     page = TEMPLATE
-    for k, x in {"WARN": warn, "BODY": "".join(body), "TABLE": "".join(t), "VERS": vers, "N": n_txt,
+    for k, x in {"WARN": warn, "BODY": "".join(body), "TABLE": "".join(t), "VERS": vers, "N": n_txt, "COUNT": str(len(names)),
                  "SYS": e(f"{sysm['cpu']}, {sysm['ram_gib']:.0f} GiB RAM, Linux {sysm['kernel']}, "
                           f"{sysm['governor']} governor, {'AC power' if sysm['ac_power'] else 'battery'}"),
                  "DATE": e(meta["date"][:10])}.items():
@@ -195,7 +209,7 @@ th,td{padding:5px 10px;border-bottom:1px solid var(--line);text-align:right;whit
 th:nth-child(-n+3),td:nth-child(-n+3){text-align:left}li{margin:4px 0}.notes{max-width:80ch}
 </style></head><body><main>
 <h1>Document viewer benchmark</h1>
-<p class="lead">How long eight Linux document viewers take until the page on screen is sharp. Shorter bars are better. Measured {{DATE}} by the developer of Lektra, one of the viewers tested.</p>
+<p class="lead">How long {{COUNT}} Linux document viewers take until the page on screen is sharp. Shorter bars are better. Measured {{DATE}} by the developer of Lektra, one of the viewers tested.</p>
 {{WARN}}
 <div class="key"><span><i style="background:var(--me)"></i>Lektra</span><span><i style="background:var(--other)"></i>Other viewers</span></div>
 {{BODY}}
@@ -205,7 +219,6 @@ th:nth-child(-n+3),td:nth-child(-n+3){text-align:left}li{margin:4px 0}.notes{max
 <li>A page counts as done once 99.5% of the document area matches the final image.</li>
 <li>Viewers kept their default settings, except for continuous layout, fit to width and hidden side panels. Lektra also had <code>layout.auto_resize</code> on; without it, it showed the map too small.</li>
 <li>Zoom steps differ between viewers, so zoom levels match only roughly.</li>
-<li>Atril ran through XWayland, because its zoom did nothing on native Wayland.</li>
 <li>Sioyek is a development build. Lektra was built from source. The others are distribution packages.</li>
 <li>Results are from one computer: {{SYS}}.</li></ul>
 <h2>Versions</h2><ul class="notes">{{VERS}}</ul>
