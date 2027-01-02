@@ -25,8 +25,7 @@ Things I want to add or fix, in no fixed order.
 
 ### Performance and memory
 
-- [x] Every open document has its own MuPDF store of up to 256 MB (`behavior.mupdf_store_size`), and `tabs.sleep_after` is off by default. Use one budget for all documents, or shrink the stores of hidden tabs.
-- [ ] Render only the visible part of large pages sooner. Pages up to 16 megapixels (`MAX_FULL_PAGE_PIXELS`, `Render.cpp`) are drawn whole, e.g. a 2927x5191 DjVu page at about 2x zoom. Check that scrolling while zoomed in does not get worse, as the rest then has to be rendered on the way.
+- [ ] Replace unconditional 200 µs per-page sleeps in `measurePagesAsync` (`PageCache.cpp`), `checkTextLayer`, and `findTextPage` (`Text.cpp`) with batching or contention-aware yielding so large PDFs do not incur hundreds of ms of artificial delay.
 - [ ] Read the text for a search on several threads. `Model::search` reads the pages one after the other (`textCharsForPage`) and only the matching is parallel; reading takes nearly all of the time in a large PDF. MuPDF needs `m_doc_mutex` for a document, so this needs several open copies of it, or display lists built under the lock and turned into text outside it.
 - [ ] Search from the current page outwards instead of from page 1, so the first hit shows sooner in large documents.
 - [ ] Defer full-resolution image extraction in `drag_image_out` (`GraphicsView.cpp`, `Model::imageAt`). A left-click synchronously replays the display list twice on the GUI thread and rasterizes the image at native pixel size before a drag starts; defer rasterization until drag threshold is crossed.
@@ -35,13 +34,8 @@ Things I want to add or fix, in no fixed order.
 - [ ] Reuse the fused `pixmap_post` LUT pass in `renderPtsRegion` and `imageAt` (`Render.cpp`) instead of separate `fz_tint_pixmap`, `fz_invert_pixmap`, and `applyHighContrastSamples` passes, and render directly into caller-owned memory in `renderPtsRegion` to avoid `.copy()`.
 - [ ] Fuse `tintQImageRGB` (replacing per-pixel `/ 255` division) and `applyHighContrastQImage` into a single 3x256 LUT pass in `DjVu.cpp`.
 - [ ] Hoist `QRegularExpression` out of `DjvuTextReader::text()` (`DjVu.cpp`) so it is not recompiled on every text node, and use `appendRune` + `reserve()` in `getTextInPage` for DjVu (`Text.cpp`) instead of `QString::fromUcs4(&rune, 1)` per rune.
-- [x] Release `m_doc_mutex` before calling `applyDjvuColors(image)` in `renderDjvuPage` (`DjVu.cpp`) so per-pixel color post-processing does not block page decoding and text extraction.
 - [ ] Reuse per-worker cloned `fz_context*` instances across band renders (`Render.cpp`, `renderPageWithExtrasAsync`), and evaluate raising `kMinBandPixels` or skipping banding for vector-heavy pages where full display-list replay per band adds overhead.
-- [ ] Replace unconditional 200 µs per-page sleeps in `measurePagesAsync` (`PageCache.cpp`), `checkTextLayer`, and `findTextPage` (`Text.cpp`) with batching or contention-aware yielding so large PDFs do not incur hundreds of ms of artificial delay.
 - [ ] Binary-search the spread row index in `DocumentView::getVisiblePages()` for `BOOK` layout (`Rendering.cpp`), matching `GRID`, instead of scanning linearly from page 0.
-- [ ] Replace `QPainterPath::subtracted()` in `Minimap::paintEvent` (`Minimap.cpp`) with four `fillRect()` strips (top, bottom, left, right) around the viewport rectangle to avoid path allocations on every scroll/drag frame.
-- [x] Speed up `Model::searchHelper` (`Text.cpp`): avoid the naive O(N*M) nested loop with per-character `charEqual()` (e.g., fold the pattern once and use a skip-table search or cached lowercase flat string).
-- [ ] Avoid unconditional `chars.shrink_to_fit()` after `chars.reserve(4096)` in `Model::textCharsForPage` (`Text.cpp`), which forces a reallocation and copy on every page under 4096 characters; only shrink when capacity is significantly larger than size.
 - [ ] Optimize `LRUCache` (`LRUCache.hpp`): eliminate double hashing in `put()` (use `emplace` directly) and the extra lookup in `evict()` (store the map iterator in the list node), or consider a flat index structure for small capacities.
 - [ ] Replace `std::set<int>` with a sorted `std::vector<int>` for `m_visible_pages_cache` (`Rendering.cpp`), and avoid repeated `line_length(line)` linked-list walks in `find_closest_in_page` / `find_closest_in_line` (`Text.cpp`).
 
