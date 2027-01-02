@@ -921,6 +921,8 @@ private slots:
     void cancelAnnotationDrag() noexcept;
     void handleRegionSelectRequested(QRectF area) noexcept;
     void handleAnnotRectRequested(QRectF area) noexcept;
+    // How the shape drawn in `mode` looks, for its preview while drawing
+    GraphicsView::ShapeStyle shapeStyle(GraphicsView::Mode mode) const;
     void handleAnnotRedactRequested(QRectF area) noexcept;
     void handleAnnotEllipseRequested(QRectF area) noexcept;
     void handleAnnotPolygonRequested(const QVector<QPointF> &points) noexcept;

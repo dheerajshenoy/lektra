@@ -67,6 +67,20 @@ public:
         m_annotCursor = std::move(cursor);
     }
 
+    // How a shape looks while it is drawn, as the annotation it becomes
+    struct ShapeStyle
+    {
+        QColor color;
+        qreal line_width = 0.0; // in scene units; 0 for a filled shape
+    };
+
+    // Asked on every paint while a shape is drawn in the given mode
+    void
+    setShapeStyleProvider(std::function<ShapeStyle(Mode)> provider) noexcept
+    {
+        m_shape_style = std::move(provider);
+    }
+
     void setNarrowRect(const QRectF &sceneRect) noexcept
     {
         m_narrow_scene_rect = sceneRect;
@@ -225,6 +239,9 @@ public:
     void bindScrollbarActivity(QScrollBar *vertical,
                                QScrollBar *horizontal) noexcept;
     void clearRubberBand() noexcept;
+    // Drops the shape that is being drawn, but stays in the mode. Returns
+    // whether there was one.
+    bool cancelShape() noexcept;
     // Whether the mouse button that selects is held down
     [[nodiscard]] bool isSelecting() const noexcept
     {
@@ -429,7 +446,14 @@ private:
     void addPolygonPoint(const QPointF &scenePos) noexcept;
     void finishPolygon() noexcept;
     void cancelPolygon() noexcept;
-    bool isRubberBandAnnotMode() const noexcept;
+    QPoint m_polygon_cursor; // where the next corner would go (viewport)
+    // Modes where dragging draws a shape (in m_rect)
+    bool isShapeDragMode() const noexcept;
+    std::function<ShapeStyle(Mode)> m_shape_style;
+    bool isDrawingShape() const noexcept;
+    ShapeStyle shapeStyle() const;
+    void updateShapeArea(const QRect &area);
+    void drawShapePreview(QPainter &painter) const;
     bool isTextMarkupMode() const noexcept;
     // Modes that wait for a click or a drag to say where something goes
     bool isPlacingMode() const noexcept;

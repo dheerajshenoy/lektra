@@ -648,6 +648,8 @@ DocumentView::initConnections() noexcept
                 &DocumentView::handleAnnotRectRequested);
         connect(m_gview, &GraphicsView::annotRedactRequested, this,
                 &DocumentView::handleAnnotRedactRequested);
+        m_gview->setShapeStyleProvider([this](GraphicsView::Mode mode)
+        { return shapeStyle(mode); });
         m_gview->setAnnotManipulator(
             [this](QPointF p) { return grabAnnotation(p); },
             [this](QPointF p) { return annotationCursor(p); });

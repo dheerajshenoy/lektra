@@ -20,8 +20,10 @@
 #include <QScroller>
 #include <QTemporaryFile>
 #include <QUrl>
+#include <QtMath>
 #include <algorithm>
 #include <qsurfaceformat.h>
+#include <utility>
 
 GraphicsView::GraphicsView(const Config &config, QWidget *parent)
     : QGraphicsView(parent), m_config(config)
@@ -135,7 +137,100 @@ GraphicsView::clearRubberBand() noexcept
     if (!m_rubberBand)
         return;
     m_rubberBand->hide();
-    m_rect = QRect();
+    const QRect old = std::exchange(m_rect, QRect());
+    if (isShapeDragMode() && !old.isEmpty())
+        updateShapeArea(old);
+}
+
+bool
+GraphicsView::isDrawingShape() const noexcept
+{
+    return (isShapeDragMode() && !m_rect.isEmpty())
+           || (m_mode == Mode::AnnotPolygon && !m_polygon_points.isEmpty());
+}
+
+bool
+GraphicsView::cancelShape() noexcept
+{
+    if (!isDrawingShape())
+        return false;
+    if (m_mode == Mode::AnnotPolygon)
+    {
+        cancelPolygon();
+        return true;
+    }
+    m_selecting = false; // the release of the button draws nothing
+    m_dragging  = false;
+    clearRubberBand();
+    return true;
+}
+
+GraphicsView::ShapeStyle
+GraphicsView::shapeStyle() const
+{
+    ShapeStyle style
+        = m_shape_style ? m_shape_style(m_mode) : ShapeStyle{Qt::black, 1.0};
+    style.line_width *= std::abs(transform().m11());
+    return style;
+}
+
+// Repaints `area` of the viewport and the lines around it.
+void
+GraphicsView::updateShapeArea(const QRect &area)
+{
+    // At least the dots at the corners of a polygon
+    const int margin = qCeil(std::max(shapeStyle().line_width, 4.0)) + 2;
+    viewport()->update(area.adjusted(-margin, -margin, margin, margin));
+}
+
+// The shape that is being drawn, as it will look on the page.
+void
+GraphicsView::drawShapePreview(QPainter &painter) const
+{
+    const ShapeStyle style = shapeStyle();
+    const qreal width      = style.line_width;
+    const bool filled      = width <= 0.0;
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setBrush(filled ? QBrush(style.color) : QBrush(Qt::NoBrush));
+    painter.setPen(filled ? QPen(Qt::NoPen)
+                          : QPen(style.color, width, Qt::SolidLine, Qt::FlatCap,
+                                 Qt::MiterJoin));
+
+    if (m_mode == Mode::AnnotPolygon)
+    {
+        QPolygon line;
+        for (const QPointF &p : m_polygon_points)
+            line << mapFromScene(p);
+        const QPolygon corners = line;
+        line << m_polygon_cursor;
+
+        // Round joins: a sharp corner must not reach out of the repainted area
+        QPen pen = painter.pen();
+        pen.setJoinStyle(Qt::RoundJoin);
+        painter.setPen(pen);
+        painter.drawPolyline(line);
+
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(style.color);
+        for (const QPoint &p : corners)
+            painter.drawEllipse(p, 3, 3);
+    }
+    else
+    {
+        // The line of the annotation is inside of its rectangle
+        const qreal inset = width / 2.0;
+        QRectF rect(m_rect);
+        rect.adjust(inset, inset, -inset, -inset);
+        rect.setWidth(std::max(rect.width(), 1.0));
+        rect.setHeight(std::max(rect.height(), 1.0));
+        if (m_mode == Mode::AnnotEllipse)
+            painter.drawEllipse(rect);
+        else
+            painter.drawRect(rect);
+    }
+    painter.restore();
 }
 
 bool
@@ -146,7 +241,7 @@ GraphicsView::isTextMarkupMode() const noexcept
 }
 
 bool
-GraphicsView::isRubberBandAnnotMode() const noexcept
+GraphicsView::isShapeDragMode() const noexcept
 {
     return m_mode == Mode::AnnotRect || m_mode == Mode::AnnotEllipse
            || m_mode == Mode::AnnotNote || m_mode == Mode::AnnotRedact;
@@ -156,7 +251,7 @@ bool
 GraphicsView::isPlacingMode() const noexcept
 {
     return m_mode == Mode::RegionSelection || m_mode == Mode::AnnotPolygon
-           || m_mode == Mode::AnnotPopup || isRubberBandAnnotMode();
+           || m_mode == Mode::AnnotPopup || isShapeDragMode();
 }
 
 void
@@ -175,6 +270,7 @@ GraphicsView::addPolygonPoint(const QPointF &scenePos) noexcept
     }
 
     m_polygon_points.push_back(scenePos);
+    m_polygon_cursor = mapFromScene(scenePos);
     viewport()->update();
 }
 
@@ -245,8 +341,7 @@ GraphicsView::setMode(Mode mode) noexcept
         case Mode::AnnotRedact:
         case Mode::AnnotEllipse:
         case Mode::AnnotNote:
-            if (m_rubberBand)
-                m_rubberBand->hide();
+            clearRubberBand();
             break;
 
         case Mode::AnnotPolygon:
@@ -494,8 +589,11 @@ GraphicsView::mousePressEvent(QMouseEvent *event)
             m_rect      = QRect();
             m_dragging  = false;
             m_selecting = true;
-            m_rubberBand->setGeometry(QRect(m_start, QSize()));
-            m_rubberBand->show();
+            if (!isShapeDragMode()) // those draw the shape itself
+            {
+                m_rubberBand->setGeometry(QRect(m_start, QSize()));
+                m_rubberBand->show();
+            }
             event->accept();
             return;
 
@@ -607,7 +705,7 @@ GraphicsView::mouseMoveEvent(QMouseEvent *event)
     // m_selecting is only set when a bound Select action started the drag,
     // so no need to re-check the button here.
     if ((m_mode == Mode::AnnotSelect || m_mode == Mode::RegionSelection
-         || isRubberBandAnnotMode())
+         || isShapeDragMode())
         && m_selecting)
     {
         if (!m_dragging
@@ -618,12 +716,25 @@ GraphicsView::mouseMoveEvent(QMouseEvent *event)
 
         if (m_dragging)
         {
-            m_rect = QRect(m_start, event->pos()).normalized();
-            m_rubberBand->setGeometry(m_rect);
+            const QRect old = m_rect;
+            m_rect          = QRect(m_start, event->pos()).normalized();
+            if (isShapeDragMode())
+                updateShapeArea(old.united(m_rect));
+            else
+                m_rubberBand->setGeometry(m_rect);
         }
 
         event->accept();
         return;
+    }
+
+    // The line from the last corner of a polygon to the pointer
+    if (m_mode == Mode::AnnotPolygon && !m_polygon_points.isEmpty())
+    {
+        const QPoint old  = std::exchange(m_polygon_cursor, event->pos());
+        const QPoint last = mapFromScene(m_polygon_points.last());
+        updateShapeArea(QRect(last, old).normalized().united(
+            QRect(last, m_polygon_cursor).normalized()));
     }
 
     QGraphicsView::mouseMoveEvent(event);
@@ -759,7 +870,7 @@ GraphicsView::mouseReleaseEvent(QMouseEvent *event)
         return;
     }
 
-    if (m_mode == Mode::RegionSelection || isRubberBandAnnotMode()
+    if (m_mode == Mode::RegionSelection || isShapeDragMode()
         || m_mode == Mode::AnnotSelect)
     {
         const QRectF sceneRect  = mapToScene(m_rect).boundingRect();
@@ -1163,6 +1274,10 @@ void
 GraphicsView::scrollContentsBy(int dx, int dy)
 {
     QGraphicsView::scrollContentsBy(dx, dy);
+
+    // Scrolling moves the pixels of the shape, but not the pointer it ends at
+    if (isDrawingShape())
+        viewport()->update();
     if (m_scrollbarsVisible)
         layoutScrollbars();
     emit viewChanged();
@@ -1397,19 +1512,8 @@ GraphicsView::paintEvent(QPaintEvent *event)
         painter.fillRect(event->rect(), dimColor);
     }
 
-    if (m_mode == Mode::AnnotPolygon && !m_polygon_points.isEmpty())
-    {
-        painter.setRenderHint(QPainter::Antialiasing, true);
-        QPolygon corners;
-        for (const QPointF &p : m_polygon_points)
-            corners << mapFromScene(p);
-        painter.setPen(QPen(Qt::black, 1.5, Qt::DashLine));
-        painter.drawPolyline(corners);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(Qt::black);
-        for (const QPoint &p : corners)
-            painter.drawEllipse(p, 3, 3);
-    }
+    if (isDrawingShape())
+        drawShapePreview(painter);
 
     if (m_mode == Mode::VisualLine)
     {

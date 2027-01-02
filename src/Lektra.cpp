@@ -426,9 +426,9 @@ Lektra::closeEvent(QCloseEvent *e)
 #endif
 }
 
-// Cancels the region selection that is waiting, or else closes the message on
-// screen, unless Escape is for something on top of the document. Returns
-// whether there was any.
+// Cancels the region selection that is waiting or the shape that is being
+// drawn, or else closes the message on screen, unless Escape is for something
+// on top of the document. Returns whether there was any.
 bool
 Lektra::dismissMessageWithEscape() noexcept
 {
@@ -440,7 +440,9 @@ Lektra::dismissMessageWithEscape() noexcept
         if (picker->isVisible())
             return false;
 
-    if (m_doc && m_doc->cancelRegionSelect())
+    if (m_doc
+        && (m_doc->cancelRegionSelect()
+            || m_doc->graphicsView()->cancelShape()))
         return true;
 
     return m_message_bar->dismiss();

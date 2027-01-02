@@ -1412,6 +1412,52 @@ DocumentView::getSelectedAnnotations() noexcept
     return selectedAnnotations;
 }
 
+// Matches what the Model gives the new annotation, in the colors of the view.
+GraphicsView::ShapeStyle
+DocumentView::shapeStyle(GraphicsView::Mode mode) const
+{
+    using Mode = GraphicsView::Mode;
+    GraphicsView::ShapeStyle style{Qt::black, 1.0};
+    if (!m_model)
+        return style;
+
+    switch (mode)
+    {
+        case Mode::AnnotNote:
+            style = {QColor::fromRgbF(1.0f, 0.97f, 0.7f), 0.0};
+            break;
+        case Mode::AnnotRedact:
+            style = {Qt::red, 1.0};
+            break;
+        default:
+        {
+            const float *c = m_model->annotRectColor();
+            style = {QColor::fromRgbF(c[0], c[1], c[2], c[3]), 2.0};
+            break;
+        }
+    }
+    style.line_width *= m_model->logicalScale();
+
+    // The page is tinted and inverted with its annotations
+    const uint32_t fg = m_model->foregroundColor() >> 8;
+    const uint32_t bg = m_model->backgroundColor() >> 8;
+    const bool tint   = fg != bg || fg != 0;
+    const auto shown  = [&](int value, int shift)
+    {
+        if (tint)
+        {
+            const int black = (fg >> shift) & 0xFF;
+            const int white = (bg >> shift) & 0xFF;
+            value           = black + value * (white - black) / 255;
+        }
+        return m_model->invertColor() ? 255 - value : value;
+    };
+    style.color = QColor(shown(style.color.red(), 16),
+                         shown(style.color.green(), 8),
+                         shown(style.color.blue(), 0), style.color.alpha());
+    return style;
+}
+
 void
 DocumentView::handleAnnotRectRequested(QRectF area) noexcept
 {
