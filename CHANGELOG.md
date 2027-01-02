@@ -112,6 +112,7 @@
 - Encrypting a document asks for the password twice, and decrypting says when the password is wrong
 - `behavior.auto_reload` no longer gives up, with a message box, when a file takes longer to write or is gone for a while (e.g. a LaTeX build): it is reloaded once it is there again
 - The message bar no longer has a stripe at its left edge, and its text no longer sticks to the edge
+- A narrowed region or page range has a shadow around it, like a page
 - Images with an embedded color profile (e.g. Display P3 or Adobe RGB photos) are now shown in the right colors
 - Fix printing an image file always failing, and reloading one still showing the old picture
 - Fix memory use growing by hundreds of MB, up to more than 1 GB, while scrolling through a long document without a pause, and not going down afterwards (#92)

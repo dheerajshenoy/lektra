@@ -280,6 +280,9 @@ signals:
 
 protected:
     void drawBackground(QPainter *painter, const QRectF &rect) override;
+    // Draws the shadows of the pages that are in view, or if `within` (scene
+    // coordinates) is given, of the part of each page that is inside it.
+    void drawPageShadows(QPainter *painter, const QRectF &within = {});
     void paintEvent(QPaintEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;

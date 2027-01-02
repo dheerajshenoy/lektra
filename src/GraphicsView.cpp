@@ -1267,7 +1267,13 @@ GraphicsView::drawBackground(QPainter *painter, const QRectF & /*rect*/)
     painter->fillRect(mapToScene(viewport()->rect()).boundingRect(),
                       bg.alpha() > 0 ? bg
                                      : viewport()->palette().window().color());
+    // (Narrowed, the pages outside must not cast one into the region)
+    drawPageShadows(painter, m_is_narrow_clip ? m_narrow_scene_rect : QRectF());
+}
 
+void
+GraphicsView::drawPageShadows(QPainter *painter, const QRectF &within)
+{
     const auto &shadow = m_config.rendering.page_shadow;
     if (!shadow.enabled || !scene())
         return;
@@ -1290,8 +1296,14 @@ GraphicsView::drawBackground(QPainter *painter, const QRectF & /*rect*/)
     {
         if (item->type() != GraphicsImageItem::Type || !item->isVisible())
             continue;
-        pageshadow::draw(painter, toViewport.mapRect(item->sceneBoundingRect()),
-                         visible, shadow.radius, shadow.offset_y, color, dpr);
+        QRectF page = item->sceneBoundingRect();
+        if (!within.isNull())
+            page = page.intersected(within);
+        page = toViewport.mapRect(page);
+        if (page.width() < 0.5 || page.height() < 0.5)
+            continue; // outside, or it just touches the edge
+        pageshadow::draw(painter, page, visible, shadow.radius, shadow.offset_y,
+                         color, dpr);
     }
     painter->restore();
 }
@@ -1307,8 +1319,9 @@ GraphicsView::paintEvent(QPaintEvent *event)
     // the scene background so the region truly appears as the full content.
     if (m_is_narrow_clip && m_narrow_scene_rect.isValid())
     {
-        const QRect narrowVp = mapFromScene(m_narrow_scene_rect)
-                                   .boundingRect()
+        const QRect narrowVp = viewportTransform()
+                                   .mapRect(m_narrow_scene_rect)
+                                   .toRect()
                                    .intersected(viewport()->rect());
         const QRect vp       = viewport()->rect();
         const QColor bgColor = rgbaToQColor(m_config.window.bg);
@@ -1334,6 +1347,12 @@ GraphicsView::paintEvent(QPaintEvent *event)
             painter.fillRect(narrowVp.right() + 1, narrowVp.top(),
                              vp.right() - narrowVp.right(), narrowVp.height(),
                              bg);
+
+        // That also covered the shadows
+        painter.save();
+        painter.setClipRegion(QRegion(vp) - narrowVp);
+        drawPageShadows(&painter, m_narrow_scene_rect);
+        painter.restore();
     }
 
     // --- Dimming Logic ---
