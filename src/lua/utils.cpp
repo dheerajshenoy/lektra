@@ -1,9 +1,12 @@
 #include "Lektra.hpp"
 
+#include <QBuffer>
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
 #include <QGuiApplication>
+#include <QImage>
+#include <QMimeData>
 #include <QStandardPaths>
 
 // Pretty print anything, table or value, to a string
@@ -141,7 +144,9 @@ Lektra::initLuaUtils() noexcept
     lua_setfield(m_L, -2, "utils");
 }
 
-// lektra.clipboard.get() -> string, lektra.clipboard.set(text)
+// lektra.clipboard.get() -> string, lektra.clipboard.set(text),
+// lektra.clipboard.has_image() -> boolean,
+// lektra.clipboard.get_image() -> PNG bytes, or nil (and the error)
 void
 Lektra::initLuaClipboard() noexcept
 {
@@ -164,6 +169,46 @@ Lektra::initLuaClipboard() noexcept
         return 0;
     }, 0);
     lua_setfield(m_L, -2, "set");
+
+    lua_pushcclosure(m_L, [](lua_State *L) -> int
+    {
+        const QMimeData *mime = QGuiApplication::clipboard()->mimeData();
+        lua_pushboolean(L, mime && mime->hasImage());
+        return 1;
+    }, 0);
+    lua_setfield(m_L, -2, "has_image");
+
+    lua_pushcclosure(m_L, [](lua_State *L) -> int
+    {
+        const QClipboard *clipboard = QGuiApplication::clipboard();
+        const QMimeData *mime       = clipboard->mimeData();
+        if (!mime || !mime->hasImage())
+        {
+            lua_pushnil(L);
+            return 1;
+        }
+
+        const QImage image = clipboard->image();
+        if (image.isNull())
+        {
+            lua_pushnil(L);
+            lua_pushliteral(L, "the image cannot be read");
+            return 2;
+        }
+
+        QByteArray png;
+        QBuffer buffer(&png);
+        buffer.open(QIODevice::WriteOnly);
+        if (!image.save(&buffer, "PNG"))
+        {
+            lua_pushnil(L);
+            lua_pushliteral(L, "the image cannot be encoded");
+            return 2;
+        }
+        lua_pushlstring(L, png.constData(), static_cast<size_t>(png.size()));
+        return 1;
+    }, 0);
+    lua_setfield(m_L, -2, "get_image");
 
     lua_setfield(m_L, -2, "clipboard");
 }

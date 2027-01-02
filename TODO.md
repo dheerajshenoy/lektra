@@ -129,5 +129,4 @@ Things I want to add or fix, in no fixed order.
 - [ ] `lektra.ui.popover`: Markdown popup at the cursor or a place on the page, e.g. for a dictionary or BibTeX
 - [ ] `on_highlight` callback for pickers, to preview the current row
 - [ ] `on_click` callback for statusbar segments
-- [ ] `lektra.clipboard`: `has_image()`, `get_image()`, `set_image()`
 - [ ] `lektra.window`: list and focus windows, fullscreen, geometry

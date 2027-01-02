@@ -63,6 +63,7 @@
 - Lua: add the event `OnTextYank` for when text of the document is copied, with the text and where it is on the page
 - Lua: `lektra.keymap.set(keys, fn, { desc = ... })` binds keys to a function, without registering a command first
 - Lua: add `view:render_region(pageno, rect, opts, callback)`: a part of a page (or all of it) as PNG or JPEG, as bytes or a temporary file. Takes `dpi`, `format`, `quality` and `file`, and draws in the background if it gets a callback
+- Lua: add `lektra.clipboard.has_image()` and `lektra.clipboard.get_image()`, which gives the image on the clipboard as PNG bytes
 - Lua: add `view:find_text(query, opts, callback)`: the matches of a text with their page, position and line, without the search bar. Takes `regex`, `case_sensitive`, `whole_word`, `pages` and `limit`, and searches in the background if it gets a callback
 - Lua: add `view:is_animated()`, `view:is_reflowable()` and `view:is_encrypted()`, and document `view:is_image()`
 - More in the right click menu of a tab: copy its path, open its folder, reload it, duplicate it, and close the other tabs or those to the right
