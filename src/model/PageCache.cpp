@@ -10,6 +10,14 @@
 #include <array>
 #include <unordered_map>
 
+// The number in the whole document of a page that is given by its chapter and
+// its place in there (EPUB), or -1 if the target does not exist.
+static int
+pageNumberAt(fz_context *ctx, fz_document *doc, fz_location loc)
+{
+    return loc.page < 0 ? -1 : fz_page_number_from_location(ctx, doc, loc);
+}
+
 void
 Model::clearPageCache() noexcept
 {
@@ -213,14 +221,14 @@ Model::buildPageCache(int pageno, const RenderCancel *cancel) noexcept
                     fz_location loc
                         = fz_resolve_link(ctx, m_doc, link->uri, &xp, &yp);
                     cl.type        = BrowseLinkItem::LinkType::Page;
-                    cl.target_page = loc.page;
+                    cl.target_page = pageNumberAt(ctx, m_doc, loc);
                 }
                 else
                 {
                     fz_link_dest dest
                         = fz_resolve_link_dest(ctx, m_doc, link->uri);
                     cl.type         = BrowseLinkItem::LinkType::Location;
-                    cl.target_page  = dest.loc.page;
+                    cl.target_page  = pageNumberAt(ctx, m_doc, dest.loc);
                     cl.target_loc.x = dest.x;
                     cl.target_loc.y = dest.y;
                     cl.zoom         = dest.zoom;
