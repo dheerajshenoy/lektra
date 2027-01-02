@@ -17,6 +17,7 @@
 - Lua: the callback of `lektra.cmd.register` gets the count as its second argument (`nil` if there is none)
 - Smooth scrolling with the mouse wheel, the scroll keys and the half page commands: `behavior.smooth_scroll` (off by default)
 - EPUB: the first page is shown right away, before the pages of the whole book are counted. Until then the page total is not final, and jumps and searches wait for it
+- `file_reload` is now on `R` by default
 - Add `center_view` (default `z,z`): centers the current page in the window or, in caret mode, scrolls the caret's line to the middle like `zz` in vim
 - Touchscreens: drag a finger to scroll, and flick to keep the page moving. Set `behavior.kinetic_scroll = false` to select text with a finger as before
 - Lua: `view:open()` now takes the options `fit` and `zoom`, e.g. `view:open(file, { fit = "width" })`; they were ignored before

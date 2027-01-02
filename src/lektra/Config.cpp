@@ -894,6 +894,7 @@ Lektra::initDefaultKeybinds() noexcept
         {"link_hint_visit", "f"},
         {"file_open_tab", "o"},
         {"file_picker", "Ctrl+Shift+o"},
+        {"file_reload", "Shift+r"},
         {"file_save", "Ctrl+s"},
         {"print", "Ctrl+p"},
         {"visual_line_mode", "v"},
