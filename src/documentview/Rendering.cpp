@@ -2594,14 +2594,47 @@ DocumentView::stopPendingRenders() noexcept
     }
 }
 
+// Freed memory otherwise mostly stays with the process
+static void
+returnFreedMemory() noexcept
+{
+#ifdef __GLIBC__
+    // In the background, as it can take a moment
+    (void)QtConcurrent::run([] { malloc_trim(0); });
+#endif
+}
+
 void
 DocumentView::startSleepTimer() noexcept
 {
+    // Sleeping empties the store
+    if (m_asleep || isVisible())
+        m_store_timer->stop();
+    else
+        m_store_timer->start();
+
     const int seconds = m_global.tabs.sleep_after;
     if (seconds <= 0 || m_thumbnail_mode || m_asleep || isVisible())
         m_sleep_timer->stop();
     else
         m_sleep_timer->start(seconds * 1000);
+}
+
+void
+DocumentView::shrinkHiddenStore() noexcept
+{
+    if (m_asleep || isVisible())
+        return;
+
+    // It would only fill up again: try again later
+    if (m_render_slots_used > 0)
+    {
+        m_store_timer->start();
+        return;
+    }
+
+    m_model->shrinkStore();
+    returnFreedMemory();
 }
 
 void
@@ -2644,12 +2677,9 @@ DocumentView::sleep() noexcept
     }
     m_page_render_keys.clear(); // so that every page is drawn again
     m_asleep = true;
+    m_store_timer->stop();
 
-#ifdef __GLIBC__
-    // Freed memory otherwise mostly stays with the process. In the background,
-    // as it can take a moment.
-    (void)QtConcurrent::run([] { malloc_trim(0); });
-#endif
+    returnFreedMemory();
 }
 
 void

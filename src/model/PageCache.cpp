@@ -44,6 +44,18 @@ Model::releaseCaches() noexcept
     return true;
 }
 
+// Each document has a store of its own. One for all of them would not work:
+// MuPDF compares the objects it finds inline in a PDF (fonts, color spaces) by
+// their content only, so one document could get the fonts of another.
+void
+Model::shrinkStore() noexcept
+{
+    // In percent of behavior.mupdf_store_size: about 30 MB of the default
+    constexpr unsigned int HIDDEN_STORE_PERCENT = 12;
+    if (m_ctx)
+        fz_shrink_store(m_ctx, HIDDEN_STORE_PERCENT);
+}
+
 void
 Model::ensurePageCached(int pageno, const RenderCancel *cancel) noexcept
 {

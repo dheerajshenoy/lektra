@@ -1969,7 +1969,9 @@ struct Config
         // Maximum size of MuPDF's internal store in megabytes. The store
         // holds decoded embedded images, fonts, and glyph bitmaps. Reduce
         // this if memory usage is too high; increase if you notice slow
-        // re-renders after scrolling through image-heavy documents.
+        // re-renders after scrolling through image-heavy documents. Each
+        // open document has its own store; that of a tab that has been hidden
+        // for 30 seconds is reduced to about an eighth of this size.
         // }
         // @type int
         // @default 256

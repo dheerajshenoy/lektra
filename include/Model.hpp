@@ -693,6 +693,10 @@ public:
     // pages, their text and decoded images. False, with nothing freed, if the
     // document is in use. GUI thread only.
     [[nodiscard]] bool releaseCaches() noexcept;
+    // Frees most of what MuPDF keeps decoded, the largest items first, but
+    // nothing that is in use. Also safe while the document is being read. GUI
+    // thread only.
+    void shrinkStore() noexcept;
     // Reads the page into the page cache unless it is there. The result does
     // not depend on the zoom or on who asked, so it is not stopped when
     // `cancel`, the token of the caller, is cancelled: most of the time the

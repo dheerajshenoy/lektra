@@ -25,7 +25,7 @@ Things I want to add or fix, in no fixed order.
 
 ### Performance and memory
 
-- [ ] Every open document has its own MuPDF store of up to 256 MB (`behavior.mupdf_store_size`), and `tabs.sleep_after` is off by default. Use one budget for all documents, or shrink the stores of hidden tabs.
+- [x] Every open document has its own MuPDF store of up to 256 MB (`behavior.mupdf_store_size`), and `tabs.sleep_after` is off by default. Use one budget for all documents, or shrink the stores of hidden tabs.
 - [ ] Render only the visible part of large pages sooner. Pages up to 16 megapixels (`MAX_FULL_PAGE_PIXELS`, `Render.cpp`) are drawn whole, e.g. a 2927x5191 DjVu page at about 2x zoom. Check that scrolling while zoomed in does not get worse, as the rest then has to be rendered on the way.
 - [ ] Read the text for a search on several threads. `Model::search` reads the pages one after the other (`textCharsForPage`) and only the matching is parallel; reading takes nearly all of the time in a large PDF. MuPDF needs `m_doc_mutex` for a document, so this needs several open copies of it, or display lists built under the lock and turned into text outside it.
 - [ ] Search from the current page outwards instead of from page 1, so the first hit shows sooner in large documents.

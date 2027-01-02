@@ -166,6 +166,12 @@ DocumentView::initGui() noexcept
     m_sleep_timer->setSingleShot(true);
     connect(m_sleep_timer, &QTimer::timeout, this, &DocumentView::sleep);
 
+    m_store_timer = new QTimer(this);
+    m_store_timer->setInterval(30'000);
+    m_store_timer->setSingleShot(true);
+    connect(m_store_timer, &QTimer::timeout, this,
+            &DocumentView::shrinkHiddenStore);
+
     m_gview->setAlignment(Qt::AlignCenter);
     m_gview->setDefaultMode(m_config.behavior.initial_mode);
     m_gview->setMode(m_config.behavior.initial_mode);

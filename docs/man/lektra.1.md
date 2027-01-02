@@ -179,7 +179,9 @@ every screen, or a table keyed by screen name. The default, `0`, uses the ratio
 each screen reports, which keeps text sharp on HiDPI screens.
 
 `behavior.mupdf_store_size` is the size, in megabytes, of MuPDF's cache of
-decoded images, fonts and glyphs (default `256`). Lower it to save memory.
+decoded images, fonts and glyphs (default `256`). Lower it to save memory. Each
+open document has its own cache; that of a tab that has been hidden for 30
+seconds is reduced to about an eighth of this size.
 
 Each document also keeps recently used pages in memory. `behavior.cache_pages`
 is the number of pages kept ready for drawing (default `5`),

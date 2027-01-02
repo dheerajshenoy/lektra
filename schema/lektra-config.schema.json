@@ -3312,7 +3312,7 @@
         "mupdf_store_size": {
           "type": "integer",
           "default": 256,
-          "description": "Maximum size of MuPDF's internal store in megabytes. The store holds decoded embedded images, fonts, and glyph bitmaps. Reduce this if memory usage is too high; increase if you notice slow re-renders after scrolling through image-heavy documents. (since 0.8.0)"
+          "description": "Maximum size of MuPDF's internal store in megabytes. The store holds decoded embedded images, fonts, and glyph bitmaps. Reduce this if memory usage is too high; increase if you notice slow re-renders after scrolling through image-heavy documents. Each open document has its own store; that of a tab that has been hidden for 30 seconds is reduced to about an eighth of this size. (since 0.8.0)"
         },
         "max_image_size_mb": {
           "type": "integer",
@@ -4515,7 +4515,7 @@
               "mupdf_store_size": {
                 "type": "integer",
                 "default": 256,
-                "description": "Maximum size of MuPDF's internal store in megabytes. The store holds decoded embedded images, fonts, and glyph bitmaps. Reduce this if memory usage is too high; increase if you notice slow re-renders after scrolling through image-heavy documents. (since 0.8.0)"
+                "description": "Maximum size of MuPDF's internal store in megabytes. The store holds decoded embedded images, fonts, and glyph bitmaps. Reduce this if memory usage is too high; increase if you notice slow re-renders after scrolling through image-heavy documents. Each open document has its own store; that of a tab that has been hidden for 30 seconds is reduced to about an eighth of this size. (since 0.8.0)"
               },
               "max_image_size_mb": {
                 "type": "integer",

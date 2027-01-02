@@ -1279,6 +1279,7 @@ DocumentView::showEvent(QShowEvent *event)
     QWidget::showEvent(event);
 
     m_sleep_timer->stop();
+    m_store_timer->stop();
     if (m_asleep || m_dpr_outdated)
     {
         m_dpr_outdated = false;

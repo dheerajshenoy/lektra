@@ -164,8 +164,9 @@ public:
     void finishProbe() noexcept;
 
     void cancelAllRenders() noexcept;
-    // Starts the time after which a hidden view sleeps (tabs.sleep_after)
-    // again; stops it if the view is shown or never sleeps.
+    // Starts the times after which a hidden view shrinks MuPDF's store and
+    // sleeps (tabs.sleep_after) again; stops them if the view is shown, and the
+    // latter if it never sleeps.
     void startSleepTimer() noexcept;
 
     // The options a new view of this file type would start with: the global
@@ -1145,6 +1146,7 @@ private:
     // Drawing the pages again (renderPages()) ends it.
     void sleep() noexcept;
     void endSleep() noexcept;
+    void shrinkHiddenStore() noexcept;
     int pageAtAxisCoord(double coord) const noexcept;
     void updatePageLabels(int pageno, qreal xPos, qreal yPos, qreal pageW,
                           qreal pageH) noexcept;
@@ -1375,6 +1377,7 @@ private:
     QTimer *m_resize_timer                    = nullptr;
     QTimer *m_spinner_timer                   = nullptr;
     QTimer *m_sleep_timer                     = nullptr;
+    QTimer *m_store_timer                     = nullptr;
     bool m_asleep                             = false;
     bool m_dpr_outdated                       = false; // drawn at another DPR
     // Reading position (as a fraction of the page count) saved just before
