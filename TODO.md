@@ -29,8 +29,6 @@ Things I want to add or fix, in no fixed order.
 - [ ] Search from the current page outwards instead of from page 1, so the first hit shows sooner in large documents.
 - [ ] Defer full-resolution image extraction in `drag_image_out` (`GraphicsView.cpp`, `Model::imageAt`). A left-click synchronously replays the display list twice on the GUI thread and rasterizes the image at native pixel size before a drag starts; defer rasterization until drag threshold is crossed.
 - [ ] Reuse a single `thread_local` (or per-device) `fz_stroke_state` in `text_weight::fill_text` (`Render.cpp`) instead of calling `fz_new_stroke_state` / `fz_drop_stroke_state` on every `fill_text` call.
-- [x] Cache shared-image detection in `PageCacheEntry` during `buildPageCache` instead of running `preload_shared_images` (`Render.cpp`) as an extra display-list replay on every render, `renderPtsRegion`, and `renderPageForPrint`.
-- [x] Fuse `tintQImageRGB` (replacing per-pixel `/ 255` division) and `applyHighContrastQImage` into a single 3x256 LUT pass in `DjVu.cpp`.
 - [ ] Reuse per-worker cloned `fz_context*` instances across band renders (`Render.cpp`, `renderPageWithExtrasAsync`), and evaluate raising `kMinBandPixels` or skipping banding for vector-heavy pages where full display-list replay per band adds overhead.
 - [ ] Binary-search the spread row index in `DocumentView::getVisiblePages()` for `BOOK` layout (`Rendering.cpp`), matching `GRID`, instead of scanning linearly from page 0.
 - [ ] Optimize `LRUCache` (`LRUCache.hpp`): eliminate double hashing in `put()` (use `emplace` directly) and the extra lookup in `evict()` (store the map iterator in the list node), or consider a flat index structure for small capacities.
@@ -119,7 +117,6 @@ Things I want to add or fix, in no fixed order.
 
 ## Lua API
 
-- [ ] `lektra.toml.parse`
 - [ ] `view:add_overlay(pageno, rect, style)` and `view:clear_overlays()`, grouped by namespace: rectangles, lines, text and masks that are only drawn, and do not modify the document. Should work for images too.
 - [ ] `view:caret_position()`: page, rect, line text, word under the caret
 - [ ] Keymaps for one mode (caret, image, presentation) or file type, and `lektra.keymap.list()`, e.g. for a which-key picker
@@ -128,3 +125,19 @@ Things I want to add or fix, in no fixed order.
 - [ ] `on_highlight` callback for pickers, to preview the current row
 - [ ] `on_click` callback for statusbar segments
 - [ ] `lektra.window`: list and focus windows, fullscreen, geometry
+
+### UI
+
+```lua
+local view
+
+view = lektra.ui.view {
+    title = "My View",
+    body = ui.column {
+        ui.label { id = "label", text = "Pages read: 0" },
+        ui.button { id = "btn", text = "Button", on_click = function()
+            view:set("label", { text = "You clicked the button" })
+        end
+    }
+}
+```
