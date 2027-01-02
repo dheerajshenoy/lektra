@@ -1267,7 +1267,8 @@ private:
         fz_display_list *display_list = nullptr;
         fz_rect bounds;
 
-        QImage cached_image;    // for DJVU, drawn for the two values below
+        // For DJVU: without the page colours, drawn for the two values below
+        QImage cached_image;
         double image_dpi   = 0; // RenderJob::zoom
         int image_rotation = 0;
         PageDimension dimension;
@@ -1411,8 +1412,9 @@ private:
     // rotation), in the colours of the file.
     QImage drawDjvuPage(const DjvuPage &page, int rotation, QSize full,
                         const QRect &region) noexcept;
-    // Gives a drawn page the configured colours and high contrast.
-    void applyDjvuColors(QImage &image) const noexcept;
+    // Gives a drawn page the configured colours and high contrast, and
+    // inverts it if asked to.
+    void applyDjvuColors(QImage &image, bool invert) const noexcept;
     void clearDjvuPages() noexcept;
     // In points; empty if it cannot be read. Call with m_doc_mutex held.
     PageDimension djvuPageSize(int pageno) const noexcept;

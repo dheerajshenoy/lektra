@@ -13,19 +13,20 @@
 #include <utility>
 #include <vector>
 
-// The page colours and the high-contrast stretch for a DjVu page, in one pass.
-// Each maps a colour channel byte by byte, so together they are one table per
-// channel.
+// The page colours, dark mode and the high-contrast stretch for a DjVu page, in
+// one pass and in the order of the MuPDF path (see PixmapPost.hpp). Each maps a
+// colour channel byte by byte, so together they are one table per channel.
 //
 // The tint is the linear remap of fz_tint_pixmap, so that DjVu pages honour the
 // same page.bg / page.fg colours as the MuPDF path: 0 becomes `fg_rgb`, 255
-// becomes `bg_rgb`. `highContrast` is the table applied after it, or null.
+// becomes `bg_rgb`. `highContrast` is the table applied last, or null.
 static void
 recolorQImage(QImage &img, uint32_t fg_rgb, uint32_t bg_rgb,
-              const unsigned char *highContrast) noexcept
+              bool invert, const unsigned char *highContrast) noexcept
 {
     // Default colours don't pay any per-pixel cost
-    if (fg_rgb == 0x000000 && bg_rgb == 0xFFFFFF && !highContrast)
+    if (fg_rgb == 0x000000 && bg_rgb == 0xFFFFFF && !invert
+        && !highContrast)
         return;
 
     unsigned char lut[3][256]; // red, green, blue
@@ -36,7 +37,9 @@ recolorQImage(QImage &img, uint32_t fg_rgb, uint32_t bg_rgb,
         const int delta = static_cast<int>((bg_rgb >> shift) & 0xFF) - fg;
         for (int v = 0; v < 256; ++v)
         {
-            const int t = (v * delta) / 255 + fg;
+            int t = (v * delta) / 255 + fg;
+            if (invert)
+                t = 255 - t;
             lut[c][v]
                 = highContrast ? highContrast[t] : static_cast<unsigned char>(t);
         }
@@ -628,7 +631,7 @@ Model::drawDjvuPage(const DjvuPage &page, int rotation, QSize full,
 }
 
 void
-Model::applyDjvuColors(QImage &image) const noexcept
+Model::applyDjvuColors(QImage &image, bool invert) const noexcept
 {
     if (image.isNull())
         return;
@@ -644,7 +647,8 @@ Model::applyDjvuColors(QImage &image) const noexcept
 
     // Without the alpha byte, as in the MuPDF path
     recolorQImage(image, (m_fg_color >> 8) & 0xFFFFFF,
-                  (m_bg_color >> 8) & 0xFFFFFF, stretch ? lut : nullptr);
+                  (m_bg_color >> 8) & 0xFFFFFF, invert,
+                  stretch ? lut : nullptr);
 }
 
 // Draws the page for a render job. Takes the scale and rotation from the job:
@@ -720,13 +724,11 @@ Model::renderDjvuPage(const RenderJob &job,
             }
         }
 
-        // Without the lock, so that other pages and the text can be read
-        applyDjvuColors(image);
-
         if (!image.isNull() && !result.partial)
         {
-            // The image stands in for the display list of other documents.
-            // DjVu has no PDF links or annotations.
+            // The image stands in for the display list of other documents, so
+            // it is kept without the page colours. DjVu has no PDF links or
+            // annotations.
             PageCacheEntry entry;
             entry.pageno         = pageno;
             entry.bounds         = {0, 0, w_pts, h_pts};
@@ -742,8 +744,8 @@ Model::renderDjvuPage(const RenderJob &job,
     if (image.isNull())
         return {};
 
-    if (job.invert_color)
-        image.invertPixels();
+    // Without m_doc_mutex, so that other pages and the text can be read
+    applyDjvuColors(image, job.invert_color);
     image = flippedImage(image, job.flip_h, job.flip_v);
 
     image.setDotsPerMeterX(static_cast<int>((job.dpi * 1000) / 25.4));
@@ -805,10 +807,7 @@ Model::renderDjvuPtsRegion(int pageno, QRectF ptsRect, float targetDPI,
     if (image.isNull())
         return {};
 
-    applyDjvuColors(image);
-
-    if (m_invert_color)
-        image.invertPixels();
+    applyDjvuColors(image, m_invert_color);
     image = flippedImage(image, flip_h, flip_v);
     image.setDotsPerMeterX(static_cast<int>((targetDPI * 1000.0f) / 25.4f));
     image.setDotsPerMeterY(static_cast<int>((targetDPI * 1000.0f) / 25.4f));

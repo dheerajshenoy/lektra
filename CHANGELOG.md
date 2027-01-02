@@ -206,6 +206,7 @@
 - "Copy Unformatted Text" now joins words split by a hyphen at the end of a line
 - Fix pages staying turned or mirrored the wrong way when they are rotated or flipped while being drawn
 - DjVu: fix pages staying at the wrong size, and blurry, after zooming while they are being drawn
+- DjVu: inverted pages with `behavior.high_contrast` on now look the same as in other documents; the high contrast was applied before inverting instead of after
 - Fix wrong characters in the document properties and signature details of PDFs that store accented text in PDF's own encoding
 - Plain search now finds characters such as emoji and mathematical letters (`𝐀`); before, only regex search did
 - Fix the view drifting to one side with every zoom step; the point under the cursor now stays in place
