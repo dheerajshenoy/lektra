@@ -227,6 +227,7 @@
 - Fix a search in a large document moving on to the next match, or back to an earlier one, once the whole document has been searched
 - Fix the page jumping by a few pixels when a search ends
 - Pages with many images render faster with inverted colours or high contrast when `behavior.dont_invert_images` is on, and `behavior.text_weight` now also applies to text over images.
+- Fix a build error with Qt 6.2, e.g. on Ubuntu 22.04
 
 ### Core
 

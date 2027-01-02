@@ -289,7 +289,9 @@ Model::saveEmbeddedFile(const EmbeddedFile &file, const QString &path) noexcept
             if (written > MAX_ATTACHMENT_BYTES)
                 fz_throw(m_ctx, FZ_ERROR_LIMIT, "the file is too large");
             const auto *data = reinterpret_cast<const char *>(buffer.data());
-            md5.addData(QByteArrayView(data, static_cast<qsizetype>(n)));
+            // Qt 6.2 has no addData(QByteArrayView).
+            md5.addData(
+                QByteArray::fromRawData(data, static_cast<qsizetype>(n)));
             if (out.write(data, static_cast<qint64>(n))
                 != static_cast<qint64>(n))
                 fz_throw(m_ctx, FZ_ERROR_SYSTEM, "the file cannot be written");
