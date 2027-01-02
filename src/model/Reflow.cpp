@@ -323,7 +323,7 @@ Model::initMuPDF() noexcept
     m_base_ctx.reset(fz_new_context(nullptr, &m_fz_locks, storeBytes),
                      [](fz_context *ctx) { fz_drop_context(ctx); });
     // Take an image that is already decoded at a larger size than needed rather
-    // than decode it again (see preload_shared_images()). All clones share this.
+    // than decode it again (see SharedImages.hpp). All clones share this.
     fz_tune_image_rendering(m_base_ctx.get(), FZ_IMAGE_RENDERING_SPEED);
     m_ctx = fz_clone_context(m_base_ctx.get());
     fz_register_document_handlers(m_ctx);

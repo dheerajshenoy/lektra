@@ -47,6 +47,11 @@ struct RenderCancel
     }
 };
 
+namespace shared_images
+{
+struct Image;
+}
+
 class FrameSource;
 class ImageAnimation;
 class SvgSource;
@@ -1277,6 +1282,8 @@ private:
         // has none.
         std::shared_ptr<const std::vector<CachedLink>> links;
         std::shared_ptr<const std::vector<CachedAnnotation>> annotations;
+        // See SharedImages.hpp. They belong to display_list.
+        std::shared_ptr<const std::vector<shared_images::Image>> repeated_images;
     };
 
     struct CachedTextChar

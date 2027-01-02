@@ -2,6 +2,7 @@
 #include "Config.hpp"
 #include "Model.hpp"
 #include "PageTransform.hpp"
+#include "SharedImages.hpp"
 
 #include <QElapsedTimer>
 #include <QtConcurrent/QtConcurrent>
@@ -167,6 +168,8 @@ Model::buildPageCache(int pageno, const RenderCancel *cancel) noexcept
 
         fz_run_page(ctx, page, list_dev, fz_identity, cookie);
         fz_close_device(ctx, list_dev);
+
+        entry.repeated_images = shared_images::find(ctx, dlist, cookie);
 
         // An aborted run returns normally with a truncated list; caching it
         // would show a half-empty page from then on.
