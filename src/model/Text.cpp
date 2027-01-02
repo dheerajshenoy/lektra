@@ -1670,8 +1670,24 @@ Model::textCharsForPage(int pageno) noexcept
 
     if (!failed && stext)
     {
+        // Count first, so that the cached vector is allocated once at its
+        // exact size
+        size_t count = 0;
+        for (fz_stext_block *b = stext->first_block; b; b = b->next)
+        {
+            if (b->type != FZ_STEXT_BLOCK_TEXT)
+                continue;
+
+            for (fz_stext_line *l = b->u.t.first_line; l; l = l->next)
+            {
+                for (fz_stext_char *c = l->first_char; c; c = c->next)
+                    ++count;
+                ++count; // the line break
+            }
+        }
+
         std::vector<CachedTextChar> chars;
-        chars.reserve(4096); // pre-reserve to reduce reallocations
+        chars.reserve(count);
 
         for (fz_stext_block *b = stext->first_block; b; b = b->next)
         {
@@ -1688,7 +1704,6 @@ Model::textCharsForPage(int pageno) noexcept
             }
         }
 
-        chars.shrink_to_fit(); // it can stay for long
         result = PageChars(std::move(chars));
 
         std::lock_guard<std::recursive_mutex> lock(m_page_cache_mutex);
