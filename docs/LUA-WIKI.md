@@ -360,6 +360,9 @@ lektra.event.EventType.OnPresentationStarted
 lektra.event.EventType.OnPresentationEnded
 lektra.event.EventType.OnSelectionChanged
 lektra.event.EventType.OnFileReloaded
+lektra.event.EventType.OnRotationChanged
+lektra.event.EventType.OnLayoutChanged
+lektra.event.EventType.OnFitChanged
 ```
 
 ### Functions
@@ -854,6 +857,9 @@ end)
 | `OnFileReloaded` | The file was reloaded from disk (by the `file_reload` command, auto-reload when it changed on disk, or after a save). | `view` | yes |
 | `OnPageChanged` | Current page changes. | `view` | yes |
 | `OnZoomChanged` | Zoom level changes. | `view` | yes |
+| `OnRotationChanged` | The rotation changes (`view:rotation()`). | `view` | yes |
+| `OnLayoutChanged` | The page layout changes (`view:layout()`). | `view` | yes |
+| `OnFitChanged` | The fit mode changes (`view:fit()`). Zooming by hand keeps the fit mode, so it does not fire this. | `view` | yes |
 | `OnModeChanged` | The interaction mode changes. | `view` | yes |
 | `OnLinkClicked` | A link in the document is followed. | `view`, `link` (a `PageLink`) | yes |
 | `OnTextSelected` | Text is selected (fires again while the selection is dragged). | `view` | yes |
@@ -873,6 +879,8 @@ end)
 | `OnSynctexJumpRequested` | A SyncTeX jump to the LaTeX source is requested (see below). | `view`, `source_file`, `line`, `col` | no |
 | `OnPresentationStarted` | Presentation mode starts. | | no |
 | `OnPresentationEnded` | Presentation mode ends. | | no |
+
+`OnRotationChanged`, `OnLayoutChanged` and `OnFitChanged` are not fired for what a file opens with.
 
 `OnAnnotationAdded` and `OnAnnotationRemoved` exist as names but are not fired yet.
 

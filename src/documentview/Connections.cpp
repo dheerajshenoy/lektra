@@ -23,6 +23,7 @@
 #include <QPainter>
 #include <QPointer>
 #include <QProcess>
+#include <QScopedValueRollback>
 #include <QtConcurrent/QtConcurrent>
 #include <algorithm>
 #include <qdebug.h>
@@ -181,11 +182,14 @@ DocumentView::handleOpenFileFailed() noexcept
 void
 DocumentView::applyInitialZoom() noexcept
 {
+    const QScopedValueRollback initial(m_applying_initial_state, true);
+
     if (m_open_options.zoom)
     {
         // Not fitted, so that resizing the window keeps this zoom
         m_fit_mode = FitMode::COUNT;
         setZoom(*m_open_options.zoom, false);
+        reportViewState();
         return;
     }
 
@@ -222,7 +226,10 @@ DocumentView::handleOpenFileFinished() noexcept
 
     if (m_model->isImage())
     {
-        setLayoutMode(LayoutMode::SINGLE);
+        {
+            const QScopedValueRollback initial(m_applying_initial_state, true);
+            setLayoutMode(LayoutMode::SINGLE);
+        }
         initConnections();
 
         applyInitialZoom();
@@ -245,7 +252,10 @@ DocumentView::handleOpenFileFinished() noexcept
         clearDocumentItems();
         invalidateVisiblePagesCache();
         if (!m_thumbnail_mode)
+        {
+            const QScopedValueRollback initial(m_applying_initial_state, true);
             setLayoutMode(m_config.layout.mode);
+        }
 
         m_vscroll->blockSignals(false);
         m_hscroll->blockSignals(false);

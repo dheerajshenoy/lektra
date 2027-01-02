@@ -147,11 +147,11 @@ function View:properties() end
 function View:set_zoom(zoom) end
 
 ---Returns the current fit mode of the document.
----@return string mode The current fit mode (e.g., "width", "height", "window").
+---@return FitMode mode A `lektra.FitMode` value, or 5 if the document is not fitted.
 function View:fit() end
 
 ---Sets the fit mode of the document.
----@param mode string The fit mode (e.g., "width", "height", "window").
+---@param mode FitMode `lektra.FitMode.Width`, `Height` or `Window`.
 function View:set_fit(mode) end
 
 ---Returns the current rotation of the document in degrees.

@@ -34,6 +34,9 @@ lektra.event.EventType = {
     OnPresentationEnded = 27,
     OnSelectionChanged = 28,
     OnFileReloaded = 29,
+    OnRotationChanged = 30,
+    OnLayoutChanged = 31,
+    OnFitChanged = 32,
 }
 
 -- Event payloads ----------------------------------------------------
@@ -78,6 +81,9 @@ lektra.event.EventType = {
 ---@field OnFileSaved ViewEvent
 ---@field OnPageChanged ViewEvent
 ---@field OnZoomChanged ViewEvent
+---@field OnRotationChanged ViewEvent
+---@field OnLayoutChanged ViewEvent
+---@field OnFitChanged ViewEvent
 ---@field OnModeChanged ViewEvent
 ---@field OnViewChanged ViewEvent
 ---@field OnTextSelected ViewEvent

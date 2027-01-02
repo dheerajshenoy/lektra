@@ -39,6 +39,8 @@ DocumentView::setLayoutMode(const LayoutMode &mode) noexcept
              << static_cast<int>(mode);
 #endif
 
+    const auto report = qScopeGuard([this] { reportViewState(); });
+
     m_layout_mode = mode;
     initConnections();
     invalidateVisiblePagesCache();
@@ -53,6 +55,28 @@ DocumentView::setLayoutMode(const LayoutMode &mode) noexcept
     m_pageno = std::clamp(m_pageno, 0, std::max(0, m_model->numPages() - 1));
 
     GotoPage(m_pageno);
+}
+
+void
+DocumentView::reportViewState() noexcept
+{
+#ifdef WITH_LUA
+    const ViewState before = m_reported_state;
+    m_reported_state       = {m_model->rotation(), m_layout_mode, m_fit_mode};
+    if (m_thumbnail_mode || m_applying_initial_state
+        || m_model->numPages() == 0)
+        return;
+
+    // A copy: a callback may change the view again
+    const ViewState now = m_reported_state;
+    const QPointer<DocumentView> self(this);
+    if (now.rotation != before.rotation)
+        dispatchLuaEvent(DispatchType::OnRotationChanged);
+    if (self && now.layout != before.layout)
+        dispatchLuaEvent(DispatchType::OnLayoutChanged);
+    if (self && now.fit != before.fit)
+        dispatchLuaEvent(DispatchType::OnFitChanged);
+#endif
 }
 
 void
@@ -113,7 +137,11 @@ DocumentView::rotateHelper() noexcept
 {
     // told on every way out, including the early returns
     const auto notify
-        = qScopeGuard([this] { emit rotationChanged(m_model->rotation()); });
+        = qScopeGuard([this]
+    {
+        emit rotationChanged(m_model->rotation());
+        reportViewState();
+    });
 
     if (m_model->isImage())
     {
@@ -229,7 +257,11 @@ DocumentView::setFitMode(FitMode mode, bool keepPosition) noexcept
 #endif
 
     const auto notify
-        = qScopeGuard([this] { emit fitModeChanged(m_fit_mode); });
+        = qScopeGuard([this]
+    {
+        emit fitModeChanged(m_fit_mode);
+        reportViewState();
+    });
 
     m_fit_mode = mode;
 

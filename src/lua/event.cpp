@@ -179,6 +179,9 @@ pushLuaEvent(lua_State *L, DispatchType type, void *data)
         case DispatchType::OnFileSaved:
         case DispatchType::OnSelectionChanged:
         case DispatchType::OnFileReloaded:
+        case DispatchType::OnRotationChanged:
+        case DispatchType::OnLayoutChanged:
+        case DispatchType::OnFitChanged:
             if (data)
             {
                 push_view(L, static_cast<DocumentView *>(data));

@@ -1257,6 +1257,18 @@ private:
     void requestMinimapPicture(int pageno, double dpi) noexcept;
     void cancelMinimapPicture() noexcept;
     FitMode m_fit_mode           = FitMode::COUNT;
+    // What the scripts were last told of, see reportViewState()
+    struct ViewState
+    {
+        float rotation    = 0.0f;
+        LayoutMode layout = LayoutMode::VERTICAL;
+        FitMode fit       = FitMode::COUNT;
+    };
+    ViewState m_reported_state;
+    bool m_applying_initial_state = false;
+    // Fires OnRotationChanged, OnLayoutChanged and OnFitChanged for what is
+    // different since the last call. What a file opens with is not a change.
+    void reportViewState() noexcept;
     int m_pageno                 = -1;
     int m_spacing                = 10;
     // Pages per row in the grid layout (layout.grid_columns), at least 1.
