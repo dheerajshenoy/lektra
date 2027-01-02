@@ -244,6 +244,12 @@ Lektra::Read_args_parser(const argparse::ArgumentParser &argparser) noexcept
         m_config.behavior.open_last_visited = false;
         openRequested(request);
     }
+    else if (m_config.behavior.open_last_visited
+             && !argparser.is_used("session") && !hasSynctexForward
+             && m_tab_widget->count() == 0)
+    {
+        openLastVisitedFile();
+    }
 }
 
 void

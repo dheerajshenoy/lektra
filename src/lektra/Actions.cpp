@@ -1976,13 +1976,15 @@ Lektra::ToggleNoneMode() noexcept
     if (!m_doc)
         return;
 
-    bool oldState = m_doc->graphicsView()->mode() == GraphicsView::Mode::None;
-    m_doc->set_visual_line_mode(!oldState);
+    const bool isNone
+        = (m_doc->graphicsView()->mode() == GraphicsView::Mode::None);
+    if (!isNone && m_doc->visual_line_mode())
+        m_doc->set_visual_line_mode(false);
 
-    if (!oldState)
-        m_statusbar->setMode(GraphicsView::Mode::None);
-    else
-        m_statusbar->setMode(m_doc->graphicsView()->getDefaultMode());
+    const auto newMode = isNone ? m_doc->graphicsView()->getDefaultMode()
+                                : GraphicsView::Mode::None;
+    m_doc->graphicsView()->setMode(newMode);
+    m_statusbar->setMode(newMode);
 }
 
 void

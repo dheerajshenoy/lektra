@@ -65,6 +65,8 @@
 
 ### Bug Fixes
 
+- Toggling None mode no longer turns on visual line mode
+- `behavior.open_last_visited` now opens the last visited file and restores its page when launching Lektra without file or session arguments
 - Zooming a document rotated 90° or 270° no longer flickers or shifts the page
 - Selecting text: the last lines of a page or paragraph are no longer left out when the selection goes on to the next page, or ends beside or below a short line. The same goes for highlighting, underlining and commenting a selection
 - Copying a selection always copies the text that is shown as selected; in pages with columns it could be different text

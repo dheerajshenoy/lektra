@@ -47,8 +47,11 @@ Lektra::openLastVisitedFile() noexcept
     const auto &entry = entries.front();
     if (QFile::exists(entry.file_path))
     {
-        OpenFileInNewTab(entry.file_path);
-        gotoPage(entry.page_number);
+        const int page = entry.page_number;
+        OpenFileInNewTab(entry.file_path,
+                         page > 0
+                             ? CallbackFn([this, page](void *) { gotoPage(page); })
+                             : CallbackFn{});
     }
 }
 
