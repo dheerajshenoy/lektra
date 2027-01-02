@@ -20,7 +20,6 @@ Things I want to add or fix, in no fixed order.
 
 ### Bugs
 
-- [ ] Searching a narrowed page range misses pages that are not loaded (`filterHitsToNarrow` needs the page item; use the page size from the layout).
 - [ ] "Change Color" for selected annotations cannot be undone, and reads the old colour from the current page rather than the annotation's page. Use `AnnotColorCommand` in an undo macro.
 
 ### Performance and memory

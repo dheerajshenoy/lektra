@@ -105,6 +105,7 @@
 - Search hits are searched again when a document is reloaded, without moving the page, instead of staying where they were in the old file
 - `search` turns off the regex mode that `search_regex` turned on
 - A search match over several lines is highlighted line by line instead of as one large box
+- Searching a narrowed page range or section now also finds matches on pages that have not been shown yet
 - Tabs that were not loaded yet (`tabs.lazy_load`) are no longer lost when a session is saved, or when tabs are moved to a new window or merged into a split; the splits of those tabs are kept too
 - Cancelling "Load Session", "Goto Mark" or "Delete Mark" no longer loads the first session, or goes to or deletes the first mark, and cancelling "Set Mark" or "Set DPR" no longer shows an error
 - Bookmarks are saved as soon as they change, so a crash no longer loses them

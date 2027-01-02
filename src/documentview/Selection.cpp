@@ -18,6 +18,7 @@
 #include <QTransform>
 #include <QUrl>
 #include <algorithm>
+#include <cmath>
 #include <qdebug.h>
 #include <qguiapplication.h>
 #include <qnamespace.h>
@@ -718,10 +719,11 @@ DocumentView::clearSearchHits() noexcept
 }
 
 // When a narrow region is active, discard all hits that don't fall inside
-// it. The narrow rect is stored as fractions of the page item bounding
-// rect; hit quads are in fz coordinates and become page-item-local when
-// multiplied by logicalScale(). Pages other than the narrow page are
-// dropped entirely.
+// it. Pages outside the narrowed range are dropped entirely. A range covers
+// whole pages, so all their hits stay. The rect of a region is stored as
+// fractions of the whole page; hit quads are in fz coordinates and become
+// page-item-local when multiplied by logicalScale(). The page items are not
+// used: pages that are not loaded have none, or only a placeholder.
 void
 DocumentView::filterHitsToNarrow(
     QMap<int, std::vector<Model::SearchHit>> &results) const noexcept
@@ -731,7 +733,11 @@ DocumentView::filterHitsToNarrow(
 
     const int endPage
         = (m_narrow_page_end < 0) ? m_narrow_page : m_narrow_page_end;
-    const auto scale = m_model->logicalScale();
+    const double scale = m_model->logicalScale();
+    const bool wholePages
+        = m_narrow_local_normalized == QRectF(0.0, 0.0, 1.0, 1.0);
+    const int rot
+        = static_cast<int>(std::fmod(std::abs(m_model->rotation()), 360.0));
 
     QMap<int, std::vector<Model::SearchHit>> out;
     for (int p = m_narrow_page; p <= endPage; ++p)
@@ -740,12 +746,17 @@ DocumentView::filterHitsToNarrow(
         if (it == results.constEnd())
             continue;
 
-        const auto *pageItem = m_page_items_hash.value(p, nullptr);
-        if (!pageItem)
+        if (wholePages)
+        {
+            out[p] = it.value();
             continue;
-        const QSizeF sz = pageItem->fullRect().size();
-        if (sz.isEmpty())
-            continue;
+        }
+
+        // Not pageSceneSize(), which leaves out trimmed margins
+        const auto dim = m_model->page_dimension_pts(p);
+        QSizeF sz(dim.width_pts * scale, dim.height_pts * scale);
+        if (rot == 90 || rot == 270)
+            sz.transpose();
 
         const QRectF narrowLocal(m_narrow_local_normalized.left() * sz.width(),
                                  m_narrow_local_normalized.top() * sz.height(),
