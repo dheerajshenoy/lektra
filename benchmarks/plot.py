@@ -165,8 +165,12 @@ def main():
     n_txt = f"{lo}" if lo == hi else f"{lo} to {hi}"
     warn = ""
     if lo < 5:
-        warn = (f'<div class="warn"><b>Preliminary.</b> The run was stopped early: each viewer opened each file '
-                f'{n_txt} times per test, not {meta["reps"]}. Single measurements can be off by 40%, '
+        if lo < meta["reps"]:
+            why = (f'The run was stopped early: each viewer opened each file {n_txt} times per test, '
+                   f'not {meta["reps"]}.')
+        else:
+            why = f'Each test was run only {"once" if lo == 1 else f"{lo} times"}.'
+        warn = (f'<div class="warn"><b>Preliminary.</b> {why} Single measurements can be off by 40%, '
                 'so only large differences mean something.</div>')
     sysm = meta["system"]
     vers = "".join(f"<li><b>{e(x['label'])}</b> {e(x['version'].split()[-1])}, {e(x['engine'])}"
