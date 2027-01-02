@@ -37,24 +37,62 @@ DocumentView::initSynctex() noexcept
     if (m_model->fileType() != Model::FileType::PDF)
         return;
 
+    const quint64 gen = ++m_synctex_generation;
+
     if (m_synctex_scanner)
     {
         synctex_scanner_free(m_synctex_scanner);
         m_synctex_scanner = nullptr;
     }
 
-    const QByteArray pathBytes = m_model->filePath().toUtf8();
-    const std::string filePathStr(pathBytes.constData(), pathBytes.size());
-    m_synctex_scanner
-        = synctex_scanner_new_with_output_file(filePathStr.c_str(), nullptr, 1);
-    if (!m_synctex_scanner)
+    const QString filePath = m_model->filePath();
+    if (filePath.isEmpty())
         return;
 
+    const QPointer<DocumentView> self(this);
+    (void)QtConcurrent::run([self, filePath, gen]()
+    {
+        const QByteArray pathBytes = filePath.toUtf8();
+        const std::string filePathStr(pathBytes.constData(), pathBytes.size());
+        synctex_scanner_p scanner = synctex_scanner_new_with_output_file(
+            filePathStr.c_str(), nullptr, 1);
+        if (!scanner)
+            return;
+
+        if (!self)
+        {
+            synctex_scanner_free(scanner);
+            return;
+        }
+
+        // Ensures the scanner is freed if the view is destroyed before the
+        // queued call executes on the GUI thread.
+        auto owned = std::shared_ptr<synctex_scanner_p>(
+            new synctex_scanner_p(scanner), [](synctex_scanner_p *p)
+            {
+                if (*p)
+                    synctex_scanner_free(*p);
+                delete p;
+            });
+
+        QMetaObject::invokeMethod(
+            self, [self, filePath, gen, owned]()
+            {
+                if (!self || gen != self->m_synctex_generation)
+                    return;
+
+                if (self->m_synctex_scanner)
+                    synctex_scanner_free(self->m_synctex_scanner);
+                self->m_synctex_scanner = std::exchange(*owned, nullptr);
+
     #ifndef NDEBUG
-    qDebug()
-        << "DocumentView::initSynctex(): Initialized SyncTeX scanner for file"
-        << m_model->filePath();
+                qDebug() << "DocumentView::initSynctex(): Initialized SyncTeX "
+                            "scanner for file"
+                         << filePath;
     #endif
+            },
+            Qt::QueuedConnection);
+    });
 }
 #endif
 
@@ -1123,9 +1161,13 @@ DocumentView::CloseFile() noexcept
 
     // A reload still waiting for the old file must not hit the next one
     m_reload_pending = false;
+    ++m_reload_generation;
     m_reload_running = false;
     m_reload_again   = false;
     m_own_save_size  = -1;
+#ifdef WITH_SYNCTEX
+    ++m_synctex_generation;
+#endif
 
     // The undo steps belong to this file. Cleared while still connected, so
     // the view stops being modified too.
@@ -1484,6 +1526,7 @@ DocumentView::onFileReloadRequested(const QString &path) noexcept
         return;
 
     m_reload_pending            = true;
+    ++m_reload_generation;
     m_reload_automatic          = true;
     m_last_reload_observed_size = -1;
     tryReloadLater(0);
@@ -1497,9 +1540,11 @@ DocumentView::reloadFile() noexcept
         return;
 
     // Nobody is expected to be writing the file, so its size counts as stable
+    // once the async stat returns it (handled in handleReloadStat).
     m_reload_pending            = true;
+    ++m_reload_generation;
     m_reload_automatic          = false;
-    m_last_reload_observed_size = QFileInfo(path).size();
+    m_last_reload_observed_size = -1;
     tryReloadLater(0);
 }
 
@@ -1518,10 +1563,10 @@ DocumentView::noteOwnSave() noexcept
 }
 
 bool
-DocumentView::isOwnSave(const QFileInfo &file) const noexcept
+DocumentView::isOwnSave(const ReloadFileInfo &file) const noexcept
 {
-    return m_own_save_size >= 0 && file.size() == m_own_save_size
-           && file.lastModified() == m_own_save_time;
+    return m_own_save_size >= 0 && file.size == m_own_save_size
+           && file.lastModified == m_own_save_time;
 }
 
 // Try to reload the document. While the file is being written, wait and try
@@ -1533,19 +1578,51 @@ DocumentView::isOwnSave(const QFileInfo &file) const noexcept
 void
 DocumentView::tryReloadLater(int attempt) noexcept
 {
+    const QString filepath   = m_model->filePath();
+    const quint64 generation = m_reload_generation;
+    const QPointer<DocumentView> self(this);
+
+    (void)QtConcurrent::run([self, filepath, attempt, generation]()
+    {
+        const QFileInfo fi(filepath);
+        ReloadFileInfo info;
+        info.exists       = fi.exists();
+        info.size         = info.exists ? fi.size() : 0;
+        info.lastModified = info.exists ? fi.lastModified() : QDateTime();
+        info.fileName     = fi.fileName();
+
+        if (!self)
+            return;
+
+        QMetaObject::invokeMethod(
+            self, [self, attempt, generation, info = std::move(info)]()
+            {
+                if (self)
+                    self->handleReloadStat(attempt, generation, info);
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void
+DocumentView::handleReloadStat(int attempt, quint64 generation,
+                               const ReloadFileInfo &info) noexcept
+{
+    if (!m_reload_pending || generation != m_reload_generation)
+        return;
+
     const QString filepath = m_model->filePath();
-    const QFileInfo fi(filepath);
 
     // If the file was replaced, the old one is still what is watched. Done
     // before looking at the size, so that no change goes unnoticed in between.
-    m_file_gone = !fi.exists();
+    m_file_gone = !info.exists;
     if (m_file_watcher && !m_file_gone)
     {
         m_file_watcher->removePath(filepath);
         m_file_watcher->addPath(filepath);
     }
 
-    const qint64 currentSize = fi.exists() ? QFileInfo(filepath).size() : 0;
+    const qint64 currentSize = info.exists ? info.size : 0;
 
     if (attempt > 15 && currentSize <= 0) // ~15 * 100ms = 1.5s
     {
@@ -1555,7 +1632,7 @@ DocumentView::tryReloadLater(int attempt) noexcept
         {
             QMessageBox::warning(
                 this, tr("Reload failed"),
-                fi.exists()
+                info.exists
                     ? tr("Could not reload the document.")
                     : tr("The file was moved, renamed or deleted:\n%1")
                           .arg(filepath));
@@ -1566,25 +1643,28 @@ DocumentView::tryReloadLater(int attempt) noexcept
         // still building the file is nothing to interrupt the user for.
         if (auto *lektra = qobject_cast<Lektra *>(window()))
             lektra->showMessage(
-                (fi.exists() ? tr("%1 is empty. It is reloaded once it is "
+                (info.exists ? tr("%1 is empty. It is reloaded once it is "
                                   "written.")
                              : tr("%1 is gone. It is reloaded once it is "
                                   "back."))
-                    .arg(fi.fileName()),
+                    .arg(info.fileName),
                 4.0f, MessageLog::Level::Warning);
         return;
     }
 
-    // File must be non-empty and its size must be stable across two ticks
+    // For a manual reload on the first check, no program is expected to be
+    // writing the file, so a non-empty file counts as stable immediately.
     const bool stable
-        = currentSize > 0 && currentSize == m_last_reload_observed_size;
+        = currentSize > 0
+          && (currentSize == m_last_reload_observed_size
+              || (!m_reload_automatic && attempt == 0));
     m_last_reload_observed_size = currentSize;
 
     if (!stable)
     {
-        QTimer::singleShot(100, this, [this, attempt]()
+        QTimer::singleShot(100, this, [this, attempt, generation]()
         {
-            if (m_reload_pending) // not closed in the meantime
+            if (m_reload_pending && generation == m_reload_generation)
                 tryReloadLater(attempt + 1);
         });
         return;
@@ -1595,7 +1675,7 @@ DocumentView::tryReloadLater(int attempt) noexcept
     // The change was our own save. What is open has all of it, and reading the
     // file again only makes the next save incremental: not worth losing an edit
     // made since, or asking for a password.
-    const bool ownSave = isOwnSave(fi);
+    const bool ownSave = isOwnSave(info);
     if (ownSave && m_reload_automatic)
     {
         const bool passwordMissing

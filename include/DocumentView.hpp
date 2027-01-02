@@ -979,8 +979,18 @@ private:
     void refreshNarrowVisuals() noexcept;
     void remapNarrowForRotation(bool clockwise) noexcept;
     QRectF narrowSceneRect() const noexcept;
+    struct ReloadFileInfo
+    {
+        bool exists = false;
+        qint64 size = 0;
+        QDateTime lastModified;
+        QString fileName;
+    };
+
     void onFileReloadRequested(const QString &path) noexcept;
     void tryReloadLater(int attempt) noexcept;
+    void handleReloadStat(int attempt, quint64 generation,
+                          const ReloadFileInfo &info) noexcept;
     void startReload(bool ownSave) noexcept;
     void handleReloadFinished(bool reloaded) noexcept;
     // Whether the document may be saved now. If not, says why.
@@ -988,7 +998,7 @@ private:
     void watchFile() noexcept;
     void onFolderChanged() noexcept;
     void noteOwnSave() noexcept;
-    bool isOwnSave(const QFileInfo &file) const noexcept;
+    bool isOwnSave(const ReloadFileInfo &file) const noexcept;
 
     void initGui() noexcept;
     void setModified(bool state) noexcept;
@@ -1397,6 +1407,7 @@ private:
     bool m_scroll_to_hit_pending              = false;
     QFileSystemWatcher *m_file_watcher        = nullptr;
     bool m_reload_pending                     = false;
+    quint64 m_reload_generation               = 0;
     // The file was gone when it was to be reloaded. The watcher cannot tell: it
     // still lists a deleted file for as long as the document has it open.
     bool m_file_gone                          = false;
@@ -1487,6 +1498,7 @@ private:
     int m_thumbnail_highlighted_page = -1;
 #ifdef WITH_SYNCTEX
     synctex_scanner_p m_synctex_scanner = nullptr;
+    quint64 m_synctex_generation        = 0;
 #endif
 
 #ifdef WITH_LUA
