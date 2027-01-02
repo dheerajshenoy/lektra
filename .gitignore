@@ -31,3 +31,6 @@ build-win.log
 
 # Python bytecode (the doc generators are imported by the MkDocs hook)
 __pycache__/
+
+# screenshots written by benchmarks/bench.py
+benchmarks/results/*/shots/
